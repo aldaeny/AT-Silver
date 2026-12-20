@@ -16,3 +16,12 @@
 .order-filters{display:flex;gap:9px;justify-content:flex-start;margin-bottom:13px}.order-filters input,.order-filters select{border:1px solid #e8e3dc;background:#fff;padding:8px 10px;font-size:10px;min-height:35px}.order-filters input{width:min(320px,100%)}
 @media(max-width:740px){.order-filters{flex-direction:column}.order-filters input,.order-filters select{width:100%}}
 .cat-1 .cat-image{background-image:url('/products/necklace-05.webp');background-position:center 48%;filter:saturate(.75)}
+/* Official AT SILVER identity supplied by the store owner */
+.brand{width:142px;height:78px;padding:3px 7px;display:grid;place-items:center;background:var(--charcoal);flex-shrink:0;overflow:hidden}
+.brand-image{display:block;width:100%;height:100%;object-fit:contain}
+.brand-footer{width:166px;height:107px;padding:0;background:transparent;align-items:center}
+.admin-brand .brand{width:126px;height:76px;padding:2px 6px;background:var(--charcoal)}
+.admin-login>.brand{width:154px;height:98px;margin:8px auto 28px;padding:3px;background:var(--charcoal)}
+@media(max-width:740px){.header .brand{width:110px;height:63px;padding:2px 5px}.brand-footer{width:144px;height:94px}.admin-brand .brand{width:94px;height:57px;padding:2px 4px}.admin-login>.brand{width:140px;height:90px}}
+.newsletter-mark img{display:block;width:70px;height:48px;object-fit:contain}.newsletter-mark{background:var(--charcoal)}
+@media(max-width:740px){.newsletter-mark img{width:46px;height:34px}}
