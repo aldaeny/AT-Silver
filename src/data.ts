@@ -1,0 +1,25 @@
+export type Category = {id:string;name:string;slug:string;sort_order?:number};
+export type Product = {id:string;name:string;slug:string;description:string;price_iqd:number;compare_at_iqd?:number|null;category_id:string;category?:Category;images:string[];stock_quantity:number;sku:string;origin_verified:boolean;is_featured:boolean;is_new:boolean;is_active?:boolean;created_at?:string};
+export const categories:Category[]=[
+{id:'rings',name:'الخواتم الفضية',slug:'rings'}, {id:'necklaces',name:'السلاسل والقلائد',slug:'necklaces'},
+{id:'bracelets',name:'الأساور',slug:'bracelets'}, {id:'earrings',name:'الحلقان',slug:'earrings'},
+{id:'sets',name:'الأطقم الفضية',slug:'sets'}, {id:'men',name:'الإكسسوارات الرجالية',slug:'men'}
+];
+// Clearly marked demonstration catalog: replace with verified products and prices in the admin before launch.
+const hero='/at-silver-hero.png';
+export const demoProducts:Product[]=[
+{id:'p1',name:'سوار موجة فضية',slug:'silver-wave-cuff',description:'تصميم انسيابي يستلهم هدوء البحر، قطعة تكمّل إطلالتك اليومية ببساطة راقية.',price_iqd:89000,compare_at_iqd:null,category_id:'bracelets',images:[hero],stock_quantity:8,sku:'DEMO-BR-001',origin_verified:false,is_featured:true,is_new:true},
+{id:'p2',name:'قلادة حلقات متشابكة',slug:'interlocking-rings-pendant',description:'قلادة بتصميم حلقات متداخلة وتفاصيل لامعة. بيانات السعر والمخزون المعروضة تجريبية إلى حين اعتمادها من الإدارة.',price_iqd:112000,category_id:'necklaces',images:['/products/necklace-01.webp','/products/necklace-02.webp','/products/necklace-03.webp'],stock_quantity:5,sku:'DEMO-NE-002',origin_verified:false,is_featured:true,is_new:true},
+{id:'p3',name:'خاتم خطّين',slug:'double-line-ring',description:'توازن جميل بين الخطوط النظيفة واللمسة العصرية في تصميم يومي خالد.',price_iqd:76000,category_id:'rings',images:[hero],stock_quantity:4,sku:'DEMO-RI-003',origin_verified:false,is_featured:true,is_new:false},
+{id:'p4',name:'أقراط ضوء',slug:'light-earrings',description:'أقراط خفيفة بانعكاس فضي ناعم، إضافة أنيقة لكل وقت.',price_iqd:68000,category_id:'earrings',images:[hero],stock_quantity:0,sku:'DEMO-EA-004',origin_verified:false,is_featured:false,is_new:true},
+{id:'p5',name:'قلادة فراشة',slug:'butterfly-pendant',description:'قلادة بقطعة مركزية على هيئة فراشة مرصعة بتفاصيل دقيقة. بيانات السعر والمخزون المعروضة تجريبية إلى حين اعتمادها من الإدارة.',price_iqd:95000,category_id:'necklaces',images:['/products/necklace-05.webp','/products/necklace-06.webp','/products/necklace-07.webp'],stock_quantity:6,sku:'DEMO-NE-005',origin_verified:false,is_featured:true,is_new:false},
+{id:'p6',name:'سوار انسياب',slug:'flow-bracelet',description:'سوار ناعم بملمس مصقول وتفاصيل تبرز جمال الفضة.',price_iqd:104000,category_id:'bracelets',images:[hero],stock_quantity:3,sku:'DEMO-BR-006',origin_verified:false,is_featured:false,is_new:true},
+{id:'p7',name:'خاتم مدار',slug:'orbit-ring',description:'حلقة فضية أنيقة بتصميم هندسي بسيط يلفت النظر دون تكلّف.',price_iqd:82000,category_id:'rings',images:[hero],stock_quantity:9,sku:'DEMO-RI-007',origin_verified:false,is_featured:false,is_new:false},
+{id:'p8',name:'سوار كلاسيكي',slug:'classic-cuff',description:'قطعة أساسية بتصميم متوازن ولمسة نهائية فضية لامعة.',price_iqd:125000,category_id:'men',images:[hero],stock_quantity:2,sku:'DEMO-ME-008',origin_verified:false,is_featured:true,is_new:false},
+{id:'p9',name:'قلادة إطار دائري',slug:'round-frame-pendant',description:'قلادة بتعليقة دائرية مرصعة بتفاصيل متلألئة. بيانات السعر والمخزون المعروضة تجريبية إلى حين اعتمادها من الإدارة.',price_iqd:99000,category_id:'necklaces',images:['/products/necklace-08.webp','/products/necklace-09.webp'],stock_quantity:4,sku:'DEMO-NE-009',origin_verified:false,is_featured:true,is_new:true},
+{id:'p10',name:'قلادة حلقات ناعمة',slug:'delicate-loop-pendant',description:'تصميم رقيق بتعليقة هندسية صغيرة على سلسلة فضية. بيانات السعر والمخزون المعروضة تجريبية إلى حين اعتمادها من الإدارة.',price_iqd:87000,category_id:'necklaces',images:['/products/necklace-04.webp'],stock_quantity:3,sku:'DEMO-NE-010',origin_verified:false,is_featured:false,is_new:true},
+{id:'p11',name:'قلادة لمعة ناعمة',slug:'delicate-sparkle-necklace',description:'قلادة ناعمة بتفاصيل صغيرة تلتقط الضوء. بيانات السعر والمخزون المعروضة تجريبية إلى حين اعتمادها من الإدارة.',price_iqd:105000,category_id:'necklaces',images:['/products/necklace-10.webp','/products/necklace-11.webp','/products/necklace-12.webp'],stock_quantity:5,sku:'DEMO-NE-011',origin_verified:false,is_featured:false,is_new:true},
+{id:'p12',name:'قلادة خطوط مرصعة',slug:'pavé-line-necklace',description:'تصميم خطي أنيق بتفاصيل مرصعة دقيقة. بيانات السعر والمخزون المعروضة تجريبية إلى حين اعتمادها من الإدارة.',price_iqd:118000,category_id:'necklaces',images:['/products/necklace-13.webp'],stock_quantity:2,sku:'DEMO-NE-012',origin_verified:false,is_featured:true,is_new:true},
+];
+export const governorates=['بغداد','البصرة','نينوى','أربيل','النجف','كربلاء','السليمانية','ذي قار','ديالى','الأنبار','بابل','كركوك','واسط','صلاح الدين','القادسية','ميسان','المثنى','دهوك'];
+export const formatIQD=(value:number)=>`${new Intl.NumberFormat('ar-IQ',{maximumFractionDigits:0}).format(value)} د.ع`;
