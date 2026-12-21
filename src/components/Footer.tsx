@@ -1,0 +1,120 @@
+import { Facebook, Instagram, MapPin, Phone } from 'lucide-react';
+import type { History } from 'history';
+
+interface FooterProps {
+  instagramUrl: string;
+  facebookUrl: string;
+  phone: string;
+  waLink: (text: string) => string;
+  jump: (id: string) => void;
+  openFavorites: () => void;
+  favPage: boolean;
+  setAdmin: (admin: boolean) => void;
+  history: History;
+  setOnlyNew: (onlyNew: boolean) => void;
+}
+
+export default function Footer({
+  instagramUrl,
+  facebookUrl,
+  phone,
+  waLink,
+  jump,
+  openFavorites,
+  favPage,
+  setAdmin,
+  history,
+  setOnlyNew,
+}: FooterProps) {
+  return (
+    <footer id="contact" className="site-footer">
+      <div className="footer-main">
+        <div className="footer-brand">
+          <a
+            className="brand footer-brand-logo"
+            href="#home"
+            aria-label="AT SILVER، الرئيسية"
+            onClick={(e) => {
+              e.preventDefault();
+              jump('home');
+            }}
+          >
+            <img className="brand-logo" src="/at-silver-logo.png" alt="AT SILVER" width={1241} height={800} />
+          </a>
+          <p>إكسسوارات فضة إسترلينية عيار 925. توصيل إلى جميع محافظات العراق والدفع عند الاستلام.</p>
+          <div className="socials">
+            <a href={instagramUrl} target="_blank" rel="noreferrer" aria-label="إنستغرام">
+              <Instagram size={17} />
+            </a>
+            <a href={facebookUrl} target="_blank" rel="noreferrer" aria-label="فيسبوك">
+              <Facebook size={17} />
+            </a>
+            <a
+              href={waLink('مرحباً AT SILVER، أود الاستفسار عن منتجاتكم.')}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="واتساب"
+            >
+              <Phone size={17} />
+            </a>
+          </div>
+        </div>
+        <div className="footer-col">
+          <h3>تسوقي</h3>
+          <button onClick={() => jump('shop')}>جميع القطع</button>
+          <button
+            onClick={() => {
+              setOnlyNew(true);
+              jump('shop');
+            }}
+          >
+            وصل حديثاً
+          </button>
+          <button onClick={() => jump('categories')}>التصنيفات</button>
+          <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>
+            المفضلة
+          </button>
+        </div>
+        <div className="footer-col">
+          <h3>معلومات</h3>
+          <button onClick={() => jump('story')}>قصتنا</button>
+          <a
+            href={waLink('مرحباً AT SILVER، أود معرفة المزيد عن التوصيل والاستبدال.')}
+            target="_blank"
+            rel="noreferrer"
+          >
+            التوصيل والاستبدال
+          </a>
+          <a
+            href={waLink('مرحباً AT SILVER، لدي سؤال عن منتجاتكم.')}
+            target="_blank"
+            rel="noreferrer"
+          >
+            الأسئلة الشائعة
+          </a>
+        </div>
+        <div className="footer-col">
+          <h3>تواصلي معنا</h3>
+          <a href={`tel:${phone}`} dir="ltr">
+            {phone}
+          </a>
+          <span>
+            <MapPin size={15} /> العراق
+          </span>
+        </div>
+      </div>
+      <div className="footer-bottom">
+        <span>© 2026 AT SILVER. جميع الحقوق محفوظة.</span>
+        <button
+          onClick={() => {
+            history.pushState({}, '', '/admin');
+            setAdmin(true);
+            setFavPage(false);
+          }}
+        >
+          دخول الإدارة
+        </button>
+      </div>
+    </footer>
+  );
+}
