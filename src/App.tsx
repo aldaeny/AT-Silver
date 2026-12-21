@@ -26,14 +26,167 @@ type StoreSettings = {
   phone?: string;
   instagram_url?: string;
   facebook_url?: string;
-  delivery_fees?: { default?: number };
+  delivery_fees?: Record<string, number>;
   logo_url?: string;
   homepage_banners?: unknown[];
   store_name?: string;
 };
 
+type TrackHistoryEntry = {
+  status: string;
+  changed_at: string;
+};
+
+type TrackResult = {
+  order_number: string;
+  status: string;
+  history: TrackHistoryEntry[];
+};
+
+const ORDER_STATUS: Record<string, string> = {
+  new: 'جديد',
+  confirmed: 'مؤكد',
+  processing: 'قيد التجهيز',
+  shipped: 'تم الشحن',
+  delivered: 'تم التسليم',
+  cancelled: 'ملغي',
+};
+
 const WA = '9647804221305';
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
+
+function SearchBox({
+  products,
+  query,
+  onQueryChange,
+  onSelect,
+}: {
+  products: Product[];
+  query: string;
+  onQueryChange: (value: string) => void;
+  onSelect: (product: Product) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const suggestions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return products.filter((p) => p.name.toLowerCase().includes(q));
+  }, [products, query]);
+
+  useEffect(() => {
+    setActive(-1);
+    if (!query.trim()) setOpen(false);
+  }, [query]);
+
+  useEffect(() => {
+    const onOutside = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+        setActive(-1);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, []);
+
+  const close = () => {
+    setOpen(false);
+    setActive(-1);
+  };
+
+  const choose = (product: Product) => {
+    onSelect(product);
+    close();
+  };
+
+  const showList = open && suggestions.length > 0;
+
+  return (
+    <div className="search-wrap" ref={rootRef}>
+      <div className="search-box" id="shop-search">
+        <Search size={19} aria-hidden="true" />
+        <input
+          autoFocus
+          role="combobox"
+          aria-label="البحث في القطع"
+          aria-expanded={showList}
+          aria-controls={showList ? 'search-suggestions' : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            active >= 0 && suggestions[active]
+              ? `search-suggestion-${suggestions[active].id}`
+              : undefined
+          }
+          placeholder="ابحثي باسم القطعة أو وصفها"
+          value={query}
+          onFocus={() => setOpen(Boolean(query.trim()))}
+          onChange={(e) => {
+            onQueryChange(e.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (!suggestions.length) return;
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setOpen(true);
+              setActive((index) => (index < suggestions.length - 1 ? index + 1 : 0));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setOpen(true);
+              setActive((index) => (index > 0 ? index - 1 : suggestions.length - 1));
+            } else if (e.key === 'Enter' && showList && active >= 0 && suggestions[active]) {
+              e.preventDefault();
+              choose(suggestions[active]);
+            } else if (e.key === 'Escape') {
+              close();
+            }
+          }}
+        />
+        {query && (
+          <button
+            type="button"
+            aria-label="مسح البحث"
+            onClick={() => {
+              onQueryChange('');
+              close();
+            }}
+          >
+            <X size={18} />
+          </button>
+        )}
+      </div>
+      {showList && (
+        <ul className="search-suggestions" id="search-suggestions" role="listbox" aria-label="اقتراحات البحث">
+          {suggestions.map((p, index) => {
+            const category = categories.find((c) => c.id === p.category_id) || p.category;
+            return (
+              <li key={p.id} role="presentation">
+                <button
+                  id={`search-suggestion-${p.id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === active}
+                  tabIndex={-1}
+                  className={`search-suggestion ${index === active ? 'is-active' : ''}`}
+                  onClick={() => choose(p)}
+                  onMouseEnter={() => setActive(index)}
+                >
+                  <span className="suggestion-info">
+                    <b>{p.name}</b>
+                    <small>{category?.name || 'فضة'}</small>
+                  </span>
+                  <span className="suggestion-price">{formatIQD(p.price_iqd)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function App() {
   const [products, setProducts] = useState<Product[]>(supabase ? [] : demoProducts);
@@ -46,6 +199,11 @@ function App() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [orderConfirmation, setOrderConfirmation] = useState('');
   const [whatsAppConfirmation, setWhatsAppConfirmation] = useState('');
+  const [orderPhone, setOrderPhone] = useState('');
+  const [orderDeliveryFee, setOrderDeliveryFee] = useState<number | null>(null);
+  const [trackingOpen, setTrackingOpen] = useState(false);
+  const [favPage, setFavPage] = useState(location.pathname === '/favorites');
+  const [pendingSection, setPendingSection] = useState('');
   const [selected, setSelected] = useState<Product | null>(null);
   const [checkout, setCheckout] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -106,7 +264,10 @@ function App() {
   }, [toast]);
 
   useEffect(() => {
-    const onPop = () => setAdmin(location.pathname.startsWith('/admin'));
+    const onPop = () => {
+      setAdmin(location.pathname.startsWith('/admin'));
+      setFavPage(location.pathname === '/favorites');
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -115,7 +276,15 @@ function App() {
     if (admin) scrollToTop();
   }, [admin]);
 
-  const overlayOpen = cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation);
+  useEffect(() => {
+    if (admin || favPage || !pendingSection) return;
+    const id = pendingSection;
+    setPendingSection('');
+    scrollToSection(id);
+  }, [admin, favPage, pendingSection]);
+
+  const overlayOpen =
+    cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
   useEffect(() => {
     document.body.style.overflow = overlayOpen ? 'hidden' : '';
     return () => {
@@ -142,7 +311,7 @@ function App() {
 
   const count = cart.reduce((n, l) => n + l.qty, 0);
   const subtotal = cart.reduce((n, l) => n + l.product.price_iqd * l.qty, 0);
-  const deliveryFee = Number(storeSettings?.delivery_fees?.default) || 0;
+  const deliveryFees = storeSettings?.delivery_fees || {};
 
   const notify = (text: string, kind: 'ok' | 'error' = 'ok') => setToast({ text, kind });
 
@@ -184,7 +353,21 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
+    if (favPage) {
+      setFavPage(false);
+      history.pushState({}, '', '/');
+      setPendingSection(id);
+      return;
+    }
     scrollToSection(id);
+  };
+
+  const openFavorites = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    setFavPage(true);
+    if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
+    scrollToTop();
   };
 
   const resetFilters = () => {
@@ -203,7 +386,9 @@ function App() {
         onBack={() => {
           history.pushState({}, '', '/');
           setAdmin(false);
+          setFavPage(false);
         }}
+        onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
       />
     );
@@ -257,6 +442,7 @@ function App() {
             <button onClick={() => jump('home')}>الرئيسية</button>
             <button onClick={() => jump('categories')}>التصنيفات</button>
             <button onClick={() => jump('shop')}>القطع</button>
+            <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>المفضلة</button>
             <button
               onClick={() => {
                 setOnlyNew(true);
@@ -299,7 +485,19 @@ function App() {
       </header>
 
       <main id="main">
-        <Hero onShop={() => jump('shop')} onCategories={() => jump('categories')} />
+        {favPage ? (
+          <FavoritesView
+            products={products}
+            favorites={favorites}
+            loading={loading}
+            onFav={toggleFav}
+            onOpen={setSelected}
+            onAdd={add}
+            onShop={() => jump('shop')}
+          />
+        ) : (
+          <>
+            <Hero onShop={() => jump('shop')} onCategories={() => jump('categories')} />
 
         <div className="trust-strip">
           <div className="trust-inner">
@@ -420,21 +618,12 @@ function App() {
 
             <div className="catalog-main">
               {searchOpen && (
-                <div className="search-box" id="shop-search">
-                  <Search size={19} aria-hidden="true" />
-                  <input
-                    autoFocus
-                    aria-label="البحث في القطع"
-                    placeholder="ابحثي باسم القطعة أو وصفها"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                  {query && (
-                    <button aria-label="مسح البحث" onClick={() => setQuery('')}>
-                      <X size={18} />
-                    </button>
-                  )}
-                </div>
+                <SearchBox
+                  products={products}
+                  query={query}
+                  onQueryChange={setQuery}
+                  onSelect={(product) => setSelected(product)}
+                />
               )}
               <p className="result-count" aria-live="polite">
                 {loading ? 'جارٍ تحميل القطع…' : pieceCount(filtered.length)}
@@ -555,6 +744,8 @@ function App() {
             </a>
           </Reveal>
         </section>
+          </>
+        )}
       </main>
 
       <footer id="contact" className="site-footer">
@@ -590,6 +781,7 @@ function App() {
               وصل حديثاً
             </button>
             <button onClick={() => jump('categories')}>التصنيفات</button>
+            <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>المفضلة</button>
           </div>
           <div className="footer-col">
             <h3>معلومات</h3>
@@ -613,6 +805,7 @@ function App() {
             onClick={() => {
               history.pushState({}, '', '/admin');
               setAdmin(true);
+              setFavPage(false);
             }}
           >
             دخول الإدارة
@@ -685,7 +878,7 @@ function App() {
                 </div>
                 <div className="drawer-foot">
                   <div className="subtotal"><span>المجموع الفرعي</span><b>{formatIQD(subtotal)}</b></div>
-                  <p className="drawer-note">تُحدد رسوم التوصيل عند تأكيد الطلب.</p>
+                  <p className="drawer-note">تُحسب رسوم التوصيل حسب المحافظة عند إتمام الطلب.</p>
                   <button
                     className="button dark full"
                     onClick={() => {
@@ -736,16 +929,24 @@ function App() {
         <Checkout
           cart={cart}
           subtotal={subtotal}
-          deliveryFee={deliveryFee}
+          deliveryFees={deliveryFees}
           onClose={() => setCheckout(false)}
           onOrder={async (data) => {
             if (!supabase) {
+              const demoFee = Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
+              const giftLine = data.giftWrap
+                ? `تغليف الهدية: نعم\n` +
+                  (data.giftMessage ? `رسالة البطاقة: ${data.giftMessage}\n` : '')
+                : '';
               const message =
                 `مرحباً AT SILVER، أود إرسال طلب عبر واتساب.\n` +
                 `الاسم: ${data.name}\nالهاتف: ${data.phone}\n` +
-                `العنوان: ${data.gov}، ${data.city}، ${data.address}\n\n` +
+                `العنوان: ${data.gov}، ${data.city}، ${data.address}\n` +
+                (data.coupon ? `كود الخصم: ${data.coupon}\n` : '') +
+                giftLine +
+                `\n` +
                 cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
-                `\n\nالإجمالي التقديري: ${formatIQD(subtotal + deliveryFee)}\nالدفع: نقداً عند الاستلام`;
+                `\n\nالإجمالي التقديري: ${formatIQD(subtotal + demoFee)}\nالدفع: نقداً عند الاستلام`;
               window.open(waLink(message), '_blank', 'noopener,noreferrer');
               notify('فُتح واتساب لإرسال الطلب. الطلب غير مسجل لعدم إعداد قاعدة البيانات.', 'error');
               return;
@@ -759,15 +960,40 @@ function App() {
                 p_address: data.address,
                 p_notes: data.notes || null,
                 p_items: cart.map((l) => ({ product_id: l.product.id, quantity: l.qty })),
+                p_coupon_code: data.coupon || null,
+                p_gift_wrap: data.giftWrap,
+                p_gift_message: data.giftWrap ? data.giftMessage || null : null,
               });
               if (error) throw error;
               const orderNumber = order?.order_number || order;
+              const savedDiscount = Number(order?.discount_iqd) || 0;
+              const savedFee =
+                order?.delivery_fee_iqd != null && Number.isFinite(Number(order.delivery_fee_iqd))
+                  ? Number(order.delivery_fee_iqd)
+                  : Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
+              const savedGiftWrap =
+                typeof order?.gift_wrap === 'boolean' ? order.gift_wrap : data.giftWrap;
+              const savedGiftMessage =
+                typeof order?.gift_message === 'string'
+                  ? order.gift_message
+                  : data.giftWrap
+                    ? data.giftMessage
+                    : '';
+              const orderTotal =
+                order?.total_iqd != null && Number.isFinite(Number(order.total_iqd))
+                  ? Number(order.total_iqd)
+                  : subtotal - savedDiscount + savedFee;
               const message =
                 `مرحباً AT SILVER، أرسلت طلباً برقم ${orderNumber}.\n` +
                 `الاسم: ${data.name}\nالهاتف: ${data.phone}\n` +
                 `العنوان: ${data.gov}، ${data.city}، ${data.address}\n\n` +
                 cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
-                `\n\nالإجمالي: ${formatIQD(subtotal + deliveryFee)}\nالدفع: نقداً عند الاستلام`;
+                (savedDiscount > 0 ? `\n\nالخصم: -${formatIQD(savedDiscount)}` : '') +
+                (savedGiftWrap
+                  ? `\n\nتغليف الهدية: نعم` +
+                    (savedGiftMessage ? `\nرسالة البطاقة: ${savedGiftMessage}` : '')
+                  : '') +
+                `\n\nالإجمالي: ${formatIQD(orderTotal)}\nالدفع: نقداً عند الاستلام`;
               setCart([]);
               setCheckout(false);
               supabase
@@ -778,11 +1004,21 @@ function App() {
                 .then(({ data: fresh }) => {
                   if (fresh) setProducts(fresh as Product[]);
                 });
+              setOrderPhone(data.phone);
+              setOrderDeliveryFee(savedFee);
               setOrderConfirmation(String(orderNumber));
               setWhatsAppConfirmation(message);
               notify(`تم تسجيل طلبك. رقم الطلب: ${orderNumber}`);
             } catch (e) {
-              notify(e instanceof Error ? e.message : 'تعذر تسجيل الطلب. حاولي مرة أخرى.', 'error');
+              let apiMessage = '';
+              if (typeof e === 'object' && e !== null && 'message' in e) {
+                const value = (e as { message?: unknown }).message;
+                if (typeof value === 'string') apiMessage = value;
+              }
+              notify(
+                apiMessage || (e instanceof Error ? e.message : 'تعذر تسجيل الطلب. حاولي مرة أخرى.'),
+                'error',
+              );
             }
           }}
         />
@@ -800,6 +1036,7 @@ function App() {
           onMouseDown={() => {
             setOrderConfirmation('');
             setWhatsAppConfirmation('');
+            setOrderDeliveryFee(null);
           }}
           role="presentation"
         >
@@ -817,6 +1054,7 @@ function App() {
               onClick={() => {
                 setOrderConfirmation('');
                 setWhatsAppConfirmation('');
+                setOrderDeliveryFee(null);
               }}
             >
               <X size={20} />
@@ -828,6 +1066,13 @@ function App() {
               <span>رقم الطلب</span>
               <b dir="ltr">{orderConfirmation}</b>
             </div>
+            <div className="order-success-fee">
+              <span>رسوم التوصيل</span>
+              <b>{orderDeliveryFee === null ? 'تُحدد عند التأكيد' : formatIQD(orderDeliveryFee)}</b>
+            </div>
+            <button className="track-link" onClick={() => setTrackingOpen(true)}>
+              <Package size={17} /> تتبّع الطلب
+            </button>
             <a className="button outline full" href={waLink(whatsAppConfirmation)} target="_blank" rel="noreferrer">
               <MessageCircle size={17} /> إرسال التفاصيل عبر واتساب
             </a>
@@ -836,12 +1081,21 @@ function App() {
               onClick={() => {
                 setOrderConfirmation('');
                 setWhatsAppConfirmation('');
+                setOrderDeliveryFee(null);
               }}
             >
               متابعة التسوق
             </button>
           </div>
         </div>
+      )}
+
+      {trackingOpen && (
+        <OrderTracking
+          initialNumber={orderConfirmation}
+          initialPhone={orderPhone}
+          onClose={() => setTrackingOpen(false)}
+        />
       )}
     </>
   );
@@ -991,6 +1245,17 @@ function ProductModal({
           <dl className="specs">
             <div><dt>المعدن</dt><dd>فضة إسترلينية 925</dd></div>
             <div><dt>المنشأ</dt><dd>{p.origin_verified ? 'إيطاليا، موثق' : 'غير موثق'}</dd></div>
+            {typeof p.weight_g === 'number' && p.weight_g > 0 && (
+              <div>
+                <dt>الوزن</dt>
+                <dd>
+                  {new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 }).format(p.weight_g)} غرام
+                </dd>
+              </div>
+            )}
+            {p.size && p.size.trim() ? (
+              <div><dt>المقاس</dt><dd>{p.size}</dd></div>
+            ) : null}
             <div><dt>التوفر</dt><dd>{p.stock_quantity > 0 ? `متوفر، ${pieceCount(p.stock_quantity)}` : 'غير متوفر'}</dd></div>
             <div><dt>الرمز</dt><dd dir="ltr">{p.sku}</dd></div>
           </dl>
@@ -1074,19 +1339,83 @@ function ProductModal({
 function Checkout({
   cart,
   subtotal,
-  deliveryFee,
+  deliveryFees,
   onClose,
   onOrder,
 }: {
   cart: CartLine[];
   subtotal: number;
-  deliveryFee: number;
+  deliveryFees: Record<string, number>;
   onClose: () => void;
-  onOrder: (data: { name: string; phone: string; gov: string; city: string; address: string; notes: string }) => Promise<void>;
+  onOrder: (data: {
+    name: string;
+    phone: string;
+    gov: string;
+    city: string;
+    address: string;
+    notes: string;
+    coupon: string;
+    giftWrap: boolean;
+    giftMessage: string;
+  }) => Promise<void>;
 }) {
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', gov: 'بغداد', city: '', address: '', notes: '' });
+  const [giftWrap, setGiftWrap] = useState(false);
+  const [giftMessage, setGiftMessage] = useState('');
+  const deliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
   const [phoneError, setPhoneError] = useState('');
+  const [coupon, setCoupon] = useState('');
+  const [couponCode, setCouponCode] = useState('');
+  const [couponDiscount, setCouponDiscount] = useState<number | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponMessage, setCouponMessage] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
+  const discount = couponDiscount ?? 0;
+  const total = Math.max(0, subtotal - discount + deliveryFee);
+
+  const applyCoupon = async () => {
+    if (checkingCoupon || loading) return;
+    const code = coupon.trim();
+    setCouponError('');
+    setCouponMessage('');
+    if (!code) {
+      setCouponError('أدخلي كود الخصم.');
+      return;
+    }
+    if (!supabase) {
+      setCouponError('كود الخصم يحتاج إعداد Supabase.');
+      return;
+    }
+    setCheckingCoupon(true);
+    try {
+      const { data, error } = await supabase.rpc('check_coupon', {
+        p_code: code,
+        p_subtotal: subtotal,
+      });
+      if (error) {
+        setCouponDiscount(null);
+        setCouponCode('');
+        setCouponError(error.message || 'تعذر التحقق من كود الخصم. حاولي مرة أخرى.');
+        return;
+      }
+      if (!data || !data.valid) {
+        setCouponDiscount(null);
+        setCouponCode('');
+        setCouponError((data && data.message) || 'كود الخصم غير صالح أو منتهي أو تجاوز حد الاستخدام.');
+        return;
+      }
+      setCouponDiscount(Math.max(0, Number(data.discount_iqd) || 0));
+      setCouponCode(String(data.coupon_code || code).toUpperCase());
+      setCouponMessage('تم تطبيق كود الخصم.');
+    } catch (err) {
+      setCouponDiscount(null);
+      setCouponCode('');
+      setCouponError(err instanceof Error ? err.message : 'تعذر التحقق من كود الخصم. حاولي مرة أخرى.');
+    } finally {
+      setCheckingCoupon(false);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -1098,7 +1427,13 @@ function Checkout({
     setPhoneError('');
     setLoading(true);
     try {
-      await onOrder({ ...form, phone });
+      await onOrder({
+        ...form,
+        phone,
+        coupon: couponCode || coupon.trim(),
+        giftWrap,
+        giftMessage: giftWrap ? giftMessage.trim() : '',
+      });
     } finally {
       setLoading(false);
     }
@@ -1183,11 +1518,71 @@ function Checkout({
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
               />
             </label>
+            <label className="gift-option">
+              <input
+                type="checkbox"
+                checked={giftWrap}
+                onChange={(e) => {
+                  setGiftWrap(e.target.checked);
+                  if (!e.target.checked) setGiftMessage('');
+                }}
+              />
+              <span>تغليف الهدية <span className="optional">اختياري</span></span>
+            </label>
+            {giftWrap && (
+              <label>
+                رسالة البطاقة <span className="optional">اختياري</span>
+                <textarea
+                  rows={2}
+                  value={giftMessage}
+                  onChange={(e) => setGiftMessage(e.target.value)}
+                  placeholder="اكتبي رسالة قصيرة ترفق مع الهدية"
+                />
+              </label>
+            )}
+            <div className="coupon-field">
+              <label htmlFor="coupon-code">كود الخصم <span className="optional">اختياري</span></label>
+              <div className="coupon-control">
+                <input
+                  id="coupon-code"
+                  value={coupon}
+                  disabled={checkingCoupon || loading}
+                  onChange={(e) => {
+                    setCoupon(e.target.value);
+                    setCouponError('');
+                    setCouponMessage('');
+                    setCouponDiscount(null);
+                    setCouponCode('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyCoupon();
+                    }
+                  }}
+                  placeholder="أدخلي الكود"
+                  dir="ltr"
+                  autoComplete="off"
+                  aria-invalid={Boolean(couponError)}
+                  aria-describedby={couponError ? 'coupon-error' : undefined}
+                />
+                <button
+                  type="button"
+                  className="button outline"
+                  disabled={checkingCoupon || loading}
+                  onClick={applyCoupon}
+                >
+                  {checkingCoupon ? 'جارٍ التحقق...' : 'تطبيق'}
+                </button>
+              </div>
+              {couponError && <span className="field-error" id="coupon-error" role="alert">{couponError}</span>}
+              {couponMessage && <span className="coupon-ok" role="status">{couponMessage}</span>}
+            </div>
             <button className="button dark full" disabled={loading}>
-              {loading ? 'جارٍ تسجيل الطلب...' : <>تأكيد الطلب، {formatIQD(subtotal + deliveryFee)} <ArrowLeft size={17} /></>}
+              {loading ? 'جارٍ تسجيل الطلب...' : <>تأكيد الطلب، {formatIQD(total)} <ArrowLeft size={17} /></>}
             </button>
             <p className="cod-note">
-              <ShieldCheck size={15} /> الدفع نقداً عند الاستلام. تُؤكد رسوم التوصيل هاتفياً.
+              <ShieldCheck size={15} /> الدفع نقداً عند الاستلام. تُحسب رسوم التوصيل حسب المحافظة.
             </p>
           </form>
         </div>
@@ -1202,11 +1597,17 @@ function Checkout({
           ))}
           <div className="summary-totals">
             <div className="subtotal"><span>المجموع الفرعي</span><b>{formatIQD(subtotal)}</b></div>
+            {discount > 0 && (
+              <div className="subtotal discount-line">
+                <span>الخصم</span>
+                <b>-{formatIQD(discount)}</b>
+              </div>
+            )}
             <div className="subtotal">
               <span>رسوم التوصيل</span>
-              <b>{deliveryFee ? formatIQD(deliveryFee) : 'تُحدد عند التأكيد'}</b>
+              <b>{formatIQD(deliveryFee)}</b>
             </div>
-            <div className="subtotal total"><span>الإجمالي</span><b>{formatIQD(subtotal + deliveryFee)}</b></div>
+            <div className="subtotal total"><span>الإجمالي</span><b>{formatIQD(total)}</b></div>
           </div>
           <div className="payment-label">
             <span>طريقة الدفع</span>
@@ -1222,10 +1623,11 @@ type AdminProps = {
   products: Product[];
   setProducts: Dispatch<SetStateAction<Product[]>>;
   onBack: () => void;
+  onSettingsSaved: (settings: StoreSettings) => void;
   notify: (text: string, kind?: 'ok' | 'error') => void;
 };
 
-function Admin({ products, setProducts, onBack, notify }: AdminProps) {
+function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: AdminProps) {
   const [user, setUser] = useState<{ id: string } | null>(null);
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState('overview');
@@ -1240,7 +1642,7 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
     phone: '07804221305',
     instagram_url: 'https://www.instagram.com/a.t.silver/',
     facebook_url: 'https://www.facebook.com/',
-    delivery_fees: { default: 0 },
+    delivery_fees: Object.fromEntries(governorates.map((g) => [g, 0])),
     announcement: '',
     logo_url: '',
     homepage_banners: [],
@@ -1329,6 +1731,13 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
   const saveProduct = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const weightValue = String(f.get('weight') || '').trim();
+    const weight = weightValue === '' ? null : Number(weightValue);
+    if (weight !== null && (!Number.isFinite(weight) || weight <= 0)) {
+      notify('أدخلي وزناً صحيحاً بالغرام.', 'error');
+      return;
+    }
+    const sizeValue = String(f.get('size') || '').trim();
     const item = {
       name: String(f.get('name')),
       slug: String(f.get('slug') || f.get('name')).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-'),
@@ -1340,6 +1749,8 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
       is_featured: f.get('featured') === 'on',
       is_new: f.get('new') === 'on',
       origin_verified: f.get('origin') === 'on',
+      weight_g: weight,
+      size: sizeValue === '' ? null : sizeValue,
       images: editing?.images || ['/products/necklace-22.jpg'],
       is_active: true,
     };
@@ -1377,12 +1788,28 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
       notify('صيغة بيانات البانرات يجب أن تكون JSON صحيحة.', 'error');
       return;
     }
+    const deliveryFees: Record<string, number> = {};
+    for (let index = 0; index < governorates.length; index += 1) {
+      const raw = String(f.get(`fee_${index}`) ?? '').trim();
+      const value = Number(raw);
+      if (
+        raw === '' ||
+        !Number.isFinite(value) ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > 1000000
+      ) {
+        notify('أدخلي أجور توصيل صحيحة لكل محافظة.', 'error');
+        return;
+      }
+      deliveryFees[governorates[index]] = value;
+    }
     const next = {
       store_name: String(f.get('store_name')),
       phone: String(f.get('phone')),
       instagram_url: String(f.get('instagram_url')),
       facebook_url: String(f.get('facebook_url')),
-      delivery_fees: { default: Number(f.get('delivery_fee')) },
+      delivery_fees: deliveryFees,
       announcement: String(f.get('announcement')),
       logo_url: String(f.get('logo_url')),
       homepage_banners: banners,
@@ -1393,7 +1820,9 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
       notify(error.message, 'error');
       return;
     }
-    setSettings({ ...settings, ...next });
+    const savedSettings = { ...settings, ...next } as StoreSettings;
+    setSettings(savedSettings);
+    onSettingsSaved(savedSettings);
     notify('تم حفظ إعدادات المتجر.');
   };
 
@@ -1604,6 +2033,8 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
                     origin_verified: false,
                     is_featured: false,
                     is_new: false,
+                    weight_g: null,
+                    size: null,
                   })
                 }
               >
@@ -1662,13 +2093,25 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
                 <label>رابط إنستغرام<input name="instagram_url" defaultValue={settings.instagram_url} /></label>
                 <label>رابط فيسبوك<input name="facebook_url" defaultValue={settings.facebook_url} /></label>
               </div>
-              <div className="form-row">
-                <label>
-                  رسوم التوصيل (د.ع)
-                  <input name="delivery_fee" type="number" min="0" defaultValue={settings.delivery_fees?.default || 0} />
-                </label>
-                <label>رابط الشعار<input name="logo_url" defaultValue={settings.logo_url || ''} /></label>
-              </div>
+              <label>رابط الشعار<input name="logo_url" defaultValue={settings.logo_url || ''} /></label>
+              <fieldset className="fee-grid">
+                <legend>أجور التوصيل لكل محافظة (د.ع)</legend>
+                {governorates.map((g, index) => (
+                  <label key={g}>
+                    {g}
+                    <input
+                      name={`fee_${index}`}
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      step="1"
+                      inputMode="numeric"
+                      required
+                      defaultValue={settings.delivery_fees?.[g] ?? settings.delivery_fees?.default ?? 0}
+                    />
+                  </label>
+                ))}
+              </fieldset>
               <label>
                 إعلان المتجر
                 <input name="announcement" defaultValue={settings.announcement || ''} placeholder="رسالة تظهر أعلى الموقع" />
@@ -1714,6 +2157,28 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
                     </select>
                   </label>
                   <label>رمز المنتج<input name="sku" required defaultValue={editing.sku} /></label>
+                </div>
+                <div className="form-row">
+                  <label>
+                    الوزن (غرام)
+                    <input
+                      name="weight"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      inputMode="decimal"
+                      defaultValue={editing.weight_g ?? ''}
+                    />
+                  </label>
+                  <label>
+                    المقاس
+                    <input
+                      name="size"
+                      maxLength={80}
+                      defaultValue={editing.size ?? ''}
+                      placeholder="مثال: ٥٠ أو ١٨ سم"
+                    />
+                  </label>
                 </div>
                 <label className="upload-images">
                   صور المنتج
@@ -1780,14 +2245,7 @@ function Admin({ products, setProducts, onBack, notify }: AdminProps) {
 }
 
 function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string, status: string) => void }) {
-  const labels: Record<string, string> = {
-    new: 'جديد',
-    confirmed: 'مؤكد',
-    processing: 'قيد التجهيز',
-    shipped: 'تم الشحن',
-    delivered: 'تم التسليم',
-    cancelled: 'ملغي',
-  };
+  const labels = ORDER_STATUS;
   const [detail, setDetail] = useState<any>(null);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -1864,6 +2322,10 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
               <div><span>العميل</span><b>{detail.customer_name}</b></div>
               <div><span>الهاتف</span><b dir="ltr">{detail.phone}</b></div>
               <div className="wide"><span>العنوان</span><b>{detail.governorate}، {detail.city}، {detail.address}</b></div>
+              <div><span>تغليف الهدية</span><b>{detail.gift_wrap ? 'نعم' : 'لا'}</b></div>
+              {detail.gift_wrap && detail.gift_message ? (
+                <div className="wide"><span>رسالة البطاقة</span><b>{detail.gift_message}</b></div>
+              ) : null}
               <div className="wide"><span>ملاحظات</span><b>{detail.notes || 'لا توجد'}</b></div>
             </div>
             <h3>القطع</h3>
@@ -1873,6 +2335,18 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
                 <b>{formatIQD(Number(item.line_total_iqd))}</b>
               </div>
             ))}
+            {Number(detail.discount_iqd) > 0 && (
+              <div className="detail-line">
+                <span>الخصم{detail.coupon_code ? ` (${detail.coupon_code})` : ''}</span>
+                <b>-{formatIQD(Number(detail.discount_iqd))}</b>
+              </div>
+            )}
+            {Number(detail.delivery_fee_iqd) > 0 && (
+              <div className="detail-line">
+                <span>رسوم التوصيل</span>
+                <b>{formatIQD(Number(detail.delivery_fee_iqd))}</b>
+              </div>
+            )}
             <div className="detail-total">
               <span>الإجمالي، {labels[detail.status] || detail.status}</span>
               <b>{formatIQD(Number(detail.total_iqd))}</b>
@@ -1893,6 +2367,211 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
         </div>
       )}
     </div>
+  );
+}
+
+function OrderTracking({
+  initialNumber,
+  initialPhone,
+  onClose,
+}: {
+  initialNumber: string;
+  initialPhone: string;
+  onClose: () => void;
+}) {
+  const [orderNumber, setOrderNumber] = useState(initialNumber);
+  const [phone, setPhone] = useState(initialPhone);
+  const [phoneError, setPhoneError] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<TrackResult | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (loading) return;
+    const cleanNumber = orderNumber.trim();
+    const cleanPhone = phone.replace(/[\s-]/g, '');
+    setPhoneError('');
+    setError('');
+    setResult(null);
+    if (!cleanNumber) {
+      setError('أدخلي رقم الطلب.');
+      return;
+    }
+    if (!/^07[0-9]{9}$/.test(cleanPhone)) {
+      setPhoneError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
+      return;
+    }
+    if (!supabase) {
+      setError('تتبّع الطلب يحتاج إعداد Supabase.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error: rpcError } = await supabase.rpc('track_order', {
+        p_order_number: cleanNumber,
+        p_phone: cleanPhone,
+      });
+      if (rpcError) {
+        setError(rpcError.message || 'تعذر تتبع الطلب. حاولي مرة أخرى.');
+        return;
+      }
+      if (!data) {
+        setError('لم نعثر على طلب بهذه البيانات.');
+        return;
+      }
+      const tracked = data as TrackResult;
+      setResult({
+        order_number: tracked.order_number,
+        status: tracked.status,
+        history: Array.isArray(tracked.history) ? tracked.history : [],
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تتبع الطلب. حاولي مرة أخرى.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="modal-scrim" onMouseDown={onClose} role="presentation">
+      <div
+        className="tracking-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tracking-title"
+        data-lenis-prevent
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <button className="modal-close icon-btn" aria-label="إغلاق" onClick={onClose}><X size={20} /></button>
+        <h2 id="tracking-title">تتبّع الطلب</h2>
+        <p className="tracking-intro">
+          أدخلي رقم الطلب ورقم الهاتف المسجل في الطلب لعرض حالته.
+        </p>
+        <form onSubmit={submit}>
+          <label>
+            رقم الطلب
+            <input
+              required
+              value={orderNumber}
+              onChange={(e) => setOrderNumber(e.target.value)}
+              placeholder="AT-20261221-000001"
+              dir="ltr"
+              autoComplete="off"
+            />
+          </label>
+          <label>
+            رقم الهاتف
+            <input
+              required
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                if (phoneError) setPhoneError('');
+              }}
+              placeholder="07xxxxxxxxx"
+              dir="ltr"
+              aria-invalid={Boolean(phoneError)}
+              aria-describedby={phoneError ? 'tracking-phone-error' : undefined}
+            />
+            {phoneError && (
+              <span className="field-error" id="tracking-phone-error" role="alert">{phoneError}</span>
+            )}
+          </label>
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <button className="button dark full" disabled={loading}>
+            {loading ? 'جارٍ البحث...' : 'تتبّع الطلب'}
+          </button>
+        </form>
+        {result && (
+          <div className="track-result" aria-live="polite">
+            <div className="track-order">
+              <span>رقم الطلب</span>
+              <b dir="ltr">{result.order_number}</b>
+            </div>
+            <div className="track-current">
+              <span>الحالة الحالية</span>
+              <b className={`track-status is-${result.status}`}>
+                {ORDER_STATUS[result.status] || result.status}
+              </b>
+            </div>
+            <h3>سجل الحالات</h3>
+            {result.history.length ? (
+              <div className="history-list">
+                {result.history.map((entry, index) => (
+                  <div key={`${entry.status}-${entry.changed_at}-${index}`}>
+                    <span>{ORDER_STATUS[entry.status] || entry.status}</span>
+                    <small>{new Date(entry.changed_at).toLocaleString('ar-IQ')}</small>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="track-empty">لا يوجد سجل حالات لهذا الطلب بعد.</p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FavoritesView({
+  products,
+  favorites,
+  loading,
+  onFav,
+  onOpen,
+  onAdd,
+  onShop,
+}: {
+  products: Product[];
+  favorites: string[];
+  loading: boolean;
+  onFav: (id: string) => void;
+  onOpen: (product: Product) => void;
+  onAdd: (product: Product) => void;
+  onShop: () => void;
+}) {
+  const saved = products.filter((p) => favorites.includes(p.id));
+  const isLoading = loading && !products.length;
+  return (
+    <section className="favorites-page" aria-labelledby="favorites-title">
+      <div className="favorites-head">
+        <h1 id="favorites-title">المفضلة</h1>
+        <p className="favorites-count" aria-live="polite">
+          {isLoading ? 'جارٍ تحميل القطع…' : pieceCount(saved.length)}
+        </p>
+      </div>
+      {isLoading ? (
+        <div className="empty-state">
+          <p role="status">جارٍ تحميل القطع…</p>
+        </div>
+      ) : saved.length ? (
+        <div className="product-grid">
+          {saved.map((p) => (
+            <ProductCard
+              key={p.id}
+              product={p}
+              favorite
+              onFav={() => onFav(p.id)}
+              onOpen={() => onOpen(p)}
+              onAdd={() => onAdd(p)}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="favorites-empty">
+          <Heart size={64} strokeWidth={1.2} aria-hidden="true" />
+          <h2>لم تحفظي أي قطعة بعد</h2>
+          <p>اضغطي على القلب في أي بطاقة منتج لحفظها هنا.</p>
+          <button className="button dark" onClick={onShop}>
+            تسوقي القطع <ArrowLeft size={16} />
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

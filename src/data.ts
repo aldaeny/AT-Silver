@@ -1,5 +1,5 @@
 export type Category = {id:string;name:string;slug:string;sort_order?:number};
-export type Product = {id:string;name:string;slug:string;description:string;price_iqd:number;compare_at_iqd?:number|null;category_id:string;category?:Category;images:string[];stock_quantity:number;sku:string;origin_verified:boolean;is_featured:boolean;is_new:boolean;is_active?:boolean;created_at?:string};
+export type Product = {id:string;name:string;slug:string;description:string;price_iqd:number;compare_at_iqd?:number|null;category_id:string;category?:Category;images:string[];stock_quantity:number;sku:string;weight_g?:number|null;size?:string|null;origin_verified:boolean;is_featured:boolean;is_new:boolean;is_active?:boolean;created_at?:string};
 export const categories:Category[]=[
   {id:'rings',name:'الخواتم الفضية',slug:'rings'},
   {id:'necklaces',name:'السلاسل والقلائد',slug:'necklaces'},
