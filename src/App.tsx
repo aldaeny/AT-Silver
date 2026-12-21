@@ -1,12 +1,10 @@
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type Dispatch,
   type FormEvent,
-  type ReactNode,
   type SetStateAction,
 } from 'react';
 import {
@@ -17,177 +15,22 @@ import {
 } from 'lucide-react';
 import { categories, demoProducts, formatCount, formatIQD, governorates, pieceCount, type Product } from './data';
 import { policyTabs } from './policies';
-import { gsap, ScrollTrigger, scrollToSection, scrollToTop, startSmoothScroll } from './lib/motion';
+import { gsap, scrollToSection, scrollToTop, startSmoothScroll } from './lib/motion';
 import { supabase } from './lib/supabase';
-
-type CartLine = { product: Product; qty: number };
-type Toast = { text: string; kind?: 'ok' | 'error' };
-type StoreSettings = {
-  announcement?: string;
-  phone?: string;
-  instagram_url?: string;
-  facebook_url?: string;
-  delivery_fees?: Record<string, number>;
-  logo_url?: string;
-  homepage_banners?: unknown[];
-  store_name?: string;
-};
-
-type TrackHistoryEntry = {
-  status: string;
-  changed_at: string;
-};
-
-type TrackResult = {
-  order_number: string;
-  status: string;
-  history: TrackHistoryEntry[];
-};
-
-const ORDER_STATUS: Record<string, string> = {
-  new: 'جديد',
-  confirmed: 'مؤكد',
-  processing: 'قيد التجهيز',
-  shipped: 'تم الشحن',
-  delivered: 'تم التسليم',
-  cancelled: 'ملغي',
-};
+import Categories from './components/Categories';
+import Footer from './components/Footer';
+import Hero from './components/Hero';
+import ProductCard from './components/ProductCard';
+import Checkout from './components/Checkout';
+import ProductModal from './components/ProductModal';
+import Reveal from './components/Reveal';
+import { SearchBox } from './components/SearchBox';
+import TrustStrip from './components/TrustStrip';
+import type { CartLine, Toast, StoreSettings, TrackResult } from './types';
+import { ORDER_STATUS } from './types';
 
 const WA = '9647804221305';
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
-
-function SearchBox({
-  products,
-  query,
-  onQueryChange,
-  onSelect,
-}: {
-  products: Product[];
-  query: string;
-  onQueryChange: (value: string) => void;
-  onSelect: (product: Product) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const suggestions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return products.filter((p) => p.name.toLowerCase().includes(q));
-  }, [products, query]);
-
-  useEffect(() => {
-    setActive(-1);
-    if (!query.trim()) setOpen(false);
-  }, [query]);
-
-  useEffect(() => {
-    const onOutside = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-        setActive(-1);
-      }
-    };
-    document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
-  }, []);
-
-  const close = () => {
-    setOpen(false);
-    setActive(-1);
-  };
-
-  const choose = (product: Product) => {
-    onSelect(product);
-    close();
-  };
-
-  const showList = open && suggestions.length > 0;
-
-  return (
-    <div className="search-wrap" ref={rootRef}>
-      <div className="search-box" id="shop-search">
-        <Search size={19} aria-hidden="true" />
-        <input
-          autoFocus
-          role="combobox"
-          aria-label="البحث في القطع"
-          aria-expanded={showList}
-          aria-controls={showList ? 'search-suggestions' : undefined}
-          aria-autocomplete="list"
-          aria-activedescendant={
-            active >= 0 && suggestions[active]
-              ? `search-suggestion-${suggestions[active].id}`
-              : undefined
-          }
-          placeholder="ابحثي باسم القطعة أو وصفها"
-          value={query}
-          onFocus={() => setOpen(Boolean(query.trim()))}
-          onChange={(e) => {
-            onQueryChange(e.target.value);
-            setOpen(true);
-          }}
-          onKeyDown={(e) => {
-            if (!suggestions.length) return;
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              setOpen(true);
-              setActive((index) => (index < suggestions.length - 1 ? index + 1 : 0));
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              setOpen(true);
-              setActive((index) => (index > 0 ? index - 1 : suggestions.length - 1));
-            } else if (e.key === 'Enter' && showList && active >= 0 && suggestions[active]) {
-              e.preventDefault();
-              choose(suggestions[active]);
-            } else if (e.key === 'Escape') {
-              close();
-            }
-          }}
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="مسح البحث"
-            onClick={() => {
-              onQueryChange('');
-              close();
-            }}
-          >
-            <X size={18} />
-          </button>
-        )}
-      </div>
-      {showList && (
-        <ul className="search-suggestions" id="search-suggestions" role="listbox" aria-label="اقتراحات البحث">
-          {suggestions.map((p, index) => {
-            const category = categories.find((c) => c.id === p.category_id) || p.category;
-            return (
-              <li key={p.id} role="presentation">
-                <button
-                  id={`search-suggestion-${p.id}`}
-                  type="button"
-                  role="option"
-                  aria-selected={index === active}
-                  tabIndex={-1}
-                  className={`search-suggestion ${index === active ? 'is-active' : ''}`}
-                  onClick={() => choose(p)}
-                  onMouseEnter={() => setActive(index)}
-                >
-                  <span className="suggestion-info">
-                    <b>{p.name}</b>
-                    <small>{category?.name || 'فضة'}</small>
-                  </span>
-                  <span className="suggestion-price">{formatIQD(p.price_iqd)}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 function App() {
   const [products, setProducts] = useState<Product[]>(supabase ? [] : demoProducts);
@@ -535,43 +378,17 @@ function App() {
           <>
             <Hero onShop={() => jump('shop')} onCategories={() => jump('categories')} />
 
-        <div className="trust-strip">
-          <div className="trust-inner">
-            <span><ShieldCheck />فضة إسترلينية عيار 925</span>
-            <span><Truck />توصيل إلى جميع المحافظات</span>
-            <span><Banknote />الدفع عند الاستلام</span>
-            <span><MessageCircle />استفسار مباشر عبر واتساب</span>
-          </div>
-        </div>
+        <TrustStrip />
 
-        <section className="section categories" id="categories">
-          <Reveal className="section-head">
-            <h2>التصنيفات</h2>
-            <button className="link-btn" onClick={() => jump('shop')}>
-              كل القطع <ArrowLeft size={16} />
-            </button>
-          </Reveal>
-          <Reveal className="category-grid">
-            {categories.map((c) => {
-              const total = products.filter((p) => p.category_id === c.id).length;
-              return (
-                <button
-                  className="category-link"
-                  key={c.id}
-                  onClick={() => {
-                    setCategory(c.id);
-                    setOnlyNew(false);
-                    jump('shop');
-                  }}
-                >
-                  <span className="category-name">{c.name}</span>
-                  <span className="category-meta">{loading ? 'جارٍ التحميل' : pieceCount(total)}</span>
-                  <ArrowLeft size={18} className="category-arrow" />
-                </button>
-              );
-            })}
-          </Reveal>
-        </section>
+        <Categories
+          products={products}
+          loading={loading}
+          onCategorySelect={(id) => {
+            setCategory(id);
+            setOnlyNew(false);
+            jump('shop');
+          }}
+        />
 
         <section className="section shop" id="shop">
           <Reveal className="section-head shop-head">
@@ -802,71 +619,22 @@ function App() {
         )}
       </main>
 
-      <footer id="contact" className="site-footer">
-        <div className="footer-main">
-          <div className="footer-brand">
-            <a
-              className="brand footer-brand-logo"
-              href="#home"
-              aria-label="AT SILVER، الرئيسية"
-              onClick={(e) => {
-                e.preventDefault();
-                jump('home');
-              }}
-            >
-              <img className="brand-logo" src="/at-silver-logo.png" alt="AT SILVER" width={1241} height={800} />
-            </a>
-            <p>إكسسوارات فضة إسترلينية عيار 925. توصيل إلى جميع محافظات العراق والدفع عند الاستلام.</p>
-            <div className="socials">
-              <a href={instagramUrl} target="_blank" rel="noreferrer" aria-label="إنستغرام"><Instagram size={17} /></a>
-              <a href={facebookUrl} target="_blank" rel="noreferrer" aria-label="فيسبوك"><Facebook size={17} /></a>
-              <a href={waLink('مرحباً AT SILVER، أود الاستفسار عن منتجاتكم.')} target="_blank" rel="noreferrer" aria-label="واتساب"><Phone size={17} /></a>
-            </div>
-          </div>
-          <div className="footer-col">
-            <h3>تسوقي</h3>
-            <button onClick={() => jump('shop')}>جميع القطع</button>
-            <button
-              onClick={() => {
-                setOnlyNew(true);
-                jump('shop');
-              }}
-            >
-              وصل حديثاً
-            </button>
-            <button onClick={() => jump('categories')}>التصنيفات</button>
-            <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>المفضلة</button>
-          </div>
-          <div className="footer-col">
-            <h3>معلومات</h3>
-            <button onClick={() => jump('story')}>قصتنا</button>
-            <button onClick={openPolicies} aria-current={policiesPage ? 'page' : undefined}>
-              السياسات
-            </button>
-            <a href={waLink('مرحباً AT SILVER، لدي سؤال عن منتجاتكم.')} target="_blank" rel="noreferrer">
-              الأسئلة الشائعة
-            </a>
-          </div>
-          <div className="footer-col">
-            <h3>تواصلي معنا</h3>
-            <a href={`tel:${phone}`} dir="ltr">{phone}</a>
-            <span><MapPin size={15} /> العراق</span>
-          </div>
-        </div>
-        <div className="footer-bottom">
-          <span>© 2026 AT SILVER. جميع الحقوق محفوظة.</span>
-          <button
-            onClick={() => {
-              history.pushState({}, '', '/admin');
-              setAdmin(true);
-              setFavPage(false);
-              setPoliciesPage(false);
-            }}
-          >
-            دخول الإدارة
-          </button>
-        </div>
-      </footer>
+      <Footer
+        instagramUrl={instagramUrl}
+        facebookUrl={facebookUrl}
+        phone={phone}
+        waLink={waLink}
+        jump={jump}
+        openFavorites={openFavorites}
+        favPage={favPage}
+        setAdmin={setAdmin}
+        setFavPage={setFavPage}
+        setPoliciesPage={setPoliciesPage}
+        history={history}
+        setOnlyNew={setOnlyNew}
+        openPolicies={openPolicies}
+        policiesPage={policiesPage}
+      />
 
       {cartOpen && (
         <>
@@ -1156,523 +924,6 @@ function App() {
   );
 }
 
-function ProductCard({
-  product: p,
-  favorite,
-  onFav,
-  onOpen,
-  onAdd,
-}: {
-  product: Product;
-  favorite: boolean;
-  onFav: () => void;
-  onOpen: () => void;
-  onAdd: () => void;
-}) {
-  const cat = categories.find((c) => c.id === p.category_id);
-  return (
-    <article className="product-card">
-      <div className="product-media">
-        <button className="product-open" onClick={onOpen} aria-label={`عرض تفاصيل ${p.name}`}>
-          <img src={imageUrl(p)} alt={p.name} loading="lazy" width={900} height={1200} />
-        </button>
-        {p.is_new && <span className="badge-new">جديد</span>}
-        <button
-          className={`fav-btn ${favorite ? 'is-fav' : ''}`}
-          aria-pressed={favorite}
-          aria-label={favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-          onClick={onFav}
-        >
-          <Heart size={18} fill={favorite ? 'currentColor' : 'none'} />
-        </button>
-        {p.stock_quantity === 0 && <span className="sold-out">نفدت الكمية</span>}
-        <button
-          className="quick-add"
-          disabled={!p.stock_quantity}
-          onClick={onAdd}
-          aria-label={p.stock_quantity ? `أضيفي ${p.name} إلى الحقيبة` : `${p.name} غير متوفر`}
-        >
-          <Plus size={19} />
-        </button>
-      </div>
-      <div className="product-info">
-        <span className="product-cat">{cat?.name || 'فضة'}</span>
-        <h3 className="product-name"><button onClick={onOpen}>{p.name}</button></h3>
-        <div className="product-price">
-          <span>{formatIQD(p.price_iqd)}</span>
-          {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function ProductModal({
-  product: p,
-  products,
-  onSelect,
-  onClose,
-  onAdd,
-  favorite,
-  onFav,
-  waLink,
-}: {
-  product: Product;
-  products: Product[];
-  onSelect: (p: Product) => void;
-  onClose: () => void;
-  onAdd: (p: Product, q?: number) => void;
-  favorite: boolean;
-  onFav: () => void;
-  waLink: (s: string) => string;
-}) {
-  const [qty, setQty] = useState(1);
-  const [zoom, setZoom] = useState(false);
-  const [photo, setPhoto] = useState(0);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  const category = categories.find((c) => c.id === p.category_id);
-  const images = p.images?.length ? p.images : [imageUrl(p)];
-  const related = products
-    .filter((x) => x.category_id === p.category_id && x.id !== p.id)
-    .sort(
-      (a, b) =>
-        Number(b.stock_quantity > 0) - Number(a.stock_quantity > 0) ||
-        Number(b.is_featured) - Number(a.is_featured),
-    )
-    .slice(0, 4);
-
-  return (
-    <div className="modal-scrim" onMouseDown={onClose} role="presentation">
-      <div
-        className="product-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="product-title"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <button className="modal-close icon-btn" onClick={onClose} aria-label="إغلاق"><X size={20} /></button>
-        <div className="modal-gallery">
-          <button
-            type="button"
-            className={`modal-photo ${zoom ? 'is-zoomed' : ''}`}
-            onClick={() => setZoom((z) => !z)}
-            aria-label={zoom ? 'تصغير الصورة' : 'تكبير الصورة'}
-          >
-            <img src={images[photo] || imageUrl(p)} alt={p.name} width={900} height={1200} />
-            <span className="zoom-hint">{zoom ? 'اضغطي للتصغير' : 'اضغطي للتكبير'}</span>
-          </button>
-          {images.length > 1 && (
-            <div className="gallery-thumbs">
-              {images.map((img, i) => (
-                <button
-                  type="button"
-                  key={img + i}
-                  className={photo === i ? 'is-active' : ''}
-                  aria-label={`الصورة ${formatCount(i + 1)}`}
-                  aria-pressed={photo === i}
-                  onClick={() => {
-                    setPhoto(i);
-                    setZoom(false);
-                  }}
-                >
-                  <img src={img} alt="" width={900} height={1200} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="modal-info" data-lenis-prevent>
-          <span className="modal-cat">{category?.name || 'فضة'}</span>
-          <h2 id="product-title">{p.name}</h2>
-          <div className="modal-price">
-            <span>{formatIQD(p.price_iqd)}</span>
-            {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
-          </div>
-          <p className="modal-desc">{p.description}</p>
-          <dl className="specs">
-            <div><dt>المعدن</dt><dd>فضة إسترلينية 925</dd></div>
-            <div><dt>المنشأ</dt><dd>{p.origin_verified ? 'إيطاليا، موثق' : 'غير موثق'}</dd></div>
-            {typeof p.weight_g === 'number' && p.weight_g > 0 && (
-              <div>
-                <dt>الوزن</dt>
-                <dd>
-                  {new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 }).format(p.weight_g)} غرام
-                </dd>
-              </div>
-            )}
-            {p.size && p.size.trim() ? (
-              <div><dt>المقاس</dt><dd>{p.size}</dd></div>
-            ) : null}
-            <div><dt>التوفر</dt><dd>{p.stock_quantity > 0 ? `متوفر، ${pieceCount(p.stock_quantity)}` : 'غير متوفر'}</dd></div>
-            <div><dt>الرمز</dt><dd dir="ltr">{p.sku}</dd></div>
-          </dl>
-          <div className="modal-buy">
-            <div className="qty-control qty-large">
-              <button aria-label="تقليل الكمية" onClick={() => setQty(Math.max(1, qty - 1))}><Minus size={16} /></button>
-              <span>{formatCount(qty)}</span>
-              <button
-                aria-label="زيادة الكمية"
-                onClick={() => setQty(Math.min(p.stock_quantity, qty + 1))}
-                disabled={qty >= p.stock_quantity}
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-            <button className="button dark" disabled={!p.stock_quantity} onClick={() => onAdd(p, qty)}>
-              أضيفي إلى الحقيبة <ShoppingBag size={17} />
-            </button>
-            <button
-              className={`favorite-btn ${favorite ? 'is-fav' : ''}`}
-              aria-pressed={favorite}
-              aria-label={favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-              onClick={onFav}
-            >
-              <Heart size={20} fill={favorite ? 'currentColor' : 'none'} />
-            </button>
-          </div>
-          <div className="modal-links">
-            <a
-              href={waLink(`مرحباً AT SILVER، أود الاستفسار عن ${p.name} (${p.sku}).`)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <MessageCircle size={17} /> استفسار عبر واتساب
-            </a>
-            <button
-              onClick={async () => {
-                try {
-                  if (navigator.share) {
-                    await navigator.share({ title: p.name, text: p.description, url: window.location.href });
-                  } else {
-                    await navigator.clipboard.writeText(window.location.href);
-                  }
-                } catch {
-                  /* closed share sheet */
-                }
-              }}
-            >
-              <Share2 size={16} /> مشاركة
-            </button>
-          </div>
-          <div className="product-promise">
-            <span><ShieldCheck size={16} /> فضة 925</span>
-            <span><Truck size={16} /> توصيل داخل العراق</span>
-          </div>
-          {related.length > 0 && (
-            <div className="related">
-              <h3>قد يعجبك أيضاً</h3>
-              <div className="related-row">
-                {related.map((r) => (
-                  <button
-                    key={r.id}
-                    className="related-item"
-                    onClick={() => onSelect(r)}
-                    aria-label={`عرض ${r.name}`}
-                  >
-                    <img src={imageUrl(r)} alt="" loading="lazy" width={900} height={1200} />
-                    <span>{r.name}</span>
-                    <b>{formatIQD(r.price_iqd)}</b>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Checkout({
-  cart,
-  subtotal,
-  deliveryFees,
-  onClose,
-  onOrder,
-}: {
-  cart: CartLine[];
-  subtotal: number;
-  deliveryFees: Record<string, number>;
-  onClose: () => void;
-  onOrder: (data: {
-    name: string;
-    phone: string;
-    gov: string;
-    city: string;
-    address: string;
-    notes: string;
-    coupon: string;
-    giftWrap: boolean;
-    giftMessage: string;
-  }) => Promise<void>;
-}) {
-  const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ name: '', phone: '', gov: 'بغداد', city: '', address: '', notes: '' });
-  const [giftWrap, setGiftWrap] = useState(false);
-  const [giftMessage, setGiftMessage] = useState('');
-  const deliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
-  const [phoneError, setPhoneError] = useState('');
-  const [coupon, setCoupon] = useState('');
-  const [couponCode, setCouponCode] = useState('');
-  const [couponDiscount, setCouponDiscount] = useState<number | null>(null);
-  const [couponError, setCouponError] = useState('');
-  const [couponMessage, setCouponMessage] = useState('');
-  const [checkingCoupon, setCheckingCoupon] = useState(false);
-  const discount = couponDiscount ?? 0;
-  const total = Math.max(0, subtotal - discount + deliveryFee);
-
-  const applyCoupon = async () => {
-    if (checkingCoupon || loading) return;
-    const code = coupon.trim();
-    setCouponError('');
-    setCouponMessage('');
-    if (!code) {
-      setCouponError('أدخلي كود الخصم.');
-      return;
-    }
-    if (!supabase) {
-      setCouponError('كود الخصم يحتاج إعداد Supabase.');
-      return;
-    }
-    setCheckingCoupon(true);
-    try {
-      const { data, error } = await supabase.rpc('check_coupon', {
-        p_code: code,
-        p_subtotal: subtotal,
-      });
-      if (error) {
-        setCouponDiscount(null);
-        setCouponCode('');
-        setCouponError(error.message || 'تعذر التحقق من كود الخصم. حاولي مرة أخرى.');
-        return;
-      }
-      if (!data || !data.valid) {
-        setCouponDiscount(null);
-        setCouponCode('');
-        setCouponError((data && data.message) || 'كود الخصم غير صالح أو منتهي أو تجاوز حد الاستخدام.');
-        return;
-      }
-      setCouponDiscount(Math.max(0, Number(data.discount_iqd) || 0));
-      setCouponCode(String(data.coupon_code || code).toUpperCase());
-      setCouponMessage('تم تطبيق كود الخصم.');
-    } catch (err) {
-      setCouponDiscount(null);
-      setCouponCode('');
-      setCouponError(err instanceof Error ? err.message : 'تعذر التحقق من كود الخصم. حاولي مرة أخرى.');
-    } finally {
-      setCheckingCoupon(false);
-    }
-  };
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const phone = form.phone.replace(/[\s-]/g, '');
-    if (!/^07[0-9]{9}$/.test(phone)) {
-      setPhoneError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
-      return;
-    }
-    setPhoneError('');
-    setLoading(true);
-    try {
-      await onOrder({
-        ...form,
-        phone,
-        coupon: couponCode || coupon.trim(),
-        giftWrap,
-        giftMessage: giftWrap ? giftMessage.trim() : '',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="modal-scrim" onMouseDown={onClose} role="presentation">
-      <div
-        className="checkout-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="checkout-title"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <button className="modal-close icon-btn" aria-label="إغلاق" onClick={onClose}><X size={20} /></button>
-        <div className="checkout-form" data-lenis-prevent>
-          <h2 id="checkout-title">تفاصيل التوصيل</h2>
-          <p className="checkout-intro">املئي البيانات وسنتصل بك لتأكيد الطلب. الدفع نقداً عند الاستلام.</p>
-          <form onSubmit={submit}>
-            <label>
-              الاسم الكامل
-              <input
-                required
-                minLength={3}
-                autoComplete="name"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="الاسم كما تحبين أن نناديك"
-              />
-            </label>
-            <label>
-              رقم الهاتف
-              <input
-                required
-                inputMode="tel"
-                autoComplete="tel"
-                value={form.phone}
-                onChange={(e) => {
-                  setForm({ ...form, phone: e.target.value });
-                  if (phoneError) setPhoneError('');
-                }}
-                placeholder="07xxxxxxxxx"
-                dir="ltr"
-                aria-invalid={Boolean(phoneError)}
-                aria-describedby={phoneError ? 'phone-error' : undefined}
-              />
-              {phoneError && <span className="field-error" id="phone-error" role="alert">{phoneError}</span>}
-            </label>
-            <div className="form-row">
-              <label>
-                المحافظة
-                <select value={form.gov} onChange={(e) => setForm({ ...form, gov: e.target.value })}>
-                  {governorates.map((g) => <option key={g}>{g}</option>)}
-                </select>
-              </label>
-              <label>
-                المدينة أو القضاء
-                <input
-                  required
-                  value={form.city}
-                  onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  placeholder="المدينة"
-                />
-              </label>
-            </div>
-            <label>
-              عنوان التوصيل الكامل
-              <textarea
-                required
-                minLength={8}
-                rows={3}
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                placeholder="الحي، الشارع، أقرب نقطة معروفة"
-              />
-            </label>
-            <label>
-              ملاحظات <span className="optional">اختياري</span>
-              <textarea
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              />
-            </label>
-            <label className="gift-option">
-              <input
-                type="checkbox"
-                checked={giftWrap}
-                onChange={(e) => {
-                  setGiftWrap(e.target.checked);
-                  if (!e.target.checked) setGiftMessage('');
-                }}
-              />
-              <span>تغليف الهدية <span className="optional">اختياري</span></span>
-            </label>
-            {giftWrap && (
-              <label>
-                رسالة البطاقة <span className="optional">اختياري</span>
-                <textarea
-                  rows={2}
-                  value={giftMessage}
-                  onChange={(e) => setGiftMessage(e.target.value)}
-                  placeholder="اكتبي رسالة قصيرة ترفق مع الهدية"
-                />
-              </label>
-            )}
-            <div className="coupon-field">
-              <label htmlFor="coupon-code">كود الخصم <span className="optional">اختياري</span></label>
-              <div className="coupon-control">
-                <input
-                  id="coupon-code"
-                  value={coupon}
-                  disabled={checkingCoupon || loading}
-                  onChange={(e) => {
-                    setCoupon(e.target.value);
-                    setCouponError('');
-                    setCouponMessage('');
-                    setCouponDiscount(null);
-                    setCouponCode('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      applyCoupon();
-                    }
-                  }}
-                  placeholder="أدخلي الكود"
-                  dir="ltr"
-                  autoComplete="off"
-                  aria-invalid={Boolean(couponError)}
-                  aria-describedby={couponError ? 'coupon-error' : undefined}
-                />
-                <button
-                  type="button"
-                  className="button outline"
-                  disabled={checkingCoupon || loading}
-                  onClick={applyCoupon}
-                >
-                  {checkingCoupon ? 'جارٍ التحقق...' : 'تطبيق'}
-                </button>
-              </div>
-              {couponError && <span className="field-error" id="coupon-error" role="alert">{couponError}</span>}
-              {couponMessage && <span className="coupon-ok" role="status">{couponMessage}</span>}
-            </div>
-            <button className="button dark full" disabled={loading}>
-              {loading ? 'جارٍ تسجيل الطلب...' : <>تأكيد الطلب، {formatIQD(total)} <ArrowLeft size={17} /></>}
-            </button>
-            <p className="cod-note">
-              <ShieldCheck size={15} /> الدفع نقداً عند الاستلام. تُحسب رسوم التوصيل حسب المحافظة.
-            </p>
-          </form>
-        </div>
-        <aside className="checkout-summary" aria-label="ملخص الطلب" data-lenis-prevent>
-          <h3>ملخص الطلب</h3>
-          {cart.map((l) => (
-            <div className="summary-item" key={l.product.id}>
-              <img src={imageUrl(l.product)} alt="" width={900} height={1200} />
-              <span>{l.product.name} <small>× {formatCount(l.qty)}</small></span>
-              <b>{formatIQD(l.product.price_iqd * l.qty)}</b>
-            </div>
-          ))}
-          <div className="summary-totals">
-            <div className="subtotal"><span>المجموع الفرعي</span><b>{formatIQD(subtotal)}</b></div>
-            {discount > 0 && (
-              <div className="subtotal discount-line">
-                <span>الخصم</span>
-                <b>-{formatIQD(discount)}</b>
-              </div>
-            )}
-            <div className="subtotal">
-              <span>رسوم التوصيل</span>
-              <b>{formatIQD(deliveryFee)}</b>
-            </div>
-            <div className="subtotal total"><span>الإجمالي</span><b>{formatIQD(total)}</b></div>
-          </div>
-          <div className="payment-label">
-            <span>طريقة الدفع</span>
-            <b>نقداً عند الاستلام</b>
-          </div>
-        </aside>
-      </div>
-    </div>
-  );
-}
 
 type AdminProps = {
   products: Product[];
@@ -2343,7 +1594,7 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
         />
         <select aria-label="تصفية حسب الحالة" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="all">كل الحالات</option>
-          {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {Object.entries(labels).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
         </select>
       </div>
       <div className="table-scroll">
@@ -2371,7 +1622,7 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
                     value={o.status}
                     onChange={(e) => onStatus(o.id, e.target.value)}
                   >
-                    {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(labels).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
                   </select>
                 </td>
                 <td><button className="order-view" onClick={() => setDetail(o)}>عرض</button></td>
@@ -2425,7 +1676,7 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
               </div>
             )}
             <div className="detail-total">
-              <span>الإجمالي، {labels[detail.status] || detail.status}</span>
+              <span>الإجمالي، {labels[detail.status]?.label || detail.status}</span>
               <b>{formatIQD(Number(detail.total_iqd))}</b>
             </div>
             <h3>سجل الحالة</h3>
@@ -2435,7 +1686,7 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
                 .sort((a: any, b: any) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime())
                 .map((h: any) => (
                   <div key={h.id}>
-                    <span>{labels[h.new_status] || h.new_status}</span>
+                    <span>{labels[h.new_status]?.label || h.new_status}</span>
                     <small>{new Date(h.changed_at).toLocaleString('ar-IQ')}</small>
                   </div>
                 ))}
@@ -2571,7 +1822,7 @@ function OrderTracking({
             <div className="track-current">
               <span>الحالة الحالية</span>
               <b className={`track-status is-${result.status}`}>
-                {ORDER_STATUS[result.status] || result.status}
+                {ORDER_STATUS[result.status]?.label || result.status}
               </b>
             </div>
             <h3>سجل الحالات</h3>
@@ -2579,7 +1830,7 @@ function OrderTracking({
               <div className="history-list">
                 {result.history.map((entry, index) => (
                   <div key={`${entry.status}-${entry.changed_at}-${index}`}>
-                    <span>{ORDER_STATUS[entry.status] || entry.status}</span>
+                    <span>{ORDER_STATUS[entry.status]?.label || entry.status}</span>
                     <small>{new Date(entry.changed_at).toLocaleString('ar-IQ')}</small>
                   </div>
                 ))}
@@ -2723,86 +1974,6 @@ function FavoritesView({
       )}
     </section>
   );
-}
-
-function Hero({ onShop, onCategories }: { onShop: () => void; onCategories: () => void }) {
-  const ref = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root) return;
-    const mm = gsap.matchMedia();
-    mm.add('(prefers-reduced-motion: no-preference)', () => {
-      const ctx = gsap.context(() => {
-        const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
-        const image = root.querySelector('.hero-media img');
-        const title = root.querySelector('h1');
-        const lead = root.querySelector('.hero-lead');
-        const actions = root.querySelector('.hero-actions');
-        const stamp = root.querySelector('.hero-stamp');
-        if (image) tl.from(image, { scale: 1.04, opacity: 0.75, duration: 1.5, ease: 'power2.out' }, 0);
-        if (title) tl.from(title, { y: 28, opacity: 0, duration: 0.9 }, 0.1);
-        if (lead) tl.from(lead, { y: 18, opacity: 0, duration: 0.8 }, 0.25);
-        if (actions) tl.from(actions, { y: 14, opacity: 0, duration: 0.7 }, 0.4);
-        if (stamp) tl.from(stamp, { opacity: 0, scale: 0.88, duration: 0.7 }, 0.55);
-      }, root);
-      return () => ctx.revert();
-    });
-    return () => mm.revert();
-  }, []);
-
-  return (
-    <section className="hero" id="home" ref={ref}>
-      <div className="hero-media" aria-hidden="true">
-        <picture>
-          <source media="(max-width: 860px)" srcSet="/products/necklace-24.jpg" />
-          <img src="/products/necklace-23.jpg" alt="" width={1086} height={1448} />
-        </picture>
-      </div>
-      <div className="hero-inner">
-        <div className="hero-copy">
-          <h1>فضة إيطالية <span>عيار 925</span></h1>
-          <p className="hero-lead">
-            قلادات وخواتم وأساور وأطقم فضية. توصيل إلى جميع محافظات العراق والدفع عند الاستلام.
-          </p>
-          <div className="hero-actions">
-            <button className="button sand" onClick={onShop}>
-              تسوقي القطع <ArrowLeft size={17} />
-            </button>
-            <button className="button ghost-light" onClick={onCategories}>
-              التصنيفات
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="hero-stamp" aria-hidden="true">
-        <span>925</span>
-        <small>فضة<br />إسترلينية</small>
-      </div>
-    </section>
-  );
-}
-
-function Reveal({ children, className }: { children: ReactNode; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const mm = gsap.matchMedia();
-    mm.add('(prefers-reduced-motion: no-preference)', () => {
-      gsap.set(el, { y: 22, opacity: 0 });
-      const trigger = ScrollTrigger.create({
-        trigger: el,
-        start: 'top 88%',
-        once: true,
-        onEnter: () => {
-          gsap.to(el, { y: 0, opacity: 1, duration: 0.75, ease: 'power3.out', overwrite: true, clearProps: 'transform' });
-        },
-      });
-      return () => trigger.kill();
-    });
-    return () => mm.revert();
-  }, []);
-  return <div ref={ref} className={className}>{children}</div>;
 }
 
 export default App;
