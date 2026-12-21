@@ -16,6 +16,7 @@ import {
   MessageCircle, CheckCircle2, AlertCircle,
 } from 'lucide-react';
 import { categories, demoProducts, formatCount, formatIQD, governorates, pieceCount, type Product } from './data';
+import { policyTabs } from './policies';
 import { gsap, ScrollTrigger, scrollToSection, scrollToTop, startSmoothScroll } from './lib/motion';
 import { supabase } from './lib/supabase';
 
@@ -203,6 +204,7 @@ function App() {
   const [orderDeliveryFee, setOrderDeliveryFee] = useState<number | null>(null);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [favPage, setFavPage] = useState(location.pathname === '/favorites');
+  const [policiesPage, setPoliciesPage] = useState(location.pathname === '/policies');
   const [pendingSection, setPendingSection] = useState('');
   const [selected, setSelected] = useState<Product | null>(null);
   const [checkout, setCheckout] = useState(false);
@@ -215,8 +217,24 @@ function App() {
   const [onlyNew, setOnlyNew] = useState(false);
   const [maxPrice, setMaxPrice] = useState(300000);
   const [onlyFavs, setOnlyFavs] = useState(false);
+  const [sizeFilter, setSizeFilter] = useState('all');
   const [loading, setLoading] = useState(Boolean(supabase));
   const [admin, setAdmin] = useState(location.pathname.startsWith('/admin'));
+  const availableSizes = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          products
+            .map((p) => p.size?.trim())
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ).sort((a, b) => a.localeCompare(b, 'ar-IQ', { numeric: true })),
+    [products],
+  );
+
+  useEffect(() => {
+    if (sizeFilter !== 'all' && !availableSizes.includes(sizeFilter)) setSizeFilter('all');
+  }, [availableSizes, sizeFilter]);
 
   useEffect(() => {
     localStorage.setItem('ats-cart', JSON.stringify(cart));
@@ -267,6 +285,7 @@ function App() {
     const onPop = () => {
       setAdmin(location.pathname.startsWith('/admin'));
       setFavPage(location.pathname === '/favorites');
+      setPoliciesPage(location.pathname === '/policies');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -277,11 +296,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || !pendingSection) return;
+    if (admin || favPage || policiesPage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, pendingSection]);
+  }, [admin, favPage, policiesPage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -299,6 +318,7 @@ function App() {
         (!query || `${p.name} ${p.description}`.toLowerCase().includes(query.toLowerCase())) &&
         (!onlyStock || p.stock_quantity > 0) &&
         (!onlyNew || p.is_new) &&
+        (sizeFilter === 'all' || p.size?.trim() === sizeFilter) &&
         (!onlyFavs || favorites.includes(p.id)) &&
         p.price_iqd <= maxPrice,
     );
@@ -307,7 +327,7 @@ function App() {
     if (sort === 'new') list.sort((a, b) => Number(b.is_new) - Number(a.is_new));
     if (sort === 'featured') list.sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
     return list;
-  }, [products, category, query, onlyStock, onlyNew, onlyFavs, favorites, maxPrice, sort]);
+  }, [products, category, query, onlyStock, onlyNew, sizeFilter, onlyFavs, favorites, maxPrice, sort]);
 
   const count = cart.reduce((n, l) => n + l.qty, 0);
   const subtotal = cart.reduce((n, l) => n + l.product.price_iqd * l.qty, 0);
@@ -353,8 +373,9 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage) {
+    if (favPage || policiesPage) {
       setFavPage(false);
+      setPoliciesPage(false);
       history.pushState({}, '', '/');
       setPendingSection(id);
       return;
@@ -366,7 +387,17 @@ function App() {
     setAdmin(false);
     setNavOpen(false);
     setFavPage(true);
+    setPoliciesPage(false);
     if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
+    scrollToTop();
+  };
+
+  const openPolicies = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    setFavPage(false);
+    setPoliciesPage(true);
+    if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
     scrollToTop();
   };
 
@@ -375,6 +406,7 @@ function App() {
     setOnlyStock(false);
     setOnlyNew(false);
     setOnlyFavs(false);
+    setSizeFilter('all');
     setMaxPrice(300000);
   };
 
@@ -387,6 +419,7 @@ function App() {
           history.pushState({}, '', '/');
           setAdmin(false);
           setFavPage(false);
+          setPoliciesPage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -485,7 +518,9 @@ function App() {
       </header>
 
       <main id="main">
-        {favPage ? (
+        {policiesPage ? (
+          <PoliciesView waLink={waLink} />
+        ) : favPage ? (
           <FavoritesView
             products={products}
             favorites={favorites}
@@ -494,6 +529,7 @@ function App() {
             onOpen={setSelected}
             onAdd={add}
             onShop={() => jump('shop')}
+            waLink={waLink}
           />
         ) : (
           <>
@@ -583,6 +619,24 @@ function App() {
                   </button>
                 ))}
               </div>
+              {availableSizes.length > 0 && (
+                <div className="filter-group">
+                  <h3>المقاس</h3>
+                  <div className="filter-select">
+                    <select
+                      aria-label="المقاس"
+                      value={sizeFilter}
+                      onChange={(e) => setSizeFilter(e.target.value)}
+                    >
+                      <option value="all">كل المقاسات</option>
+                      {availableSizes.map((value) => (
+                        <option key={value} value={value}>{value}</option>
+                      ))}
+                    </select>
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </div>
+                </div>
+              )}
               <div className="filter-group">
                 <h3>السعر الأقصى</h3>
                 <input
@@ -786,9 +840,9 @@ function App() {
           <div className="footer-col">
             <h3>معلومات</h3>
             <button onClick={() => jump('story')}>قصتنا</button>
-            <a href={waLink('مرحباً AT SILVER، أود معرفة المزيد عن التوصيل والاستبدال.')} target="_blank" rel="noreferrer">
-              التوصيل والاستبدال
-            </a>
+            <button onClick={openPolicies} aria-current={policiesPage ? 'page' : undefined}>
+              السياسات
+            </button>
             <a href={waLink('مرحباً AT SILVER، لدي سؤال عن منتجاتكم.')} target="_blank" rel="noreferrer">
               الأسئلة الشائعة
             </a>
@@ -806,6 +860,7 @@ function App() {
               history.pushState({}, '', '/admin');
               setAdmin(true);
               setFavPage(false);
+              setPoliciesPage(false);
             }}
           >
             دخول الإدارة
@@ -1633,6 +1688,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const [tab, setTab] = useState('overview');
   const [orders, setOrders] = useState<any[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [login, setLogin] = useState({ email: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1842,6 +1898,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     }, [])
     .sort((a: any, b: any) => b.qty - a.qty)
     .slice(0, 5);
+  const lowStockProducts = products.filter(
+    (p) => p.stock_quantity > 0 && p.stock_quantity <= 2,
+  );
+  const shownProducts = lowStockOnly ? lowStockProducts : products;
 
   if (checking) return <div className="admin-loading" role="status">جارٍ التحقق من الجلسة...</div>;
 
@@ -2017,47 +2077,64 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 <h1>المنتجات</h1>
                 <p>تعديل بيانات المنتجات والمخزون.</p>
               </div>
-              <button
-                className="button dark"
-                onClick={() =>
-                  setEditing({
-                    id: '',
-                    name: '',
-                    slug: '',
-                    description: '',
-                    price_iqd: 0,
-                    category_id: 'rings',
-                    images: ['/products/necklace-22.jpg'],
-                    stock_quantity: 0,
-                    sku: '',
-                    origin_verified: false,
-                    is_featured: false,
-                    is_new: false,
-                    weight_g: null,
-                    size: null,
-                  })
-                }
-              >
-                <Plus size={17} /> إضافة منتج
-              </button>
+              <div className="admin-page-actions">
+                <button
+                  type="button"
+                  className={`button outline admin-low-stock-toggle ${lowStockOnly ? 'is-active' : ''}`}
+                  aria-pressed={lowStockOnly}
+                  onClick={() => setLowStockOnly((value) => !value)}
+                >
+                  {lowStockOnly ? 'عرض كل المنتجات' : 'المخزون المنخفض'}
+                </button>
+                <button
+                  className="button dark"
+                  onClick={() =>
+                    setEditing({
+                      id: '',
+                      name: '',
+                      slug: '',
+                      description: '',
+                      price_iqd: 0,
+                      category_id: 'rings',
+                      images: ['/products/necklace-22.jpg'],
+                      stock_quantity: 0,
+                      sku: '',
+                      origin_verified: false,
+                      is_featured: false,
+                      is_new: false,
+                      weight_g: null,
+                      size: null,
+                    })
+                  }
+                >
+                  <Plus size={17} /> إضافة منتج
+                </button>
+              </div>
             </div>
             <div className="admin-panel">
-              <div className="admin-product-list">
-                {products.map((p) => (
-                  <div key={p.id} className="admin-product-row">
-                    <img src={imageUrl(p)} alt="" width={900} height={1200} />
-                    <div>
-                      <b>{p.name}</b>
-                      <span>{p.sku}، {formatIQD(p.price_iqd)}</span>
+              {shownProducts.length ? (
+                <div className="admin-product-list">
+                  {shownProducts.map((p) => (
+                    <div key={p.id} className="admin-product-row">
+                      <img src={imageUrl(p)} alt="" width={900} height={1200} />
+                      <div>
+                        <b>{p.name}</b>
+                        <span>{p.sku}، {formatIQD(p.price_iqd)}</span>
+                        {p.stock_quantity > 0 && p.stock_quantity <= 2 && (
+                          <span className="low-stock-badge">مخزون منخفض</span>
+                        )}
+                      </div>
+                      <span className={p.stock_quantity < 3 ? 'low-stock' : ''}>{formatCount(p.stock_quantity)} في المخزون</span>
+                      <button aria-label={`تعديل ${p.name}`} onClick={() => setEditing(p)}>تعديل</button>
+                      <button className="delete-btn" aria-label={`حذف ${p.name}`} onClick={() => deleteProduct(p)}>
+                        <Trash2 size={17} />
+                      </button>
                     </div>
-                    <span className={p.stock_quantity < 3 ? 'low-stock' : ''}>{formatCount(p.stock_quantity)} في المخزون</span>
-                    <button aria-label={`تعديل ${p.name}`} onClick={() => setEditing(p)}>تعديل</button>
-                    <button className="delete-btn" aria-label={`حذف ${p.name}`} onClick={() => deleteProduct(p)}>
-                      <Trash2 size={17} />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : lowStockOnly ? (
+                <p className="admin-empty">لا توجد قطع بمخزون منخفض حالياً.</p>
+              ) : null}
             </div>
           </>
         )}
@@ -2517,6 +2594,61 @@ function OrderTracking({
   );
 }
 
+function PoliciesView({ waLink }: { waLink: (text: string) => string }) {
+  const [active, setActive] = useState(policyTabs[0].id);
+  const current = policyTabs.find((tab) => tab.id === active) || policyTabs[0];
+  return (
+    <section className="policies-page" aria-labelledby="policies-title">
+      <div className="policies-head">
+        <h1 id="policies-title">السياسات</h1>
+      </div>
+      <div className="policy-tabs" role="tablist" aria-label="سياسات المتجر">
+        {policyTabs.map((tab) => (
+          <button
+            key={tab.id}
+            id={`policy-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={active === tab.id}
+            aria-controls="policy-panel"
+            className={active === tab.id ? 'is-active' : ''}
+            onClick={() => setActive(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      <article
+        className="policy-card"
+        id="policy-panel"
+        role="tabpanel"
+        aria-labelledby={`policy-tab-${current.id}`}
+        tabIndex={0}
+      >
+        <h2>{current.title}</h2>
+        {current.blocks.map((block, index) => (
+          <section className="policy-block" key={`${current.id}-${index}`}>
+            {block.heading ? <h3>{block.heading}</h3> : null}
+            {block.paragraphs.map((paragraph, paragraphIndex) => (
+              <p key={paragraphIndex}>{paragraph}</p>
+            ))}
+          </section>
+        ))}
+      </article>
+      <div className="policies-contact">
+        <a
+          className="button dark"
+          href={waLink('مرحباً AT SILVER، لدي سؤال حول سياسات المتجر.')}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MessageCircle size={17} /> تواصلي معنا
+        </a>
+      </div>
+    </section>
+  );
+}
+
 function FavoritesView({
   products,
   favorites,
@@ -2525,6 +2657,7 @@ function FavoritesView({
   onOpen,
   onAdd,
   onShop,
+  waLink,
 }: {
   products: Product[];
   favorites: string[];
@@ -2533,16 +2666,33 @@ function FavoritesView({
   onOpen: (product: Product) => void;
   onAdd: (product: Product) => void;
   onShop: () => void;
+  waLink: (text: string) => string;
 }) {
   const saved = products.filter((p) => favorites.includes(p.id));
   const isLoading = loading && !products.length;
+  const shareMessage =
+    'مرحباً AT SILVER، هذه القطع المحفوظة في المفضلة:\n' +
+    saved.map((p) => `• ${p.name} — ${formatIQD(p.price_iqd)}`).join('\n') +
+    `\n\nرابط المتجر: ${window.location.origin}/`;
   return (
     <section className="favorites-page" aria-labelledby="favorites-title">
       <div className="favorites-head">
-        <h1 id="favorites-title">المفضلة</h1>
-        <p className="favorites-count" aria-live="polite">
-          {isLoading ? 'جارٍ تحميل القطع…' : pieceCount(saved.length)}
-        </p>
+        <div>
+          <h1 id="favorites-title">المفضلة</h1>
+          <p className="favorites-count" aria-live="polite">
+            {isLoading ? 'جارٍ تحميل القطع…' : pieceCount(saved.length)}
+          </p>
+        </div>
+        {!isLoading && saved.length > 0 && (
+          <a
+            className="button outline favorites-share"
+            href={waLink(shareMessage)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <MessageCircle size={17} /> مشاركة المفضلة
+          </a>
+        )}
       </div>
       {isLoading ? (
         <div className="empty-state">
