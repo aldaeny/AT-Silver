@@ -1,0 +1,32 @@
+{
+  "name": "AT SILVER | فضة إيطالية عيار 925",
+  "short_name": "AT SILVER",
+  "description": "متجر AT SILVER لإكسسوارات الفضة الإيطالية عيار 925. توصيل إلى جميع محافظات العراق والدفع عند الاستلام.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#211e1a",
+  "theme_color": "#211e1a",
+  "icons": [
+    {
+      "src": "/icons/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
