@@ -1714,6 +1714,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       return;
     }
     const sizeValue = String(f.get('size') || '').trim();
+    const zoomValue = String(f.get('img_zoom') || '').trim();
+    const imgZoom = zoomValue === '' ? null : Number(zoomValue);
+    if (imgZoom !== null && (!Number.isFinite(imgZoom) || imgZoom < 1 || imgZoom > 4)) {
+      notify('تكبير الصورة يجب أن يكون بين 1 و4.', 'error');
+      return;
+    }
     const item = {
       name: String(f.get('name')),
       slug: String(f.get('slug') || f.get('name')).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-'),
@@ -1727,6 +1733,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       origin_verified: f.get('origin') === 'on',
       weight_g: weight,
       size: sizeValue === '' ? null : sizeValue,
+      img_pos: String(f.get('img_pos') || '') || null,
+      img_zoom: imgZoom,
       images: editing?.images || ['/products/necklace-22.jpg'],
       is_active: true,
     };
@@ -2641,6 +2649,30 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                   <label><input name="featured" type="checkbox" defaultChecked={editing.is_featured} /> مميز</label>
                   <label><input name="new" type="checkbox" defaultChecked={editing.is_new} /> جديد</label>
                   <label><input name="origin" type="checkbox" defaultChecked={editing.origin_verified} /> المنشأ الإيطالي موثق</label>
+                </div>
+                <div className="form-row">
+                  <label>
+                    موضع الصورة في البطاقة
+                    <select name="img_pos" defaultValue={editing.img_pos || ''}>
+                      <option value="">وسط (افتراضي)</option>
+                      <option value="center bottom">أسفل الصورة</option>
+                      <option value="center top">أعلى الصورة</option>
+                    </select>
+                    <small>اختاري الجهة التي تقع فيها القطعة نفسها.</small>
+                  </label>
+                  <label>
+                    تكبير الصورة
+                    <input
+                      name="img_zoom"
+                      type="number"
+                      min="1"
+                      max="4"
+                      step="0.1"
+                      inputMode="decimal"
+                      defaultValue={editing.img_zoom ?? 1}
+                    />
+                    <small>1 = بلا تكبير؛ استخدميه لقص صور البانر على القطعة.</small>
+                  </label>
                 </div>
                 <button className="button dark full">حفظ المنتج <Check size={17} /></button>
                 <small>رفع الصور يُدار عبر Supabase Storage. تُستخدم صورة العرض حتى إعداد التخزين.</small>

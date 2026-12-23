@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import React, { useRef } from 'react';
 import { Heart, Plus, Scale } from 'lucide-react';
 import { categories, formatCount, formatIQD } from '../data';
 import type { Product } from '../data';
@@ -13,6 +13,22 @@ export function formatStars(avg: number) {
 
 export function formatAvg(avg: number) {
   return new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 1 }).format(avg);
+}
+
+/** متغيرات قصّ الصورة: موضعها وتكبيرها لكل منتج، مع أصل التكبير نحو موضع القطعة. */
+export function imgFocusStyle(product: Product): React.CSSProperties | undefined {
+  if (!product.img_zoom && !product.img_pos) return undefined;
+  const pos = product.img_pos || 'center';
+  const origin = pos.endsWith('bottom')
+    ? '50% 100%'
+    : pos.endsWith('top')
+      ? '50% 0%'
+      : '50% 50%';
+  return {
+    '--img-pos': pos,
+    '--img-zoom': product.img_zoom ?? 1,
+    '--img-origin': origin,
+  } as React.CSSProperties;
 }
 
 interface ProductCardProps {
@@ -70,9 +86,9 @@ export default function ProductCard({
     <article className="product-card">
       <div className="product-media">
         <button className="product-open" onClick={onOpen} aria-label={`عرض تفاصيل ${p.name}`}>
-          <img src={imageUrl(p)} alt={p.name} loading="lazy" width={900} height={1200} />
+          <img src={imageUrl(p)} alt={p.name} loading="lazy" width={900} height={1200} style={imgFocusStyle(p)} />
           {altImage && (
-            <img className="product-alt" src={altImage} alt="" loading="lazy" width={900} height={1200} />
+            <img className="product-alt" src={altImage} alt="" loading="lazy" width={900} height={1200} style={imgFocusStyle(p)} />
           )}
         </button>
         {p.is_new && <span className="badge-new">جديد</span>}

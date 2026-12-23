@@ -31,20 +31,40 @@ export function willPlayIntro(): boolean {
   return !prefersReducedMotion();
 }
 
+type ViewTransitionLike = {
+  finished?: Promise<unknown>;
+  ready?: Promise<unknown>;
+  updateCallbackDone?: Promise<unknown>;
+};
+
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (updateCallback: () => void) => unknown;
+  startViewTransition?: (updateCallback: () => void) => ViewTransitionLike | undefined;
 };
 
 /** انتقال صفحة عبر View Transitions API عند توفره؛ وإلا ينفّذ التغيير مباشرة. */
 export function withViewTransition(update: () => void): void {
-  if (prefersReducedMotion()) {
+  if (prefersReducedMotion() || document.visibilityState !== 'visible') {
     update();
     return;
   }
   const doc = document as ViewTransitionDocument;
   if (typeof doc.startViewTransition === 'function') {
-    doc.startViewTransition(update);
-    return;
+    let ran = false;
+    const run = () => {
+      if (ran) return;
+      ran = true;
+      update();
+    };
+    try {
+      const transition = doc.startViewTransition(run);
+      transition?.finished?.catch(() => {});
+      transition?.ready?.catch(() => {});
+      transition?.updateCallbackDone?.catch(() => {});
+      return;
+    } catch {
+      run();
+      return;
+    }
   }
   update();
 }

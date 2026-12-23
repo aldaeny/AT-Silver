@@ -1311,6 +1311,9 @@ input[type='range'] {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: var(--img-pos, center);
+  transform: scale(var(--img-zoom, 1));
+  transform-origin: var(--img-origin, 50% 50%);
   outline: 1px solid rgba(20, 16, 12, 0.08);
   outline-offset: -1px;
   transition: transform 0.7s var(--ease);
@@ -2184,6 +2187,9 @@ input[type='range'] {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: var(--img-pos, center);
+  transform: scale(var(--img-zoom, 1));
+  transform-origin: var(--img-origin, 50% 50%);
 }
 
 .modal-info {
@@ -3902,16 +3908,17 @@ input[type='range'] {
 
 .modal-photo img {
   animation: photo-fade 360ms var(--ease-brand);
+  object-position: var(--img-pos, center);
+  transform: scale(var(--img-zoom, 1));
+  transform-origin: var(--img-origin, 50% 50%);
 }
 
 @keyframes photo-fade {
   from {
     opacity: 0.35;
-    transform: scale(1.015);
   }
   to {
     opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -3975,6 +3982,7 @@ input[type='range'] {
   max-width: min(94vw, 900px);
   max-height: 86svh;
   object-fit: contain;
+  object-position: var(--img-pos, center);
 }
 
 .photo-full-close {
@@ -5530,7 +5538,7 @@ input[type='range'] {
   }
 
   .product-card:hover .product-open img {
-    transform: scale(1.045);
+    transform: scale(calc(var(--img-zoom, 1) * 1.045));
   }
 
   .quick-add:hover {

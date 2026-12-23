@@ -7,7 +7,7 @@ import {
   categories, formatCount, formatIQD, pieceCount, type Product,
 } from '../data';
 import { supabase } from '../lib/supabase';
-import { formatStars, formatAvg, type RatingStat } from './ProductCard';
+import { formatStars, formatAvg, imgFocusStyle, type RatingStat } from './ProductCard';
 
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
 
@@ -200,7 +200,7 @@ export default function ProductModal({
             style={{ touchAction: 'pan-y' }}
             aria-label={zoom ? 'تصغير الصورة' : 'تكبير الصورة'}
           >
-            <img key={photo} src={images[photo] || imageUrl(p)} alt={p.name} width={900} height={1200} />
+            <img key={photo} src={images[photo] || imageUrl(p)} alt={p.name} width={900} height={1200} style={imgFocusStyle(p)} />
             <span className="zoom-hint">{zoom ? 'اضغطي للتصغير' : 'اضغطي للتكبير'}</span>
             {images.length > 1 && (
               <span className="swipe-hint" aria-hidden="true">
@@ -230,7 +230,7 @@ export default function ProductModal({
                     setZoom(false);
                   }}
                 >
-                  <img src={img} alt="" width={900} height={1200} />
+                  <img src={img} alt="" width={900} height={1200} style={imgFocusStyle(p)} />
                 </button>
               ))}
             </div>
@@ -475,7 +475,7 @@ export default function ProductModal({
           aria-label="عرض الصورة بملء الشاشة"
           onClick={() => setFullscreen(false)}
         >
-          <img src={images[photo] || imageUrl(p)} alt={p.name} />
+          <img src={images[photo] || imageUrl(p)} alt={p.name} style={imgFocusStyle(p)} />
           <button
             type="button"
             className="photo-full-close"
