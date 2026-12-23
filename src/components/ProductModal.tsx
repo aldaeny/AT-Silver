@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   X, Minus, Plus, ShoppingBag, Heart, MessageCircle, Share2, ShieldCheck, Truck,
+  Bell, CheckCircle2, Scale, Star, Maximize2,
 } from 'lucide-react';
 import {
   categories, formatCount, formatIQD, pieceCount, type Product,
 } from '../data';
+import { supabase } from '../lib/supabase';
+import { formatStars, formatAvg, type RatingStat } from './ProductCard';
 
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
 
@@ -16,7 +19,11 @@ export default function ProductModal({
   onAdd,
   favorite,
   onFav,
+  compared,
+  onCompare,
   waLink,
+  rating,
+  openAlertBox,
 }: {
   product: Product;
   products: Product[];
@@ -25,22 +32,55 @@ export default function ProductModal({
   onAdd: (p: Product, q?: number) => void;
   favorite: boolean;
   onFav: () => void;
+  compared: boolean;
+  onCompare: () => void;
   waLink: (s: string) => string;
+  rating?: RatingStat | null;
+  openAlertBox?: boolean;
 }) {
   const [qty, setQty] = useState(1);
   const [zoom, setZoom] = useState(false);
   const [photo, setPhoto] = useState(0);
+  const [alertPhone, setAlertPhone] = useState('');
+  const [alertLoading, setAlertLoading] = useState(false);
+  const [alertDone, setAlertDone] = useState(false);
+  const [alertError, setAlertError] = useState('');
+  const [reviewStars, setReviewStars] = useState(0);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewOrder, setReviewOrder] = useState('');
+  const [reviewPhone, setReviewPhone] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewDone, setReviewDone] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const [fullscreen, setFullscreen] = useState(false);
+  const swipeStart = useRef<number | null>(null);
+  const category = categories.find((c) => c.id === p.category_id);
+  const images = p.images?.length ? p.images : [imageUrl(p)];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (fullscreen) setFullscreen(false);
+        else onClose();
+      }
+      if (fullscreen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && images.length > 1) {
+        e.preventDefault();
+        setPhoto((i) => (e.key === 'ArrowLeft' ? (i + 1) % images.length : (i - 1 + images.length) % images.length));
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, fullscreen, images.length]);
 
-  const category = categories.find((c) => c.id === p.category_id);
-  const images = p.images?.length ? p.images : [imageUrl(p)];
+  useEffect(() => {
+    if (!openAlertBox) return;
+    const box = document.getElementById(`stock-alert-${p.id}`);
+    if (!box) return;
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const input = box.querySelector('input');
+    input?.focus({ preventScroll: true });
+  }, [openAlertBox, p.id]);
+
   const related = products
     .filter((x) => x.category_id === p.category_id && x.id !== p.id)
     .sort(
@@ -49,6 +89,84 @@ export default function ProductModal({
         Number(b.is_featured) - Number(a.is_featured),
     )
     .slice(0, 4);
+
+  const submitStockAlert = async (e: FormEvent) => {
+    e.preventDefault();
+    if (alertLoading) return;
+    const cleanPhone = alertPhone.replace(/[\s-]/g, '');
+    if (!/^07[0-9]{9}$/.test(cleanPhone)) {
+      setAlertError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
+      return;
+    }
+    if (!supabase) {
+      setAlertError('إشعار التوفر يحتاج إعداد Supabase.');
+      return;
+    }
+    setAlertLoading(true);
+    setAlertError('');
+    try {
+      const { error } = await supabase.from('stock_alerts').insert({
+        product_id: p.id,
+        phone: cleanPhone,
+      });
+      if (error) {
+        if (error.code === '23505') {
+          setAlertDone(true);
+          return;
+        }
+        setAlertError(error.message || 'تعذر حفظ الطلب. حاولي مرة أخرى.');
+        return;
+      }
+      setAlertDone(true);
+    } catch (err) {
+      setAlertError(err instanceof Error ? err.message : 'تعذر حفظ الطلب. حاولي مرة أخرى.');
+    } finally {
+      setAlertLoading(false);
+    }
+  };
+
+  const submitReview = async (e: FormEvent) => {
+    e.preventDefault();
+    if (reviewLoading) return;
+    if (!reviewStars) {
+      setReviewError('اختاري عدد النجوم أولاً.');
+      return;
+    }
+    const cleanNumber = reviewOrder.trim();
+    const cleanPhone = reviewPhone.replace(/[\s-]/g, '');
+    if (!cleanNumber) {
+      setReviewError('أدخلي رقم الطلب.');
+      return;
+    }
+    if (!/^07[0-9]{9}$/.test(cleanPhone)) {
+      setReviewError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
+      return;
+    }
+    if (!supabase) {
+      setReviewError('التقييم يحتاج إعداد Supabase.');
+      return;
+    }
+    setReviewLoading(true);
+    setReviewError('');
+    try {
+      const { error } = await supabase.rpc('submit_product_review', {
+        p_order_number: cleanNumber,
+        p_phone: cleanPhone,
+        p_product_id: p.id,
+        p_rating: reviewStars,
+        p_comment: reviewComment.trim(),
+      });
+      if (error) {
+        setReviewError(error.message || 'تعذر حفظ التقييم. حاولي مرة أخرى.');
+        return;
+      }
+      setReviewDone(true);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : 'تعذر حفظ التقييم. حاولي مرة أخرى.');
+    } finally {
+      setReviewLoading(false);
+    }
+  };
 
   return (
     <div className="modal-scrim" onMouseDown={onClose} role="presentation">
@@ -65,10 +183,38 @@ export default function ProductModal({
             type="button"
             className={`modal-photo ${zoom ? 'is-zoomed' : ''}`}
             onClick={() => setZoom((z) => !z)}
+            onPointerDown={(e) => {
+              swipeStart.current = e.clientX;
+            }}
+            onPointerUp={(e) => {
+              if (swipeStart.current === null || images.length < 2) return;
+              const dx = e.clientX - swipeStart.current;
+              swipeStart.current = null;
+              if (Math.abs(dx) < 44) return;
+              setPhoto((i) => (dx < 0 ? (i + 1) % images.length : (i - 1 + images.length) % images.length));
+              setZoom(false);
+            }}
+            onPointerCancel={() => {
+              swipeStart.current = null;
+            }}
+            style={{ touchAction: 'pan-y' }}
             aria-label={zoom ? 'تصغير الصورة' : 'تكبير الصورة'}
           >
-            <img src={images[photo] || imageUrl(p)} alt={p.name} width={900} height={1200} />
+            <img key={photo} src={images[photo] || imageUrl(p)} alt={p.name} width={900} height={1200} />
             <span className="zoom-hint">{zoom ? 'اضغطي للتصغير' : 'اضغطي للتكبير'}</span>
+            {images.length > 1 && (
+              <span className="swipe-hint" aria-hidden="true">
+                اسحبي لتبديل الصور ({formatCount(photo + 1)}/{formatCount(images.length)})
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="fullscreen-btn"
+            aria-label="عرض الصورة بملء الشاشة"
+            onClick={() => setFullscreen(true)}
+          >
+            <Maximize2 size={17} />
           </button>
           {images.length > 1 && (
             <div className="gallery-thumbs">
@@ -93,6 +239,14 @@ export default function ProductModal({
         <div className="modal-info" data-lenis-prevent>
           <span className="modal-cat">{category?.name || 'فضة'}</span>
           <h2 id="product-title">{p.name}</h2>
+          {rating && rating.count > 0 && (
+            <p className="modal-rating" aria-label={`متوسط التقييم ${formatAvg(rating.avg)} من ${formatCount(rating.count)} مراجعات`}>
+              <span className="stars" aria-hidden="true">{formatStars(rating.avg)}</span>
+              <small>
+                {formatAvg(rating.avg)} ({formatCount(rating.count)} مراجعات)
+              </small>
+            </p>
+          )}
           <div className="modal-price">
             <span>{formatIQD(p.price_iqd)}</span>
             {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
@@ -139,6 +293,123 @@ export default function ProductModal({
               <Heart size={20} fill={favorite ? 'currentColor' : 'none'} />
             </button>
           </div>
+          {p.stock_quantity === 0 && (
+            <div className="stock-alert" id={`stock-alert-${p.id}`} tabIndex={-1}>
+              <div className="stock-alert-head">
+                <Bell size={17} aria-hidden="true" />
+                <div>
+                  <b>هذه القطعة نافدة حالياً</b>
+                  <span>اتركي رقمك لنعلمك عند توفرها.</span>
+                </div>
+              </div>
+              {alertDone ? (
+                <p className="stock-alert-done" role="status">
+                  <CheckCircle2 size={17} /> تم تسجيل رقمك، سنعلمك عند توفر القطعة.
+                </p>
+              ) : (
+                <form className="stock-alert-form" onSubmit={submitStockAlert}>
+                  <label>
+                    رقم الهاتف
+                    <input
+                      required
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={alertPhone}
+                      onChange={(e) => {
+                        setAlertPhone(e.target.value);
+                        if (alertError) setAlertError('');
+                      }}
+                      placeholder="07xxxxxxxxx"
+                      dir="ltr"
+                      aria-invalid={Boolean(alertError)}
+                      aria-describedby={alertError ? `stock-alert-error-${p.id}` : undefined}
+                    />
+                  </label>
+                  <button className="button outline" disabled={alertLoading}>
+                    {alertLoading ? 'جارٍ التسجيل...' : 'أعلميني عند التوفر'}
+                  </button>
+                  {alertError && (
+                    <span className="field-error" id={`stock-alert-error-${p.id}`} role="alert">
+                      {alertError}
+                    </span>
+                  )}
+                </form>
+              )}
+            </div>
+          )}
+          <div className="review-box">
+            <h3>
+              <Star size={15} aria-hidden="true" /> قيّمي هذه القطعة
+            </h3>
+            {reviewDone ? (
+              <p className="review-done" role="status">
+                <CheckCircle2 size={16} /> شكراً، تم حفظ تقييمك.
+              </p>
+            ) : (
+              <form className="review-form" onSubmit={submitReview}>
+                <div className="review-stars-input" role="radiogroup" aria-label="التقييم بالنجوم">
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={reviewStars === value}
+                      aria-label={`${value} ${value === 1 ? 'نجمة' : 'نجوم'}`}
+                      className={reviewStars >= value ? 'is-on' : ''}
+                      onClick={() => setReviewStars(value)}
+                    >
+                      <Star size={22} fill={reviewStars >= value ? 'currentColor' : 'none'} />
+                    </button>
+                  ))}
+                </div>
+                <label>
+                  تعليق (اختياري)
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    value={reviewComment}
+                    onChange={(e) => setReviewComment(e.target.value)}
+                    placeholder="ما رأيك بالقطعة؟"
+                  />
+                </label>
+                <label>
+                  رقم الطلب
+                  <input
+                    required
+                    value={reviewOrder}
+                    onChange={(e) => setReviewOrder(e.target.value)}
+                    placeholder="AT-20261221-000001"
+                    dir="ltr"
+                    autoComplete="off"
+                  />
+                </label>
+                <label>
+                  رقم الهاتف
+                  <input
+                    required
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={reviewPhone}
+                    onChange={(e) => {
+                      setReviewPhone(e.target.value);
+                      if (reviewError) setReviewError('');
+                    }}
+                    placeholder="07xxxxxxxxx"
+                    dir="ltr"
+                  />
+                </label>
+                <span className="review-hint">يُقبل التقييم بعد وصول الطلب إلى حالة التوصيل.</span>
+                {reviewError && (
+                  <span className="field-error" role="alert">{reviewError}</span>
+                )}
+                <button className="button outline" disabled={reviewLoading}>
+                  {reviewLoading ? 'جارٍ الحفظ...' : 'حفظ التقييم'}
+                </button>
+              </form>
+            )}
+          </div>
           <div className="modal-links">
             <a
               href={waLink(`مرحباً AT SILVER، أود الاستفسار عن ${p.name} (${p.sku}).`)}
@@ -161,6 +432,14 @@ export default function ProductModal({
               }}
             >
               <Share2 size={16} /> مشاركة
+            </button>
+            <button
+              type="button"
+              className={`compare-link ${compared ? 'is-active' : ''}`}
+              aria-pressed={compared}
+              onClick={onCompare}
+            >
+              <Scale size={16} /> {compared ? 'في المقارنة' : 'أضيفي للمقارنة'}
             </button>
           </div>
           <div className="product-promise">
@@ -188,6 +467,54 @@ export default function ProductModal({
           )}
         </div>
       </div>
+      {fullscreen && (
+        <div
+          className="photo-full"
+          role="dialog"
+          aria-modal="true"
+          aria-label="عرض الصورة بملء الشاشة"
+          onClick={() => setFullscreen(false)}
+        >
+          <img src={images[photo] || imageUrl(p)} alt={p.name} />
+          <button
+            type="button"
+            className="photo-full-close"
+            aria-label="إغلاق العارض"
+            onClick={(e) => {
+              e.stopPropagation();
+              setFullscreen(false);
+            }}
+          >
+            <X size={20} />
+          </button>
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                className="photo-full-nav"
+                aria-label="الصورة السابقة"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPhoto((i) => (i - 1 + images.length) % images.length);
+                }}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="photo-full-nav"
+                aria-label="الصورة التالية"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPhoto((i) => (i + 1) % images.length);
+                }}
+              >
+                ›
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

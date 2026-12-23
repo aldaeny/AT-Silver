@@ -1,6 +1,6 @@
 import React, { useRef, useLayoutEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { gsap } from '../lib/motion';
+import { gsap, willPlayIntro, MOTION } from '../lib/motion';
 
 interface HeroProps {
   onShop: () => void;
@@ -8,7 +8,8 @@ interface HeroProps {
 }
 
 /**
- * مكون الـ Hero الرئيسي مع تأثيرات الحركة (Animations) باستخدام GSAP.
+ * واجهة البطل: دخول سينمائي (صورة بعنوان كلمات متتابعة)، منظر مائل خفيف
+ * مرتبط بالتمرير، لمعة ضوئية معدنية واحدة على الصورة، ومؤشر تمرير أنيق.
  */
 function Hero({ onShop, onCategories }: HeroProps) {
   const ref = useRef<HTMLElement>(null);
@@ -21,19 +22,33 @@ function Hero({ onShop, onCategories }: HeroProps) {
 
     mm.add('(prefers-reduced-motion: no-preference)', () => {
       const ctx = gsap.context(() => {
-        const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+        // مقدمة الشعار تسبق البطل في أول زيارة بالجلسة فقط.
+        const delay = willPlayIntro() ? MOTION.introDelay : 0;
+        const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, delay });
 
         const image = root.querySelector('.hero-media img');
-        const title = root.querySelector('h1');
+        const words = root.querySelectorAll('.hero-title .hw');
         const lead = root.querySelector('.hero-lead');
         const actions = root.querySelector('.hero-actions');
         const stamp = root.querySelector('.hero-stamp');
+        const scroll = root.querySelector('.hero-scroll');
 
-        if (image) tl.from(image, { scale: 1.04, opacity: 0.75, duration: 1.5, ease: 'power2.out' }, 0);
-        if (title) tl.from(title, { y: 28, opacity: 0, duration: 0.9 }, 0.1);
-        if (lead) tl.from(lead, { y: 18, opacity: 0, duration: 0.8 }, 0.25);
-        if (actions) tl.from(actions, { y: 14, opacity: 0, duration: 0.7 }, 0.4);
-        if (stamp) tl.from(stamp, { opacity: 0, scale: 0.88, duration: 0.7 }, 0.55);
+        if (image) tl.from(image, { scale: 1.1, opacity: 0, duration: 2.2, ease: 'power2.out' }, 0);
+        if (words.length) tl.from(words, { y: 34, opacity: 0, duration: 0.9, stagger: 0.09 }, 0.15);
+        if (lead) tl.from(lead, { y: 18, opacity: 0, duration: 0.8 }, 0.45);
+        if (actions)
+          tl.from(actions.children, { y: 14, opacity: 0, duration: 0.7, stagger: 0.1 }, 0.6);
+        if (stamp) tl.from(stamp, { opacity: 0, scale: 0.88, duration: 0.7 }, 0.75);
+        if (scroll) tl.from(scroll, { opacity: 0, y: 10, duration: 0.7 }, 1.0);
+
+        if (image) {
+          // منظر مائل خفيف يرتبط بالتمرير ويتوقف مع خروج البطل.
+          gsap.to(image, {
+            yPercent: 10,
+            ease: 'none',
+            scrollTrigger: { trigger: root, start: 'top top', end: 'bottom top', scrub: true },
+          });
+        }
       }, root);
 
       return () => ctx.revert();
@@ -49,10 +64,15 @@ function Hero({ onShop, onCategories }: HeroProps) {
           <source media="(max-width: 860px)" srcSet="/products/necklace-24.jpg" />
           <img src="/products/necklace-23.jpg" alt="" width={1086} height={1448} />
         </picture>
+        <span className="hero-sheen" aria-hidden="true" />
       </div>
       <div className="hero-inner">
         <div className="hero-copy">
-          <h1>فضة إيطالية <span>عيار 925</span></h1>
+          <h1 className="hero-title" aria-label="فضة إيطالية عيار 925">
+            <span className="hw">فضة</span>{' '}
+            <span className="hw">إيطالية</span>{' '}
+            <span className="hw hw-accent">عيار 925</span>
+          </h1>
           <p className="hero-lead">
             قلادات وخواتم وأساور وأطقم فضية. توصيل إلى جميع محافظات العراق والدفع عند الاستلام.
           </p>
@@ -69,6 +89,10 @@ function Hero({ onShop, onCategories }: HeroProps) {
       <div className="hero-stamp" aria-hidden="true">
         <span>925</span>
         <small>فضة<br />إسترلينية</small>
+      </div>
+      <div className="hero-scroll" aria-hidden="true">
+        <span>مرري للأسفل</span>
+        <i />
       </div>
     </section>
   );

@@ -15,6 +15,12 @@ interface FooterProps {
   setOnlyNew: (onlyNew: boolean) => void;
   openPolicies: () => void;
   policiesPage: boolean;
+  openFaq: () => void;
+  faqPage: boolean;
+  openAccount: () => void;
+  accountPage: boolean;
+  openTrack: () => void;
+  trackPage: boolean;
 }
 
 export default function Footer({
@@ -32,6 +38,12 @@ export default function Footer({
   setOnlyNew,
   openPolicies,
   policiesPage,
+  openFaq,
+  faqPage,
+  openAccount,
+  accountPage,
+  openTrack,
+  trackPage,
 }: FooterProps) {
   return (
     <footer id="contact" className="site-footer">
@@ -88,13 +100,15 @@ export default function Footer({
           <button onClick={openPolicies} aria-current={policiesPage ? 'page' : undefined}>
             السياسات
           </button>
-          <a
-            href={waLink('مرحباً AT SILVER، لدي سؤال عن منتجاتكم.')}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <button onClick={openFaq} aria-current={faqPage ? 'page' : undefined}>
             الأسئلة الشائعة
-          </a>
+          </button>
+          <button onClick={openAccount} aria-current={accountPage ? 'page' : undefined}>
+            حسابي
+          </button>
+          <button onClick={openTrack} aria-current={trackPage ? 'page' : undefined}>
+            تتبّع الطلب
+          </button>
         </div>
         <div className="footer-col">
           <h3>تواصلي معنا</h3>

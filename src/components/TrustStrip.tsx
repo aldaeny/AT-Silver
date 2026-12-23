@@ -1,13 +1,21 @@
-import { ShieldCheck, Truck, Banknote, MessageCircle } from 'lucide-react';
+const items = [
+  'فضة إسترلينية عيار 925',
+  'توصيل إلى جميع المحافظات',
+  'الدفع عند الاستلام',
+  'استفسار مباشر عبر واتساب',
+];
 
 export default function TrustStrip() {
+  const row = [...items, ...items];
   return (
-    <div className="trust-strip">
-      <div className="trust-inner">
-        <span><ShieldCheck />فضة إسترلينية عيار 925</span>
-        <span><Truck />توصيل إلى جميع المحافظات</span>
-        <span><Banknote />الدفع عند الاستلام</span>
-        <span><MessageCircle />استفسار مباشر عبر واتساب</span>
+    <div className="trust-strip" aria-hidden="true">
+      <div className="trust-track">
+        {row.map((text, index) => (
+          <span key={index}>
+            {text}
+            <i>◆</i>
+          </span>
+        ))}
       </div>
     </div>
   );

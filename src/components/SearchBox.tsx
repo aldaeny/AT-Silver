@@ -1,6 +1,28 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Search, X } from 'lucide-react';
+import { Search, X, Clock } from 'lucide-react';
 import { Product, categories, formatIQD } from '../data';
+
+const RECENT_KEY = 'at-silver-recent-searches';
+const RECENT_LIMIT = 5;
+
+function loadRecent(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string').slice(0, RECENT_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+function persistRecent(list: string[]) {
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    /* التخزين غير متاح */
+  }
+}
 
 interface SearchBoxProps {
   products: Product[];
@@ -17,6 +39,7 @@ export const SearchBox = ({
 }: SearchBoxProps) => {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [recent, setRecent] = useState<string[]>(loadRecent);
   const rootRef = useRef<HTMLDivElement>(null);
   const suggestions = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -24,9 +47,37 @@ export const SearchBox = ({
     return products.filter((p) => p.name.toLowerCase().includes(q));
   }, [products, query]);
 
+  const hasQuery = Boolean(query.trim());
+
+  const saveRecent = (phrase: string) => {
+    const value = phrase.trim();
+    if (!value) return;
+    setRecent((list) => {
+      const next = [value, ...list.filter((item) => item.toLowerCase() !== value.toLowerCase())];
+      const trimmed = next.slice(0, RECENT_LIMIT);
+      persistRecent(trimmed);
+      return trimmed;
+    });
+  };
+
+  const removeRecent = (phrase: string) => {
+    setRecent((list) => {
+      const next = list.filter((item) => item !== phrase);
+      persistRecent(next);
+      return next;
+    });
+    setActive(-1);
+  };
+
+  const pickRecent = (phrase: string) => {
+    saveRecent(phrase);
+    onQueryChange(phrase);
+    setActive(-1);
+    setOpen(true);
+  };
+
   useEffect(() => {
     setActive(-1);
-    if (!query.trim()) setOpen(false);
   }, [query]);
 
   useEffect(() => {
@@ -46,11 +97,19 @@ export const SearchBox = ({
   };
 
   const choose = (product: Product) => {
+    saveRecent(query);
     onSelect(product);
     close();
   };
 
-  const showList = open && suggestions.length > 0;
+  const showList = open && hasQuery && suggestions.length > 0;
+  const showHistory = open && !hasQuery && recent.length > 0;
+  const listId = showList ? 'search-suggestions' : showHistory ? 'search-history' : undefined;
+
+  const submitQuery = () => {
+    const value = query.trim();
+    if (value) saveRecent(value);
+  };
 
   return (
     <div className="search-wrap" ref={rootRef}>
@@ -60,23 +119,47 @@ export const SearchBox = ({
           autoFocus
           role="combobox"
           aria-label="البحث في القطع"
-          aria-expanded={showList}
-          aria-controls={showList ? 'search-suggestions' : undefined}
+          aria-expanded={Boolean(showList || showHistory)}
+          aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={
-            active >= 0 && suggestions[active]
+            active >= 0 && showList && suggestions[active]
               ? `search-suggestion-${suggestions[active].id}`
-              : undefined
+              : active >= 0 && showHistory && recent[active]
+                ? `search-history-${active}`
+                : undefined
           }
           placeholder="ابحثي باسم القطعة أو وصفها"
           value={query}
-          onFocus={() => setOpen(Boolean(query.trim()))}
+          onFocus={() => setOpen(true)}
           onChange={(e) => {
             onQueryChange(e.target.value);
             setOpen(true);
           }}
           onKeyDown={(e) => {
-            if (!suggestions.length) return;
+            if (showHistory) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActive((index) => (index < recent.length - 1 ? index + 1 : 0));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActive((index) => (index > 0 ? index - 1 : recent.length - 1));
+              } else if (e.key === 'Enter' && active >= 0 && recent[active]) {
+                e.preventDefault();
+                pickRecent(recent[active]);
+              } else if (e.key === 'Escape') {
+                close();
+              }
+              return;
+            }
+            if (!suggestions.length) {
+              if (e.key === 'Enter') {
+                submitQuery();
+              } else if (e.key === 'Escape') {
+                close();
+              }
+              return;
+            }
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               setOpen(true);
@@ -88,6 +171,8 @@ export const SearchBox = ({
             } else if (e.key === 'Enter' && showList && active >= 0 && suggestions[active]) {
               e.preventDefault();
               choose(suggestions[active]);
+            } else if (e.key === 'Enter') {
+              submitQuery();
             } else if (e.key === 'Escape') {
               close();
             }
@@ -99,7 +184,8 @@ export const SearchBox = ({
             aria-label="مسح البحث"
             onClick={() => {
               onQueryChange('');
-              close();
+              setActive(-1);
+              setOpen(true);
             }}
           >
             <X size={18} />
@@ -131,6 +217,41 @@ export const SearchBox = ({
               </li>
             );
           })}
+        </ul>
+      )}
+      {showHistory && (
+        <ul className="search-history" id="search-history" aria-label="آخر عمليات البحث">
+          {recent.map((phrase, index) => (
+            <li
+              key={phrase}
+              id={`search-history-${index}`}
+              role="option"
+              aria-selected={index === active}
+              className={`search-history-row ${index === active ? 'is-active' : ''}`}
+            >
+              <button
+                type="button"
+                tabIndex={-1}
+                className="history-choose"
+                onClick={() => pickRecent(phrase)}
+                onMouseEnter={() => setActive(index)}
+              >
+                <Clock size={15} aria-hidden="true" />
+                <span>{phrase}</span>
+              </button>
+              <button
+                type="button"
+                className="history-clear"
+                aria-label={`مسح «${phrase}» من آخر عمليات البحث`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  removeRecent(phrase);
+                }}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </div>

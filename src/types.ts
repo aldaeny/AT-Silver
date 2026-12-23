@@ -16,6 +16,7 @@ export type StoreSettings = {
   instagram_url: string;
   facebook_url: string;
   delivery_fees: Record<string, number>;
+  free_shipping_threshold?: number;
   logo_url: string;
   homepage_banners: any[];
   store_name: string;
@@ -30,6 +31,18 @@ export type TrackResult = {
   order_number: string;
   status: string;
   history: TrackHistoryEntry[];
+};
+
+export type Coupon = {
+  id: string;
+  code: string;
+  discount_type: 'percent' | 'amount';
+  discount_value: number;
+  expires_at: string | null;
+  usage_limit: number | null;
+  used_count: number;
+  is_active: boolean;
+  created_at?: string;
 };
 
 export const ORDER_STATUS: Record<string, { label: string; bg: string; text: string }> = {

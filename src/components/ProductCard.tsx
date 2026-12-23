@@ -1,11 +1,27 @@
-import { Heart, Plus } from 'lucide-react';
-import { categories, formatIQD } from '../data';
+import { useRef } from 'react';
+import { Heart, Plus, Scale } from 'lucide-react';
+import { categories, formatCount, formatIQD } from '../data';
 import type { Product } from '../data';
+import { prefersReducedMotion } from '../lib/motion';
+
+export type RatingStat = { avg: number; count: number };
+
+export function formatStars(avg: number) {
+  const filled = Math.round(avg);
+  return '★'.repeat(filled) + '☆'.repeat(5 - filled);
+}
+
+export function formatAvg(avg: number) {
+  return new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 1 }).format(avg);
+}
 
 interface ProductCardProps {
   product: Product;
   favorite: boolean;
+  compared: boolean;
+  rating?: RatingStat | null;
   onFav: () => void;
+  onCompare: () => void;
   onOpen: () => void;
   onAdd: () => void;
 }
@@ -13,32 +29,68 @@ interface ProductCardProps {
 export default function ProductCard({
   product: p,
   favorite,
+  compared,
+  rating,
   onFav,
+  onCompare,
   onOpen,
   onAdd,
 }: ProductCardProps) {
   const cat = categories.find((c) => c.id === p.category_id);
   const imageUrl = (product: Product) => product.images?.[0] || '/products/necklace-22.jpg';
+  const altImage = p.images?.[1];
+  const favRef = useRef<HTMLButtonElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+
+  const handleFav = () => {
+    if (!prefersReducedMotion() && favRef.current) {
+      favRef.current.animate(
+        [
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.32) rotate(-7deg)', offset: 0.45 },
+          { transform: 'scale(1)' },
+        ],
+        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    }
+    onFav();
+  };
+
+  const handleAdd = () => {
+    if (!prefersReducedMotion() && addRef.current) {
+      addRef.current.animate(
+        [{ transform: 'scale(1)' }, { transform: 'scale(0.88)' }, { transform: 'scale(1)' }],
+        { duration: 240, easing: 'ease-out' },
+      );
+    }
+    onAdd();
+  };
+
   return (
     <article className="product-card">
       <div className="product-media">
         <button className="product-open" onClick={onOpen} aria-label={`عرض تفاصيل ${p.name}`}>
           <img src={imageUrl(p)} alt={p.name} loading="lazy" width={900} height={1200} />
+          {altImage && (
+            <img className="product-alt" src={altImage} alt="" loading="lazy" width={900} height={1200} />
+          )}
         </button>
         {p.is_new && <span className="badge-new">جديد</span>}
         <button
+          ref={favRef}
           className={`fav-btn ${favorite ? 'is-fav' : ''}`}
           aria-pressed={favorite}
           aria-label={favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-          onClick={onFav}
+          onClick={handleFav}
         >
           <Heart size={18} fill={favorite ? 'currentColor' : 'none'} />
         </button>
         {p.stock_quantity === 0 && <span className="sold-out">نفدت الكمية</span>}
         <button
+          ref={addRef}
           className="quick-add"
           disabled={!p.stock_quantity}
-          onClick={onAdd}
+          onClick={handleAdd}
           aria-label={p.stock_quantity ? `أضيفي ${p.name} إلى الحقيبة` : `${p.name} غير متوفر`}
         >
           <Plus size={19} />
@@ -47,10 +99,24 @@ export default function ProductCard({
       <div className="product-info">
         <span className="product-cat">{cat?.name || 'فضة'}</span>
         <h3 className="product-name"><button onClick={onOpen}>{p.name}</button></h3>
+        {rating && rating.count > 0 && (
+          <span className="product-rating" aria-label={`متوسط التقييم ${formatAvg(rating.avg)} من ${formatCount(rating.count)} مراجعات`}>
+            <span className="stars" aria-hidden="true">{formatStars(rating.avg)}</span>
+            <small>{formatAvg(rating.avg)} ({formatCount(rating.count)})</small>
+          </span>
+        )}
         <div className="product-price">
           <span>{formatIQD(p.price_iqd)}</span>
           {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
         </div>
+        <button
+          type="button"
+          className={`compare-btn ${compared ? 'is-active' : ''}`}
+          aria-pressed={compared}
+          onClick={onCompare}
+        >
+          <Scale size={14} /> {compared ? 'في المقارنة' : 'أضيفي للمقارنة'}
+        </button>
       </div>
     </article>
   );

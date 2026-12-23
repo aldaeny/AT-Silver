@@ -8,6 +8,7 @@ type CheckoutProps = {
   cart: CartLine[];
   subtotal: number;
   deliveryFees: Record<string, number>;
+  freeShippingThreshold: number;
   onClose: () => void;
   onOrder: (data: {
     name: string;
@@ -28,6 +29,7 @@ export default function Checkout({
   cart,
   subtotal,
   deliveryFees,
+  freeShippingThreshold,
   onClose,
   onOrder,
 }: CheckoutProps) {
@@ -35,7 +37,9 @@ export default function Checkout({
   const [form, setForm] = useState({ name: '', phone: '', gov: 'بغداد', city: '', address: '', notes: '' });
   const [giftWrap, setGiftWrap] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
-  const deliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
+  const baseDeliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
+  const deliveryFee =
+    freeShippingThreshold > 0 && subtotal >= freeShippingThreshold ? 0 : baseDeliveryFee;
   const [phoneError, setPhoneError] = useState('');
   const [coupon, setCoupon] = useState('');
   const [couponCode, setCouponCode] = useState('');

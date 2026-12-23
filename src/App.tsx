@@ -11,13 +11,17 @@ import {
   Menu, Search, ShoppingBag, Heart, ArrowLeft, Plus, Minus, X, SlidersHorizontal,
   Instagram, Facebook, Phone, MapPin, Check, ChevronDown, ArrowRight, Share2,
   ShieldCheck, Truck, Banknote, LogOut, Package, LayoutDashboard, Trash2,
-  MessageCircle, CheckCircle2, AlertCircle,
+  MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket,
 } from 'lucide-react';
+import { createPortal, flushSync } from 'react-dom';
 import { categories, demoProducts, formatCount, formatIQD, governorates, pieceCount, type Product } from './data';
+import { faqItems } from './faqs';
 import { policyTabs } from './policies';
-import { gsap, scrollToSection, scrollToTop, startSmoothScroll } from './lib/motion';
+import { gsap, scrollToSection, scrollToTop, startSmoothScroll, willPlayIntro, withViewTransition, initScrollFx, prefersReducedMotion } from './lib/motion';
+import IntroOverlay from './components/IntroOverlay';
 import { supabase } from './lib/supabase';
 import Categories from './components/Categories';
+import CompareView from './components/CompareView';
 import Footer from './components/Footer';
 import Hero from './components/Hero';
 import ProductCard from './components/ProductCard';
@@ -25,8 +29,11 @@ import Checkout from './components/Checkout';
 import ProductModal from './components/ProductModal';
 import Reveal from './components/Reveal';
 import { SearchBox } from './components/SearchBox';
+import AccountView from './components/AccountView';
+import TrackView from './components/TrackView';
+import { formatStars, type RatingStat } from './components/ProductCard';
 import TrustStrip from './components/TrustStrip';
-import type { CartLine, Toast, StoreSettings, TrackResult } from './types';
+import type { CartLine, Coupon, Toast, StoreSettings, TrackResult } from './types';
 import { ORDER_STATUS } from './types';
 
 const WA = '9647804221305';
@@ -48,6 +55,20 @@ function App() {
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [favPage, setFavPage] = useState(location.pathname === '/favorites');
   const [policiesPage, setPoliciesPage] = useState(location.pathname === '/policies');
+  const [comparePage, setComparePage] = useState(location.pathname === '/compare');
+  const [faqPage, setFaqPage] = useState(location.pathname === '/faq');
+  const [accountPage, setAccountPage] = useState(location.pathname === '/account');
+  const [trackPage, setTrackPage] = useState(location.pathname === '/track');
+  const [compareIds, setCompareIds] = useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
+      return Array.isArray(stored)
+        ? stored.filter((value): value is string => typeof value === 'string').slice(0, 3)
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [pendingSection, setPendingSection] = useState('');
   const [selected, setSelected] = useState<Product | null>(null);
   const [checkout, setCheckout] = useState(false);
@@ -58,10 +79,55 @@ function App() {
   const [sort, setSort] = useState('featured');
   const [onlyStock, setOnlyStock] = useState(false);
   const [onlyNew, setOnlyNew] = useState(false);
-  const [maxPrice, setMaxPrice] = useState(300000);
+  const [minPrice, setMinPrice] = useState<number | null>(null);
+  const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [onlyFavs, setOnlyFavs] = useState(false);
   const [sizeFilter, setSizeFilter] = useState('all');
+  const [weightFilter, setWeightFilter] = useState('all');
   const [loading, setLoading] = useState(Boolean(supabase));
+  const [bestSellerIds, setBestSellerIds] = useState<string[]>([]);
+  const [reviews, setReviews] = useState<{ product_id: string; rating: number }[]>([]);
+  const [favAlertHidden, setFavAlertHidden] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('ats-collapsed-groups') || '[]') as unknown;
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [introPlaying, setIntroPlaying] = useState(() => willPlayIntro());
+  const [cartClosing, setCartClosing] = useState(false);
+  const [removingLineId, setRemovingLineId] = useState<string | null>(null);
+
+  const closeCart = () => {
+    if (cartClosing) return;
+    setCartClosing(true);
+    window.setTimeout(() => {
+      setCartOpen(false);
+      setCartClosing(false);
+    }, 240);
+  };
+
+  const removeLine = (id: string) => {
+    setRemovingLineId(id);
+    window.setTimeout(() => {
+      setCart((lines) => lines.filter((l) => l.product.id !== id));
+      setRemovingLineId(null);
+    }, prefersReducedMotion() ? 0 : 230);
+  };
+
+  const toggleGroupCollapse = (id: string) => {
+    setCollapsedGroups((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      try {
+        localStorage.setItem('ats-collapsed-groups', JSON.stringify(next));
+      } catch {
+        /* التخزين غير متاح */
+      }
+      return next;
+    });
+  };
   const [admin, setAdmin] = useState(location.pathname.startsWith('/admin'));
   const availableSizes = useMemo(
     () =>
@@ -74,10 +140,44 @@ function App() {
       ).sort((a, b) => a.localeCompare(b, 'ar-IQ', { numeric: true })),
     [products],
   );
+  const availableWeights = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          products
+            .map((p) => p.weight_g)
+            .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0),
+        ),
+      ).sort((a, b) => a - b),
+    [products],
+  );
+  const priceBounds = useMemo(() => {
+    if (!products.length) return { min: 0, max: 1000 };
+    const prices = products.map((p) => p.price_iqd);
+    return { min: Math.min(...prices), max: Math.max(...prices) };
+  }, [products]);
+  const priceSpan = priceBounds.max - priceBounds.min;
+  const minPriceValue = minPrice ?? priceBounds.min;
+  const maxPriceValue = maxPrice ?? priceBounds.max;
 
   useEffect(() => {
     if (sizeFilter !== 'all' && !availableSizes.includes(sizeFilter)) setSizeFilter('all');
   }, [availableSizes, sizeFilter]);
+
+  useEffect(() => {
+    if (weightFilter !== 'all' && !availableWeights.some((weight) => String(weight) === weightFilter)) {
+      setWeightFilter('all');
+    }
+  }, [availableWeights, weightFilter]);
+
+  useEffect(() => {
+    setMinPrice((value) =>
+      value === null ? null : Math.max(priceBounds.min, Math.min(value, priceBounds.max)),
+    );
+    setMaxPrice((value) =>
+      value === null ? null : Math.max(priceBounds.min, Math.min(value, priceBounds.max)),
+    );
+  }, [priceBounds]);
 
   useEffect(() => {
     localStorage.setItem('ats-cart', JSON.stringify(cart));
@@ -86,6 +186,10 @@ function App() {
   useEffect(() => {
     localStorage.setItem('ats-favs', JSON.stringify(favorites));
   }, [favorites]);
+
+  useEffect(() => {
+    localStorage.setItem('ats-compare', JSON.stringify(compareIds));
+  }, [compareIds]);
 
   const loadProducts = async () => {
     if (!supabase) return;
@@ -114,9 +218,22 @@ function App() {
       .then(({ data }) => {
         if (data) setStoreSettings(data as StoreSettings);
       });
+    supabase
+      .rpc('best_selling_products', { p_limit: 8 })
+      .then(({ data }) => {
+        if (data) setBestSellerIds((data as { product_id: string }[]).map((row) => row.product_id));
+      });
+    supabase
+      .from('product_reviews')
+      .select('product_id, rating')
+      .then(({ data }) => {
+        if (data) setReviews(data as { product_id: string; rating: number }[]);
+      });
   }, []);
 
   useEffect(() => startSmoothScroll(), []);
+
+  useEffect(() => initScrollFx(), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -129,6 +246,10 @@ function App() {
       setAdmin(location.pathname.startsWith('/admin'));
       setFavPage(location.pathname === '/favorites');
       setPoliciesPage(location.pathname === '/policies');
+      setComparePage(location.pathname === '/compare');
+      setFaqPage(location.pathname === '/faq');
+      setAccountPage(location.pathname === '/account');
+      setTrackPage(location.pathname === '/track');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -139,11 +260,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || policiesPage || !pendingSection) return;
+    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, policiesPage, pendingSection]);
+  }, [admin, favPage, policiesPage, comparePage, faqPage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -154,6 +275,21 @@ function App() {
     };
   }, [overlayOpen]);
 
+  const ratingStats = useMemo(() => {
+    const sums = new Map<string, { sum: number; count: number }>();
+    for (const r of reviews) {
+      const cur = sums.get(r.product_id) || { sum: 0, count: 0 };
+      cur.sum += Number(r.rating) || 0;
+      cur.count += 1;
+      sums.set(r.product_id, cur);
+    }
+    const stats = new Map<string, RatingStat>();
+    sums.forEach((value, key) => {
+      if (value.count > 0) stats.set(key, { avg: value.sum / value.count, count: value.count });
+    });
+    return stats;
+  }, [reviews]);
+
   const filtered = useMemo(() => {
     const list = products.filter(
       (p) =>
@@ -162,19 +298,101 @@ function App() {
         (!onlyStock || p.stock_quantity > 0) &&
         (!onlyNew || p.is_new) &&
         (sizeFilter === 'all' || p.size?.trim() === sizeFilter) &&
+        (weightFilter === 'all' || (p.weight_g != null && String(p.weight_g) === weightFilter)) &&
         (!onlyFavs || favorites.includes(p.id)) &&
-        p.price_iqd <= maxPrice,
+        p.price_iqd >= minPriceValue &&
+        p.price_iqd <= maxPriceValue,
     );
     if (sort === 'low') list.sort((a, b) => a.price_iqd - b.price_iqd);
     if (sort === 'high') list.sort((a, b) => b.price_iqd - a.price_iqd);
     if (sort === 'new') list.sort((a, b) => Number(b.is_new) - Number(a.is_new));
     if (sort === 'featured') list.sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
+    if (sort === 'rated') {
+      list.sort((a, b) => {
+        const ra = ratingStats.get(a.id);
+        const rb = ratingStats.get(b.id);
+        return (rb ? rb.avg : -1) - (ra ? ra.avg : -1) || (rb ? rb.count : 0) - (ra ? ra.count : 0);
+      });
+    }
     return list;
-  }, [products, category, query, onlyStock, onlyNew, sizeFilter, onlyFavs, favorites, maxPrice, sort]);
+  }, [products, category, query, onlyStock, onlyNew, sizeFilter, weightFilter, onlyFavs, favorites, minPriceValue, maxPriceValue, sort, ratingStats]);
+
+  const isDefaultView =
+    category === 'all' &&
+    !query.trim() &&
+    !onlyStock &&
+    !onlyNew &&
+    !onlyFavs &&
+    sizeFilter === 'all' &&
+    weightFilter === 'all';
+
+  const groupedByType = useMemo(() => {
+    if (!isDefaultView) return [];
+    const sortList = (list: Product[]) => {
+      const sorted = [...list];
+      if (sort === 'low') sorted.sort((a, b) => a.price_iqd - b.price_iqd);
+      if (sort === 'high') sorted.sort((a, b) => b.price_iqd - a.price_iqd);
+      if (sort === 'new') sorted.sort((a, b) => Number(b.is_new) - Number(a.is_new));
+      if (sort === 'featured') sorted.sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
+      if (sort === 'rated') {
+        sorted.sort((a, b) => {
+          const ra = ratingStats.get(a.id);
+          const rb = ratingStats.get(b.id);
+          return (rb ? rb.avg : -1) - (ra ? ra.avg : -1) || (rb ? rb.count : 0) - (ra ? ra.count : 0);
+        });
+      }
+      return sorted;
+    };
+    return categories
+      .map((c) => ({
+        category: c,
+        list: sortList(
+          products.filter(
+            (p) => p.category_id === c.id && p.price_iqd >= minPriceValue && p.price_iqd <= maxPriceValue,
+          ),
+        ),
+      }))
+      .filter((group) => group.list.length > 0);
+  }, [isDefaultView, products, sort, minPriceValue, maxPriceValue, ratingStats]);
+
+  const bestSellers = useMemo(
+    () =>
+      bestSellerIds
+        .map((id) => products.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p)),
+    [bestSellerIds, products],
+  );
+
+  const soldOutFavorites = useMemo(
+    () =>
+      products
+        .filter((p) => favorites.includes(p.id) && p.stock_quantity <= 0)
+        .map((p) => ({ id: p.id, name: p.name })),
+    [products, favorites],
+  );
+  const favSoldOutKey = soldOutFavorites.map((p) => p.name).join('، ');
+  const showFavStockAlert = !loading && favSoldOutKey !== '' && favSoldOutKey !== favAlertHidden;
+
+  const [stockAlertFocusId, setStockAlertFocusId] = useState<string | null>(null);
+  const openSoldOutAlert = (id: string) => {
+    const product = products.find((p) => p.id === id);
+    if (!product) return;
+    setStockAlertFocusId(id);
+    setSelected(product);
+  };
 
   const count = cart.reduce((n, l) => n + l.qty, 0);
   const subtotal = cart.reduce((n, l) => n + l.product.price_iqd * l.qty, 0);
   const deliveryFees = storeSettings?.delivery_fees || {};
+  const freeShippingThreshold = Math.max(0, Number(storeSettings?.free_shipping_threshold) || 0);
+  const freeShippingRemaining = Math.max(0, freeShippingThreshold - subtotal);
+  const freeShippingProgress =
+    freeShippingThreshold > 0 ? Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100)) : 0;
+  const priceStep = priceSpan >= 1000 ? 1000 : 1;
+  const minPricePosition =
+    priceSpan > 0 ? ((minPriceValue - priceBounds.min) / priceSpan) * 100 : 0;
+  const maxPricePosition =
+    priceSpan > 0 ? ((maxPriceValue - priceBounds.min) / priceSpan) * 100 : 100;
 
   const notify = (text: string, kind: 'ok' | 'error' = 'ok') => setToast({ text, kind });
 
@@ -205,8 +423,65 @@ function App() {
 
   const remove = (id: string) => setCart((lines) => lines.filter((l) => l.product.id !== id));
 
-  const toggleFav = (id: string) =>
-    setFavorites((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
+  const replaceFavorites = (ids: string[]) => {
+    setFavorites(ids);
+    try {
+      localStorage.setItem('ats-favs', JSON.stringify(ids));
+    } catch {
+      /* التخزين غير متاح */
+    }
+  };
+
+  // مزامنة المفضلة مع قاعدة البيانات للعميلة المسجلة، لتنتقل بين الأجهزة.
+  const syncFavoriteRow = async (id: string, adding: boolean) => {
+    if (!supabase) return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const userId = data.session?.user?.id;
+      if (!userId) return;
+      if (adding) {
+        await supabase.from('favorites').upsert({ user_id: userId, product_id: id });
+      } else {
+        await supabase
+          .from('favorites')
+          .delete()
+          .eq('user_id', userId)
+          .eq('product_id', id);
+      }
+    } catch {
+      /* مزامنة صامتة: تبقى المفضلة محلية عند تعذر الاتصال */
+    }
+  };
+
+  const toggleFav = (id: string) => {
+    const adding = !favorites.includes(id);
+    let next: string[] = favorites;
+    setFavorites((f) => {
+      next = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+      return next;
+    });
+    try {
+      localStorage.setItem('ats-favs', JSON.stringify(next));
+    } catch {
+      /* التخزين غير متاح */
+    }
+    void syncFavoriteRow(id, adding);
+  };
+
+  const removeCompare = (id: string) =>
+    setCompareIds((ids) => ids.filter((value) => value !== id));
+
+  const toggleCompare = (id: string) => {
+    if (compareIds.includes(id)) {
+      removeCompare(id);
+      return;
+    }
+    if (compareIds.length >= 3) {
+      notify('يمكن مقارنة 3 قطع كحد أقصى.', 'error');
+      return;
+    }
+    setCompareIds((ids) => [...ids, id]);
+  };
 
   const waNumber = storeSettings?.phone
     ? `964${String(storeSettings.phone).replace(/\D/g, '').replace(/^0/, '')}`
@@ -216,32 +491,116 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage || policiesPage) {
-      setFavPage(false);
-      setPoliciesPage(false);
-      history.pushState({}, '', '/');
-      setPendingSection(id);
+    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage) {
+      withViewTransition(() => {
+        flushSync(() => {
+          setFavPage(false);
+          setPoliciesPage(false);
+          setComparePage(false);
+          setFaqPage(false);
+          setAccountPage(false);
+          setTrackPage(false);
+        });
+        history.pushState({}, '', '/');
+        setPendingSection(id);
+      });
       return;
     }
     scrollToSection(id);
   };
 
+  const openAccount = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(true);
+        setTrackPage(false);
+      });
+      if (location.pathname !== '/account') history.pushState({}, '', '/account');
+      scrollToTop();
+    });
+  };
+
+  const openTrack = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(true);
+      });
+      if (location.pathname !== '/track') history.pushState({}, '', '/track');
+      scrollToTop();
+    });
+  };
+
   const openFavorites = () => {
     setAdmin(false);
     setNavOpen(false);
-    setFavPage(true);
-    setPoliciesPage(false);
-    if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
-    scrollToTop();
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(true);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+      });
+      if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
+      scrollToTop();
+    });
   };
 
   const openPolicies = () => {
     setAdmin(false);
     setNavOpen(false);
-    setFavPage(false);
-    setPoliciesPage(true);
-    if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
-    scrollToTop();
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(true);
+        setComparePage(false);
+        setFaqPage(false);
+      });
+      if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
+      scrollToTop();
+    });
+  };
+
+  const openCompare = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(true);
+        setFaqPage(false);
+      });
+      if (location.pathname !== '/compare') history.pushState({}, '', '/compare');
+      scrollToTop();
+    });
+  };
+
+  const openFaq = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(true);
+      });
+      if (location.pathname !== '/faq') history.pushState({}, '', '/faq');
+      scrollToTop();
+    });
   };
 
   const resetFilters = () => {
@@ -250,7 +609,9 @@ function App() {
     setOnlyNew(false);
     setOnlyFavs(false);
     setSizeFilter('all');
-    setMaxPrice(300000);
+    setWeightFilter('all');
+    setMinPrice(null);
+    setMaxPrice(null);
   };
 
   if (admin)
@@ -263,6 +624,8 @@ function App() {
           setAdmin(false);
           setFavPage(false);
           setPoliciesPage(false);
+          setComparePage(false);
+          setFaqPage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -277,6 +640,7 @@ function App() {
 
   return (
     <>
+      {introPlaying && <IntroOverlay onDone={() => setIntroPlaying(false)} />}
       <a className="skip-link" href="#main">تجاوز إلى المحتوى</a>
       {!supabase && (
         <div className="demo-warning">
@@ -319,6 +683,8 @@ function App() {
             <button onClick={() => jump('categories')}>التصنيفات</button>
             <button onClick={() => jump('shop')}>القطع</button>
             <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>المفضلة</button>
+            <button onClick={openCompare} aria-current={comparePage ? 'page' : undefined}>المقارنة</button>
+            <button onClick={openAccount} aria-current={accountPage ? 'page' : undefined}>حسابي</button>
             <button
               onClick={() => {
                 setOnlyNew(true);
@@ -354,15 +720,38 @@ function App() {
             >
               <ShoppingBag size={20} />
               <span>الحقيبة</span>
-              {count > 0 && <b>{formatCount(count)}</b>}
+              {count > 0 && <b key={count} className="bag-count-pop">{formatCount(count)}</b>}
             </button>
           </div>
         </div>
       </header>
 
       <main id="main">
-        {policiesPage ? (
+        {faqPage ? (
+          <FaqView waLink={waLink} />
+        ) : accountPage ? (
+          <AccountView
+            products={products}
+            favorites={favorites}
+            compareIds={compareIds}
+            ratings={ratingStats}
+            onFavoritesReplace={replaceFavorites}
+            onOpen={setSelected}
+            onAdd={add}
+            onCompare={toggleCompare}
+          />
+        ) : trackPage ? (
+          <TrackView />
+        ) : policiesPage ? (
           <PoliciesView waLink={waLink} />
+        ) : comparePage ? (
+          <CompareView
+            products={products}
+            compareIds={compareIds}
+            loading={loading}
+            onRemove={removeCompare}
+            onShop={() => jump('shop')}
+          />
         ) : favPage ? (
           <FavoritesView
             products={products}
@@ -373,6 +762,9 @@ function App() {
             onAdd={add}
             onShop={() => jump('shop')}
             waLink={waLink}
+            compareIds={compareIds}
+            onCompare={toggleCompare}
+            ratings={ratingStats}
           />
         ) : (
           <>
@@ -407,6 +799,7 @@ function App() {
                 <select value={sort} onChange={(e) => setSort(e.target.value)}>
                   <option value="featured">المميزة أولاً</option>
                   <option value="new">الأحدث</option>
+                  <option value="rated">الأعلى تقييماً</option>
                   <option value="low">السعر: من الأقل</option>
                   <option value="high">السعر: من الأعلى</option>
                 </select>
@@ -454,22 +847,65 @@ function App() {
                   </div>
                 </div>
               )}
-              <div className="filter-group">
-                <h3>السعر الأقصى</h3>
-                <input
-                  aria-label="السعر الأقصى"
-                  type="range"
-                  min={50000}
-                  max={300000}
-                  step={10000}
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(+e.target.value)}
-                />
-                <div className="range-label">
-                  <span>{formatIQD(50000)}</span>
-                  <span>{formatIQD(maxPrice)}</span>
+              {availableWeights.length > 0 && (
+                <div className="filter-group">
+                  <h3>الوزن</h3>
+                  <div className="filter-select">
+                    <select
+                      aria-label="الوزن"
+                      value={weightFilter}
+                      onChange={(e) => setWeightFilter(e.target.value)}
+                    >
+                      <option value="all">كل الأوزان</option>
+                      {availableWeights.map((weight) => (
+                        <option key={weight} value={String(weight)}>
+                          {new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 }).format(weight)} غرام
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </div>
                 </div>
-              </div>
+              )}
+              {products.length > 0 && (
+                <div className="filter-group">
+                  <h3>نطاق السعر</h3>
+                  <div className="price-range">
+                    <div className="price-range-track" aria-hidden="true">
+                      <span
+                        style={{
+                          insetInlineStart: `${minPricePosition}%`,
+                          insetInlineEnd: `${100 - maxPricePosition}%`,
+                        }}
+                      />
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="أقل سعر"
+                      min={priceBounds.min}
+                      max={priceBounds.max}
+                      step={priceStep}
+                      value={minPriceValue}
+                      aria-valuetext={formatIQD(minPriceValue)}
+                      onChange={(e) => setMinPrice(Math.min(Number(e.target.value), maxPriceValue))}
+                    />
+                    <input
+                      type="range"
+                      aria-label="أعلى سعر"
+                      min={priceBounds.min}
+                      max={priceBounds.max}
+                      step={priceStep}
+                      value={maxPriceValue}
+                      aria-valuetext={formatIQD(maxPriceValue)}
+                      onChange={(e) => setMaxPrice(Math.max(Number(e.target.value), minPriceValue))}
+                    />
+                  </div>
+                  <div className="range-label">
+                    <span>{formatIQD(minPriceValue)}</span>
+                    <span>{formatIQD(maxPriceValue)}</span>
+                  </div>
+                </div>
+              )}
               <div className="filter-group filter-checks">
                 <label>
                   <input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} />
@@ -496,6 +932,30 @@ function App() {
                   onSelect={(product) => setSelected(product)}
                 />
               )}
+              {showFavStockAlert && (
+                <div className="fav-stock-alert" role="status">
+                  <div className="fav-stock-alert-body">
+                    <span>هذه القطع من مفضلتك نفدت حالياً:</span>
+                    <ul className="fav-stock-alert-list">
+                      {soldOutFavorites.map((item) => (
+                        <li key={item.id}>
+                          <span>{item.name}</span>
+                          <button type="button" onClick={() => openSoldOutAlert(item.id)}>
+                            أعلميني عند التوفر
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="إخفاء التنبيه"
+                    onClick={() => setFavAlertHidden(favSoldOutKey)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
               <p className="result-count" aria-live="polite">
                 {loading ? 'جارٍ تحميل القطع…' : pieceCount(filtered.length)}
               </p>
@@ -512,14 +972,59 @@ function App() {
                     ))}
                   </div>
                 </>
+              ) : isDefaultView && groupedByType.length ? (
+                groupedByType.map((group) => {
+                  const isCollapsed = collapsedGroups.includes(group.category.id);
+                  return (
+                    <section className="type-group" key={group.category.id} id={`type-${group.category.slug}`}>
+                      <Reveal className="type-group-head">
+                        <button
+                          type="button"
+                          className="type-group-toggle"
+                          aria-expanded={!isCollapsed}
+                          aria-controls={`type-grid-${group.category.id}`}
+                          onClick={() => toggleGroupCollapse(group.category.id)}
+                        >
+                          <h2>{group.category.name}</h2>
+                          <span>{pieceCount(group.list.length)}</span>
+                          <ChevronDown
+                            size={18}
+                            className={isCollapsed ? 'is-collapsed' : ''}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </Reveal>
+                      <div id={`type-grid-${group.category.id}`} hidden={isCollapsed}>
+                        <Reveal className="product-grid" variant="stagger">
+                          {group.list.map((p) => (
+                            <ProductCard
+                              key={p.id}
+                              product={p}
+                              favorite={favorites.includes(p.id)}
+                              compared={compareIds.includes(p.id)}
+                              rating={ratingStats.get(p.id) || null}
+                              onFav={() => toggleFav(p.id)}
+                              onCompare={() => toggleCompare(p.id)}
+                              onOpen={() => setSelected(p)}
+                              onAdd={() => add(p)}
+                            />
+                          ))}
+                        </Reveal>
+                      </div>
+                    </section>
+                  );
+                })
               ) : filtered.length ? (
-                <Reveal className="product-grid">
+                <Reveal className="product-grid" variant="stagger">
                   {filtered.map((p) => (
                     <ProductCard
                       key={p.id}
                       product={p}
                       favorite={favorites.includes(p.id)}
+                      compared={compareIds.includes(p.id)}
+                      rating={ratingStats.get(p.id) || null}
                       onFav={() => toggleFav(p.id)}
+                      onCompare={() => toggleCompare(p.id)}
                       onOpen={() => setSelected(p)}
                       onAdd={() => add(p)}
                     />
@@ -553,14 +1058,43 @@ function App() {
           </div>
         </section>
 
+        <section className="section bestsellers" id="bestsellers">
+          <Reveal className="section-head bestsellers-head">
+            <h2>الأكثر مبيعاً</h2>
+            <span className="bestsellers-sub">حسب كميات الطلبات المؤكدة</span>
+          </Reveal>
+          {bestSellers.length ? (
+            <Reveal className="product-grid bestseller-grid" variant="stagger">
+              {bestSellers.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  favorite={favorites.includes(p.id)}
+                  compared={compareIds.includes(p.id)}
+                  rating={ratingStats.get(p.id) || null}
+                  onFav={() => toggleFav(p.id)}
+                  onCompare={() => toggleCompare(p.id)}
+                  onOpen={() => setSelected(p)}
+                  onAdd={() => add(p)}
+                />
+              ))}
+            </Reveal>
+          ) : (
+            <div className="empty-state">
+              <p>تظهر هنا القطع الأكثر طلباً بعد تسجيل الطلبات المؤكدة.</p>
+            </div>
+          )}
+        </section>
+
         <section className="story" id="story">
-          <Reveal className="story-media">
+          <Reveal className="story-media" variant="mask">
             <img
               src="/products/necklace-24.jpg"
               alt="لقطة قريبة لقلادة فضية مرصعة"
               loading="lazy"
               width={928}
               height={1152}
+              data-parallax
             />
             <span className="media-note">من صور مجموعة القلادات</span>
           </Reveal>
@@ -593,13 +1127,14 @@ function App() {
               اسألي عن التغليف <ArrowLeft size={16} />
             </a>
           </Reveal>
-          <Reveal className="gift-media">
+          <Reveal className="gift-media" variant="mask">
             <img
               src="/gifts/gift-presentation.webp"
               alt="علبة هدية مع شريط وزهرة بيضاء"
               loading="lazy"
               width={1134}
               height={1387}
+              data-parallax
             />
           </Reveal>
         </section>
@@ -634,15 +1169,30 @@ function App() {
         setOnlyNew={setOnlyNew}
         openPolicies={openPolicies}
         policiesPage={policiesPage}
+        openFaq={openFaq}
+        faqPage={faqPage}
+        openAccount={openAccount}
+        accountPage={accountPage}
+        openTrack={openTrack}
+        trackPage={trackPage}
       />
 
       {cartOpen && (
         <>
-          <div className="scrim" onClick={() => setCartOpen(false)} aria-hidden="true" />
-          <aside className="drawer" role="dialog" aria-modal="true" aria-label="حقيبة التسوق">
+          <div
+            className={`scrim ${cartClosing ? 'is-closing' : ''}`}
+            onClick={closeCart}
+            aria-hidden="true"
+          />
+          <aside
+            className={`drawer ${cartClosing ? 'is-closing' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label="حقيبة التسوق"
+          >
             <div className="drawer-head">
               <h2>الحقيبة <span>{pieceCount(count)}</span></h2>
-              <button className="icon-btn" aria-label="إغلاق الحقيبة" onClick={() => setCartOpen(false)}>
+              <button className="icon-btn" aria-label="إغلاق الحقيبة" onClick={closeCart}>
                 <X size={20} />
               </button>
             </div>
@@ -650,7 +1200,10 @@ function App() {
               <>
                 <div className="cart-lines" data-lenis-prevent>
                   {cart.map((l) => (
-                    <div className="cart-line" key={l.product.id}>
+                    <div
+                      className={`cart-line ${removingLineId === l.product.id ? 'is-removing' : ''}`}
+                      key={l.product.id}
+                    >
                       <button
                         className="cart-image"
                         aria-label={`عرض ${l.product.name}`}
@@ -675,11 +1228,11 @@ function App() {
                         <div className="qty-control">
                           <button
                             aria-label="تقليل الكمية"
-                            onClick={() => (l.qty === 1 ? remove(l.product.id) : changeQty(l.product.id, -1))}
+                            onClick={() => (l.qty === 1 ? removeLine(l.product.id) : changeQty(l.product.id, -1))}
                           >
                             <Minus size={14} />
                           </button>
-                          <span>{formatCount(l.qty)}</span>
+                          <span key={l.qty} className="qty-pop">{formatCount(l.qty)}</span>
                           <button
                             aria-label="زيادة الكمية"
                             onClick={() => changeQty(l.product.id, 1)}
@@ -692,7 +1245,7 @@ function App() {
                       <button
                         className="remove-btn"
                         aria-label={`حذف ${l.product.name} من الحقيبة`}
-                        onClick={() => remove(l.product.id)}
+                        onClick={() => removeLine(l.product.id)}
                       >
                         <Trash2 size={17} />
                       </button>
@@ -700,18 +1253,46 @@ function App() {
                   ))}
                 </div>
                 <div className="drawer-foot">
-                  <div className="subtotal"><span>المجموع الفرعي</span><b>{formatIQD(subtotal)}</b></div>
+                  {freeShippingThreshold > 0 && (
+                    <div className={`free-shipping-progress ${freeShippingRemaining === 0 ? 'is-complete' : ''}`}>
+                      <p>
+                        {freeShippingRemaining > 0 ? (
+                          <>
+                            أضيفي بـ <b>{formatIQD(freeShippingRemaining)}</b> للحصول على شحن مجاني.
+                          </>
+                        ) : (
+                          <>
+                            <Truck size={15} /> حصلتِ على الشحن المجاني.
+                          </>
+                        )}
+                      </p>
+                      <div
+                        className="free-shipping-bar"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={freeShippingProgress}
+                        aria-label="التقدم نحو الشحن المجاني"
+                      >
+                        <span style={{ width: `${freeShippingProgress}%` }} />
+                      </div>
+                    </div>
+                  )}
+                  <div className="subtotal">
+                    <span>المجموع الفرعي</span>
+                    <b key={subtotal} className="subtotal-pop">{formatIQD(subtotal)}</b>
+                  </div>
                   <p className="drawer-note">تُحسب رسوم التوصيل حسب المحافظة عند إتمام الطلب.</p>
                   <button
                     className="button dark full"
                     onClick={() => {
                       setCheckout(true);
-                      setCartOpen(false);
+                      closeCart();
                     }}
                   >
                     إتمام الطلب <ArrowLeft size={17} />
                   </button>
-                  <button className="continue-link" onClick={() => setCartOpen(false)}>متابعة التسوق</button>
+                  <button className="continue-link" onClick={closeCart}>متابعة التسوق</button>
                 </div>
               </>
             ) : (
@@ -722,7 +1303,7 @@ function App() {
                 <button
                   className="button dark"
                   onClick={() => {
-                    setCartOpen(false);
+                    closeCart();
                     jump('shop');
                   }}
                 >
@@ -740,11 +1321,18 @@ function App() {
           product={selected}
           products={products}
           onSelect={setSelected}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null);
+            setStockAlertFocusId(null);
+          }}
           onAdd={add}
           favorite={favorites.includes(selected.id)}
           onFav={() => toggleFav(selected.id)}
+          compared={compareIds.includes(selected.id)}
+          onCompare={() => toggleCompare(selected.id)}
           waLink={waLink}
+          rating={ratingStats.get(selected.id) || null}
+          openAlertBox={stockAlertFocusId === selected.id}
         />
       )}
 
@@ -753,10 +1341,13 @@ function App() {
           cart={cart}
           subtotal={subtotal}
           deliveryFees={deliveryFees}
+          freeShippingThreshold={freeShippingThreshold}
           onClose={() => setCheckout(false)}
           onOrder={async (data) => {
             if (!supabase) {
-              const demoFee = Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
+              const baseDemoFee = Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
+              const demoFee =
+                freeShippingThreshold > 0 && subtotal >= freeShippingThreshold ? 0 : baseDemoFee;
               const giftLine = data.giftWrap
                 ? `تغليف الهدية: نعم\n` +
                   (data.giftMessage ? `رسالة البطاقة: ${data.giftMessage}\n` : '')
@@ -790,10 +1381,13 @@ function App() {
               if (error) throw error;
               const orderNumber = order?.order_number || order;
               const savedDiscount = Number(order?.discount_iqd) || 0;
+              const fallbackDeliveryFee = Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
               const savedFee =
                 order?.delivery_fee_iqd != null && Number.isFinite(Number(order.delivery_fee_iqd))
                   ? Number(order.delivery_fee_iqd)
-                  : Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
+                  : freeShippingThreshold > 0 && subtotal >= freeShippingThreshold
+                    ? 0
+                    : fallbackDeliveryFee;
               const savedGiftWrap =
                 typeof order?.gift_wrap === 'boolean' ? order.gift_wrap : data.giftWrap;
               const savedGiftMessage =
@@ -938,6 +1532,16 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState('overview');
   const [orders, setOrders] = useState<any[]>([]);
+  const [lastSeen, setLastSeen] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ats-orders-last-seen') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [stockAlerts, setStockAlerts] = useState<any[]>([]);
+  const [adminReviews, setAdminReviews] = useState<any[]>([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [login, setLogin] = useState({ email: '', password: '' });
@@ -950,6 +1554,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     instagram_url: 'https://www.instagram.com/a.t.silver/',
     facebook_url: 'https://www.facebook.com/',
     delivery_fees: Object.fromEntries(governorates.map((g) => [g, 0])),
+    free_shipping_threshold: 0,
     announcement: '',
     logo_url: '',
     homepage_banners: [],
@@ -994,7 +1599,40 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       .then(({ data }) => {
         if (data) setSettings(data);
       });
+    supabase
+      .from('stock_alerts')
+      .select('*,product:products(name,sku,images)')
+      .order('sent', { ascending: true })
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) setStockAlerts(data);
+      });
+    supabase
+      .from('coupons')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) setCoupons(data as Coupon[]);
+      });
+    supabase
+      .from('product_reviews')
+      .select('*,product:products(name)')
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) setAdminReviews(data);
+      });
   }, [user]);
+
+  useEffect(() => {
+    if (tab !== 'orders') return;
+    const now = new Date().toISOString();
+    setLastSeen(now);
+    try {
+      localStorage.setItem('ats-orders-last-seen', now);
+    } catch {
+      /* التخزين غير متاح */
+    }
+  }, [tab]);
 
   const signIn = async (e: FormEvent) => {
     e.preventDefault();
@@ -1033,6 +1671,37 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     }
     setOrders((o) => o.map((x) => (x.id === id ? { ...x, status } : x)));
     notify('تم تحديث حالة الطلب.');
+  };
+
+  const markStockAlertSent = async (id: string) => {
+    const sentAt = new Date().toISOString();
+    const { error } = await supabase!
+      .from('stock_alerts')
+      .update({ sent: true, sent_at: sentAt })
+      .eq('id', id);
+    if (error) {
+      notify('تعذر تحديث طلب الإشعار.', 'error');
+      return;
+    }
+    setStockAlerts((alerts) =>
+      alerts.map((alert) => (alert.id === id ? { ...alert, sent: true, sent_at: sentAt } : alert)),
+    );
+    notify('تم تعليم الطلب كمرسل.');
+  };
+
+  const toggleReviewVisibility = async (review: any) => {
+    const { error } = await supabase!
+      .from('product_reviews')
+      .update({ is_visible: !review.is_visible })
+      .eq('id', review.id);
+    if (error) {
+      notify('تعذر تحديث التقييم.', 'error');
+      return;
+    }
+    setAdminReviews((list) =>
+      list.map((item) => (item.id === review.id ? { ...item, is_visible: !review.is_visible } : item)),
+    );
+    notify(review.is_visible ? 'أُخفي التقييم.' : 'أُظهر التقييم.');
   };
 
   const saveProduct = async (e: FormEvent<HTMLFormElement>) => {
@@ -1085,6 +1754,97 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     notify('تم حذف المنتج.');
   };
 
+  const createCoupon = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!supabase) return;
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    const code = String(f.get('code') || '').trim().toUpperCase();
+    const discountType = String(f.get('discount_type') || 'percent') as Coupon['discount_type'];
+    const valueRaw = String(f.get('discount_value') || '').trim();
+    const discountValue = Number(valueRaw);
+    const limitRaw = String(f.get('usage_limit') || '').trim();
+    const usageLimit = limitRaw === '' ? null : Number(limitRaw);
+    const expiresRaw = String(f.get('expires_at') || '').trim();
+    if (code.length < 2 || code.length > 40) {
+      notify('أدخلي كوداً بين حرفين و40 حرفاً.', 'error');
+      return;
+    }
+    if (!['percent', 'amount'].includes(discountType)) {
+      notify('نوع الخصم غير صالح.', 'error');
+      return;
+    }
+    if (valueRaw === '' || !Number.isFinite(discountValue) || discountValue <= 0) {
+      notify('أدخلي قيمة خصم صحيحة.', 'error');
+      return;
+    }
+    if (discountType === 'percent' && discountValue > 100) {
+      notify('نسبة الخصم يجب ألا تتجاوز 100%.', 'error');
+      return;
+    }
+    if (
+      usageLimit !== null &&
+      (!Number.isFinite(usageLimit) || !Number.isInteger(usageLimit) || usageLimit < 1)
+    ) {
+      notify('حد الاستخدام يجب أن يكون رقماً صحيحاً موجباً.', 'error');
+      return;
+    }
+    let expiresAt: string | null = null;
+    if (expiresRaw) {
+      const date = new Date(expiresRaw);
+      if (Number.isNaN(date.getTime())) {
+        notify('تاريخ الانتهاء غير صالح.', 'error');
+        return;
+      }
+      expiresAt = date.toISOString();
+    }
+    const { data, error } = await supabase
+      .from('coupons')
+      .insert({
+        code,
+        discount_type: discountType,
+        discount_value: discountValue,
+        expires_at: expiresAt,
+        usage_limit: usageLimit,
+        is_active: true,
+      })
+      .select()
+      .single();
+    if (error) {
+      notify(error.code === '23505' ? 'هذا الكود موجود مسبقاً.' : error.message, 'error');
+      return;
+    }
+    setCoupons((list) => [data as Coupon, ...list]);
+    form.reset();
+    notify('تم إنشاء كود الخصم.');
+  };
+
+  const toggleCoupon = async (coupon: Coupon) => {
+    const { error } = await supabase!
+      .from('coupons')
+      .update({ is_active: !coupon.is_active })
+      .eq('id', coupon.id);
+    if (error) {
+      notify(error.message, 'error');
+      return;
+    }
+    setCoupons((list) =>
+      list.map((item) => (item.id === coupon.id ? { ...item, is_active: !coupon.is_active } : item)),
+    );
+    notify(coupon.is_active ? 'تم إيقاف الكود.' : 'تم تفعيل الكود.');
+  };
+
+  const deleteCoupon = async (coupon: Coupon) => {
+    if (!confirm(`حذف كود ${coupon.code}؟`)) return;
+    const { error } = await supabase!.from('coupons').delete().eq('id', coupon.id);
+    if (error) {
+      notify(error.message, 'error');
+      return;
+    }
+    setCoupons((list) => list.filter((item) => item.id !== coupon.id));
+    notify('تم حذف كود الخصم.');
+  };
+
   const saveSettings = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -1111,12 +1871,25 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       }
       deliveryFees[governorates[index]] = value;
     }
+    const thresholdRaw = String(f.get('free_shipping_threshold') ?? '').trim();
+    const freeShippingThresholdValue = Number(thresholdRaw);
+    if (
+      thresholdRaw === '' ||
+      !Number.isFinite(freeShippingThresholdValue) ||
+      !Number.isInteger(freeShippingThresholdValue) ||
+      freeShippingThresholdValue < 0 ||
+      freeShippingThresholdValue > 100000000
+    ) {
+      notify('أدخلي حداً صحيحاً للشحن المجاني.', 'error');
+      return;
+    }
     const next = {
       store_name: String(f.get('store_name')),
       phone: String(f.get('phone')),
       instagram_url: String(f.get('instagram_url')),
       facebook_url: String(f.get('facebook_url')),
       delivery_fees: deliveryFees,
+      free_shipping_threshold: freeShippingThresholdValue,
       announcement: String(f.get('announcement')),
       logo_url: String(f.get('logo_url')),
       homepage_banners: banners,
@@ -1138,6 +1911,47 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     .reduce((n, o) => n + Number(o.total_iqd), 0);
   const pending = orders.filter((o) => ['new', 'confirmed'].includes(o.status)).length;
   const completed = orders.filter((o) => o.status === 'delivered').length;
+  const hiddenReviewsCount = adminReviews.filter((r) => !r.is_visible).length;
+  const pendingAlertsCount = stockAlerts.filter((a) => !a.sent).length;
+  const lowStockCount = products.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= 2).length;
+  const newUnseen = orders.filter(
+    (o) =>
+      o.status === 'new' &&
+      (!lastSeen || new Date(o.created_at).getTime() > new Date(lastSeen).getTime()),
+  ).length;
+  const govReport = Object.values(
+    orders.reduce<Record<string, { governorate: string; confirmed: number; delivered: number; sales: number }>>(
+      (acc, o) => {
+        const key = o.governorate || 'غير محددة';
+        const row = acc[key] || { governorate: key, confirmed: 0, delivered: 0, sales: 0 };
+        if (o.status === 'confirmed') row.confirmed += 1;
+        if (o.status === 'delivered') {
+          row.delivered += 1;
+          row.sales += Number(o.total_iqd);
+        }
+        acc[key] = row;
+        return acc;
+      },
+      {},
+    ),
+  ).sort((a, b) => b.sales - a.sales || b.confirmed + b.delivered - (a.confirmed + a.delivered));
+  const exportGovCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['المحافظة', 'طلبات مؤكدة', 'طلبات مكتملة', 'إجمالي المبيعات'],
+      ...govReport.map((row) => [row.governorate, row.confirmed, row.delivered, row.sales]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-governorates-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
   const bestSelling = orders
     .flatMap((o) => o.order_items || [])
     .reduce((acc: any[], it: any) => {
@@ -1153,6 +1967,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     (p) => p.stock_quantity > 0 && p.stock_quantity <= 2,
   );
   const shownProducts = lowStockOnly ? lowStockProducts : products;
+  const couponValueLabel = (coupon: Coupon) =>
+    coupon.discount_type === 'percent'
+      ? `${new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 }).format(Number(coupon.discount_value))}%`
+      : formatIQD(Number(coupon.discount_value));
 
   if (checking) return <div className="admin-loading" role="status">جارٍ التحقق من الجلسة...</div>;
 
@@ -1198,7 +2016,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     );
 
   const tabTitle =
-    tab === 'overview' ? 'نظرة عامة' : tab === 'products' ? 'المنتجات' : tab === 'orders' ? 'الطلبات' : 'الإعدادات';
+    tab === 'overview' ? 'نظرة عامة' : tab === 'products' ? 'المنتجات' : tab === 'orders' ? 'الطلبات' : tab === 'coupons' ? 'أكواد الخصم' : 'الإعدادات';
   const uploadedImages = editing?.images?.filter((x) => !x.startsWith('/at-silver-hero')) || [];
 
   return (
@@ -1231,7 +2049,15 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
             aria-label="الطلبات"
             onClick={() => setTab('orders')}
           >
-            <ShoppingBag size={18} /><span>الطلبات</span>{pending > 0 && <b>{formatCount(pending)}</b>}
+            <ShoppingBag size={18} /><span>الطلبات</span>{newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
+          </button>
+          <button
+            className={tab === 'coupons' ? 'is-active' : ''}
+            aria-current={tab === 'coupons' ? 'page' : undefined}
+            aria-label="أكواد الخصم"
+            onClick={() => setTab('coupons')}
+          >
+            <Ticket size={18} /><span>أكواد الخصم</span>
           </button>
           <button
             className={tab === 'settings' ? 'is-active' : ''}
@@ -1280,12 +2106,101 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
               <div><span>طلبات مكتملة</span><b>{formatCount(completed)}</b><CheckCircle2 size={18} /></div>
               <div><span>المنتجات النشطة</span><b>{formatCount(products.length)}</b><Heart size={18} /></div>
             </div>
+            <section className="admin-panel" id="admin-tasks-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>متابعة المهام</h2>
+                  <p>ما يحتاج انتباهك في المتجر الآن، بروابط سريعة لكل قسم.</p>
+                </div>
+              </div>
+              <div className="admin-task-list">
+                <div className="admin-task-row">
+                  <span>تقييمات مخفية بانتظار مراجعتك</span>
+                  <b>{formatCount(hiddenReviewsCount)}</b>
+                  <button
+                    type="button"
+                    className="order-view"
+                    onClick={() =>
+                      document.getElementById('admin-reviews-panel')?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                  >
+                    فتح القائمة
+                  </button>
+                </div>
+                <div className="admin-task-row">
+                  <span>طلبات إشعار عند التوفر غير المرسلة</span>
+                  <b>{formatCount(pendingAlertsCount)}</b>
+                  <button
+                    type="button"
+                    className="order-view"
+                    onClick={() =>
+                      document.getElementById('admin-alerts-panel')?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                  >
+                    فتح القائمة
+                  </button>
+                </div>
+                <div className="admin-task-row">
+                  <span>قطع بمخزون منخفض (1 أو 2)</span>
+                  <b>{formatCount(lowStockCount)}</b>
+                  <button
+                    type="button"
+                    className="order-view"
+                    onClick={() => {
+                      setLowStockOnly(true);
+                      setTab('products');
+                    }}
+                  >
+                    فتح المنتجات
+                  </button>
+                </div>
+              </div>
+            </section>
+            <section className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>المبيعات حسب المحافظة</h2>
+                  <p>عدد الطلبات المؤكدة والمكتملة وإجمالي المبيعات لكل محافظة، مرتبةً حسب الإجمالي.</p>
+                </div>
+                {govReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportGovCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {govReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table gov-report">
+                    <thead>
+                      <tr>
+                        <th>المحافظة</th>
+                        <th>طلبات مؤكدة</th>
+                        <th>طلبات مكتملة</th>
+                        <th>إجمالي المبيعات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {govReport.map((row) => (
+                        <tr key={row.governorate}>
+                          <td>{row.governorate}</td>
+                          <td>{formatCount(row.confirmed)}</td>
+                          <td>{formatCount(row.delivered)}</td>
+                          <td><b>{formatIQD(row.sales)}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">يظهر تقرير المحافظات بعد تسجيل الطلبات.</p>
+              )}
+            </section>
             <section className="admin-panel">
               <div className="admin-panel-head">
                 <div><h2>أحدث الطلبات</h2><p>آخر الطلبات المسجلة.</p></div>
                 <button onClick={() => setTab('orders')}>كل الطلبات <ArrowLeft size={16} /></button>
               </div>
-              <OrderTable orders={orders.slice(0, 5)} onStatus={updateStatus} />
+              <OrderTable orders={orders.slice(0, 5)} onStatus={updateStatus} storeSettings={settings} />
             </section>
             <div className="admin-cols">
               <section className="admin-panel">
@@ -1318,6 +2233,80 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 </div>
               </section>
             </div>
+            <section className="admin-panel" id="admin-alerts-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>طلبات الإشعار عند التوفر</h2>
+                  <p>أرقام العميلات اللواتي طلبن إشعاراً عند توفر القطع النافدة.</p>
+                </div>
+              </div>
+              {stockAlerts.length ? (
+                <div className="stock-alert-list">
+                  {stockAlerts.map((alert) => (
+                    <div key={alert.id} className="stock-alert-row">
+                      <div>
+                        <b>{alert.product?.name || 'قطعة'}</b>
+                        <span dir="ltr">{alert.phone}</span>
+                      </div>
+                      <span>{new Date(alert.created_at).toLocaleDateString('ar-IQ')}</span>
+                      {alert.sent ? (
+                        <span className="stock-alert-sent">تم الإرسال</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="order-view"
+                          onClick={() => markStockAlertSent(alert.id)}
+                        >
+                          علّميها كمرسلة
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات إشعار حالياً.</p>
+              )}
+            </section>
+            <section className="admin-panel" id="admin-reviews-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>تقييمات القطع</h2>
+                  <p>مراجعات العميلة بعد الاستلام، وتحكمي بإظهار أو إخفاء كل مراجعة.</p>
+                </div>
+              </div>
+              {adminReviews.length ? (
+                <div className="admin-review-list">
+                  {adminReviews.map((review) => (
+                    <div key={review.id} className="admin-review-row">
+                      <div className="admin-review-main">
+                        <b>{review.product?.name || 'قطعة'}</b>
+                        <span className="review-stars-inline" aria-label={`${review.rating} من 5`}>
+                          {'★'.repeat(Number(review.rating))}
+                          {'☆'.repeat(5 - Number(review.rating))}
+                        </span>
+                      </div>
+                      {review.comment ? <p>{review.comment}</p> : null}
+                      <small>
+                        طلب <span dir="ltr">{review.order_number}</span> ·{' '}
+                        {new Date(review.created_at).toLocaleDateString('ar-IQ')}
+                      </small>
+                      <div className="admin-review-actions">
+                        {review.is_visible ? null : <span className="admin-review-hidden">مخفية</span>}
+                        <button
+                          type="button"
+                          className="order-view"
+                          onClick={() => toggleReviewVisibility(review)}
+                        >
+                          {review.is_visible ? 'إخفاء' : 'إظهار'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">تظهر تقييمات العميلة هنا بعد حفظها.</p>
+              )}
+            </section>
           </>
         )}
 
@@ -1399,7 +2388,85 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
               </div>
             </div>
             <div className="admin-panel">
-              <OrderTable orders={orders} onStatus={updateStatus} />
+              <OrderTable orders={orders} onStatus={updateStatus} storeSettings={settings} />
+            </div>
+          </>
+        )}
+
+        {tab === 'coupons' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>أكواد الخصم</h1>
+                <p>إنشاء أكواد الخصم وإيقافها وحذفها ومتابعة استخدامها.</p>
+              </div>
+            </div>
+            <form className="admin-panel settings-form coupon-admin-form" onSubmit={createCoupon}>
+              <div className="admin-panel-head">
+                <div><h2>إنشاء كود خصم</h2><p>حددي قيمة الخصم ومدة استخدامه.</p></div>
+              </div>
+              <div className="form-row">
+                <label>الكود<input name="code" required minLength={2} maxLength={40} placeholder="WELCOME10" dir="ltr" /></label>
+                <label>
+                  نوع الخصم
+                  <select name="discount_type">
+                    <option value="percent">نسبة مئوية</option>
+                    <option value="amount">مبلغ ثابت</option>
+                  </select>
+                </label>
+              </div>
+              <div className="form-row">
+                <label>القيمة<input name="discount_value" type="number" min="0.01" step="0.01" required inputMode="decimal" /></label>
+                <label>
+                  حد الاستخدام <span className="optional">اختياري</span>
+                  <input name="usage_limit" type="number" min="1" step="1" inputMode="numeric" placeholder="بلا حد" />
+                </label>
+              </div>
+              <label>
+                تاريخ الانتهاء <span className="optional">اختياري</span>
+                <input name="expires_at" type="datetime-local" />
+              </label>
+              <button className="button dark">إنشاء الكود <Plus size={17} /></button>
+            </form>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div><h2>الأكواد الحالية</h2><p>عدد مرات الاستخدام وحالة كل كود.</p></div>
+              </div>
+              {coupons.length ? (
+                <div className="coupon-admin-list">
+                  {coupons.map((coupon) => (
+                    <div className="coupon-admin-row" key={coupon.id}>
+                      <div>
+                        <b dir="ltr">{coupon.code}</b>
+                        <span>{couponValueLabel(coupon)}</span>
+                        <span>
+                          الاستخدامات: {formatCount(Number(coupon.used_count))}
+                          {coupon.usage_limit ? ` / ${formatCount(Number(coupon.usage_limit))}` : ''}
+                        </span>
+                        {coupon.expires_at ? (
+                          <span>ينتهي: {new Date(coupon.expires_at).toLocaleString('ar-IQ')}</span>
+                        ) : null}
+                      </div>
+                      <span className={`coupon-state ${coupon.is_active ? 'is-active' : ''}`}>
+                        {coupon.is_active ? 'مفعّل' : 'موقوف'}
+                      </span>
+                      <button type="button" className="order-view" onClick={() => toggleCoupon(coupon)}>
+                        {coupon.is_active ? 'إيقاف' : 'تفعيل'}
+                      </button>
+                      <button
+                        type="button"
+                        className="delete-btn coupon-delete-btn"
+                        onClick={() => deleteCoupon(coupon)}
+                        aria-label={`حذف ${coupon.code}`}
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد أكواد خصم حتى الآن.</p>
+              )}
             </div>
           </>
         )}
@@ -1422,6 +2489,20 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 <label>رابط فيسبوك<input name="facebook_url" defaultValue={settings.facebook_url} /></label>
               </div>
               <label>رابط الشعار<input name="logo_url" defaultValue={settings.logo_url || ''} /></label>
+              <label>
+                حد الشحن المجاني (د.ع)
+                <input
+                  name="free_shipping_threshold"
+                  type="number"
+                  min="0"
+                  max="100000000"
+                  step="1"
+                  inputMode="numeric"
+                  required
+                  defaultValue={settings.free_shipping_threshold ?? 0}
+                />
+                <small>اجعلي الحد 0 لتعطيل الشحن المجاني.</small>
+              </label>
               <fieldset className="fee-grid">
                 <legend>أجور التوصيل لكل محافظة (د.ع)</legend>
                 {governorates.map((g, index) => (
@@ -1572,16 +2653,82 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   );
 }
 
-function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string, status: string) => void }) {
+function OrderTable({
+  orders,
+  onStatus,
+  storeSettings,
+}: {
+  orders: any[];
+  onStatus: (id: string, status: string) => void;
+  storeSettings?: StoreSettings | null;
+}) {
   const labels = ORDER_STATUS;
+  const invoiceStoreName = storeSettings?.store_name || 'AT SILVER';
+  const invoiceLogo = storeSettings?.logo_url || '/at-silver-logo.png';
+  const invoicePhone = storeSettings?.phone || '';
+  const waCustomerLink = (order: any, includeUpdates: boolean) => {
+    const digits = String(order.phone || '').replace(/\D/g, '');
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const trackLink = `${window.location.origin}/track?order=${encodeURIComponent(order.order_number)}&phone=${encodeURIComponent(order.phone || '')}`;
+    const text = includeUpdates
+      ? `مرحباً ${order.customer_name}،\nتحديث بخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nالحالة الحالية: ${labels[order.status]?.label || order.status}.\nتتبّعي طلبك: ${trackLink}`
+      : `مرحباً ${order.customer_name}،\nبخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nيمكنك متابعة حالته في أي وقت من هذا الرابط: ${trackLink}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
   const [detail, setDetail] = useState<any>(null);
+  const [detailNotify, setDetailNotify] = useState<boolean | null>(null);
+  useEffect(() => {
+    setDetailNotify(null);
+    if (!detail?.phone || !supabase) return;
+    supabase
+      .from('profiles')
+      .select('whatsapp_updates')
+      .eq('phone', detail.phone)
+      .maybeSingle()
+      .then(({ data }) => {
+        const row = data as { whatsapp_updates?: boolean } | null;
+        setDetailNotify(row ? row.whatsapp_updates !== false : true);
+      });
+  }, [detail]);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const visible = orders.filter(
-    (o) =>
-      (statusFilter === 'all' || o.status === statusFilter) &&
-      (!query || `${o.order_number} ${o.customer_name} ${o.phone}`.toLowerCase().includes(query.toLowerCase())),
-  );
+  const [dateOrder, setDateOrder] = useState<'newest' | 'oldest'>('newest');
+  const visible = orders
+    .filter(
+      (o) =>
+        (statusFilter === 'all' || o.status === statusFilter) &&
+        (!query || `${o.order_number} ${o.customer_name} ${o.phone}`.toLowerCase().includes(query.toLowerCase())),
+    )
+    .sort((a, b) => {
+      const diff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      return dateOrder === 'oldest' ? diff : -diff;
+    });
+
+  const exportCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['رقم الطلب', 'اسم العميلة', 'الهاتف', 'المحافظة', 'الإجمالي', 'الحالة', 'التاريخ'],
+      ...visible.map((o) => [
+        o.order_number,
+        o.customer_name,
+        o.phone,
+        o.governorate,
+        Number(o.total_iqd),
+        labels[o.status]?.label || o.status,
+        o.created_at,
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="orders-wrap">
@@ -1596,6 +2743,17 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
           <option value="all">كل الحالات</option>
           {Object.entries(labels).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
         </select>
+        <select
+          aria-label="ترتيب حسب التاريخ"
+          value={dateOrder}
+          onChange={(e) => setDateOrder(e.target.value === 'oldest' ? 'oldest' : 'newest')}
+        >
+          <option value="newest">الأحدث أولاً</option>
+          <option value="oldest">الأقدم أولاً</option>
+        </select>
+        <button type="button" className="button outline order-export" onClick={exportCsv}>
+          تصدير الطلبات
+        </button>
       </div>
       <div className="table-scroll">
         <table className="orders-table">
@@ -1679,6 +2837,26 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
               <span>الإجمالي، {labels[detail.status]?.label || detail.status}</span>
               <b>{formatIQD(Number(detail.total_iqd))}</b>
             </div>
+            <p className="detail-notify" role="status">
+              {detailNotify === false
+                ? 'العميلة فضّلت عدم تلقي تذكير واتساب بالحالة — الرسالة أدناه مختصرة.'
+                : 'تفضيل العميلة: تذكير واتساب بحالة الطلب مفعّل.'}
+            </p>
+            <button
+              type="button"
+              className="button outline full order-print-btn"
+              onClick={() => window.print()}
+            >
+              <Printer size={16} /> طباعة الفاتورة
+            </button>
+            <a
+              className="button outline full order-wa-btn"
+              href={waCustomerLink(detail, detailNotify !== false)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageCircle size={16} /> رسالة واتساب للعميلة
+            </a>
             <h3>سجل الحالة</h3>
             <div className="history-list">
               {(detail.order_status_history || [])
@@ -1694,6 +2872,71 @@ function OrderTable({ orders, onStatus }: { orders: any[]; onStatus: (id: string
           </div>
         </div>
       )}
+      {detail &&
+        createPortal(
+          <div className="invoice-print" dir="rtl">
+            <header className="invoice-header">
+              <div>
+                <img src={invoiceLogo} alt={invoiceStoreName} />
+                <h1>{invoiceStoreName}</h1>
+                {invoicePhone && <p dir="ltr">{invoicePhone}</p>}
+              </div>
+              <div className="invoice-meta">
+                <h2>فاتورة طلب</h2>
+                <p>رقم الطلب: <b dir="ltr">{detail.order_number}</b></p>
+                <p>التاريخ: {new Date(detail.created_at).toLocaleString('ar-IQ')}</p>
+                <p>الحالة: {labels[detail.status]?.label || detail.status}</p>
+              </div>
+            </header>
+            <section className="invoice-customer">
+              <h3>بيانات العميلة</h3>
+              <div className="invoice-customer-grid">
+                <div><span>الاسم</span><b>{detail.customer_name}</b></div>
+                <div><span>الهاتف</span><b dir="ltr">{detail.phone}</b></div>
+                <div className="wide"><span>العنوان</span><b>{detail.governorate}، {detail.city}، {detail.address}</b></div>
+                {detail.notes ? (
+                  <div className="wide"><span>ملاحظات</span><b>{detail.notes}</b></div>
+                ) : null}
+              </div>
+            </section>
+            <section className="invoice-items">
+              <h3>القطع</h3>
+              <table className="invoice-table">
+                <thead>
+                  <tr>
+                    <th>القطعة</th>
+                    <th>الكمية</th>
+                    <th>سعر الوحدة</th>
+                    <th>الإجمالي</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(detail.order_items || []).map((item: any) => (
+                    <tr key={item.id}>
+                      <td>{item.product_name}</td>
+                      <td>{formatCount(Number(item.quantity))}</td>
+                      <td>{formatIQD(Number(item.unit_price_iqd))}</td>
+                      <td>{formatIQD(Number(item.line_total_iqd))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            <div className="invoice-totals">
+              <div><span>المجموع الفرعي</span><b>{formatIQD(Number(detail.subtotal_iqd))}</b></div>
+              {Number(detail.discount_iqd) > 0 && (
+                <div>
+                  <span>الخصم{detail.coupon_code ? ` (${detail.coupon_code})` : ''}</span>
+                  <b>-{formatIQD(Number(detail.discount_iqd))}</b>
+                </div>
+              )}
+              <div><span>رسوم التوصيل</span><b>{formatIQD(Number(detail.delivery_fee_iqd))}</b></div>
+              <div className="invoice-total"><span>الإجمالي</span><b>{formatIQD(Number(detail.total_iqd))}</b></div>
+            </div>
+            <footer className="invoice-footer">شكراً لتسوقكم من {invoiceStoreName}.</footer>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -1845,6 +3088,59 @@ function OrderTracking({
   );
 }
 
+function FaqView({ waLink }: { waLink: (text: string) => string }) {
+  const [openIds, setOpenIds] = useState<string[]>([]);
+  const toggle = (id: string) =>
+    setOpenIds((ids) => (ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]));
+  return (
+    <section className="faq-page" aria-labelledby="faq-title">
+      <div className="faq-head">
+        <h1 id="faq-title">الأسئلة الشائعة</h1>
+      </div>
+      <div className="faq-list">
+        {faqItems.map((item) => {
+          const isOpen = openIds.includes(item.id);
+          return (
+            <article key={item.id} className={`faq-card ${isOpen ? 'is-open' : ''}`}>
+              <h2>
+                <button
+                  type="button"
+                  id={`faq-question-${item.id}`}
+                  aria-expanded={isOpen}
+                  aria-controls={`faq-answer-${item.id}`}
+                  onClick={() => toggle(item.id)}
+                >
+                  <span>{item.question}</span>
+                  <ChevronDown size={18} aria-hidden="true" />
+                </button>
+              </h2>
+              <div
+                className="faq-answer"
+                id={`faq-answer-${item.id}`}
+                role="region"
+                aria-labelledby={`faq-question-${item.id}`}
+                hidden={!isOpen}
+              >
+                <p>{item.answer}</p>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <div className="faq-contact">
+        <a
+          className="button dark"
+          href={waLink('مرحباً AT SILVER، لدي سؤال.')}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MessageCircle size={17} /> تواصلي معنا
+        </a>
+      </div>
+    </section>
+  );
+}
+
 function PoliciesView({ waLink }: { waLink: (text: string) => string }) {
   const [active, setActive] = useState(policyTabs[0].id);
   const current = policyTabs.find((tab) => tab.id === active) || policyTabs[0];
@@ -1909,6 +3205,9 @@ function FavoritesView({
   onAdd,
   onShop,
   waLink,
+  compareIds,
+  onCompare,
+  ratings,
 }: {
   products: Product[];
   favorites: string[];
@@ -1918,6 +3217,9 @@ function FavoritesView({
   onAdd: (product: Product) => void;
   onShop: () => void;
   waLink: (text: string) => string;
+  compareIds: string[];
+  onCompare: (id: string) => void;
+  ratings: Map<string, RatingStat>;
 }) {
   const saved = products.filter((p) => favorites.includes(p.id));
   const isLoading = loading && !products.length;
@@ -1956,7 +3258,10 @@ function FavoritesView({
               key={p.id}
               product={p}
               favorite
+              compared={compareIds.includes(p.id)}
+              rating={ratings.get(p.id) || null}
               onFav={() => onFav(p.id)}
+              onCompare={() => onCompare(p.id)}
               onOpen={() => onOpen(p)}
               onAdd={() => onAdd(p)}
             />
