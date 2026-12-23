@@ -1,4 +1,4 @@
-import { Facebook, Instagram, MapPin, Phone } from 'lucide-react';
+import { Facebook, Instagram, Mail, MapPin, Phone } from 'lucide-react';
 
 interface FooterProps {
   instagramUrl: string;
@@ -114,6 +114,9 @@ export default function Footer({
           <h3>تواصلي معنا</h3>
           <a href={`tel:${phone}`} dir="ltr">
             {phone}
+          </a>
+          <a href="mailto:info@at-silver.store" dir="ltr">
+            <Mail size={15} /> info@at-silver.store
           </a>
           <span>
             <MapPin size={15} /> العراق
