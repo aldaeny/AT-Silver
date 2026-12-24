@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart, MapPin, RotateCcw } from 'lucide-react';
-import { formatIQD, HIDE_PRICES, pieceCount, type Product } from '../data';
+import { formatIQD, pieceCount, pricesHiddenNow, type Product } from '../data';
 import { ORDER_STATUS, type OrderItemRef } from '../types';
 import { supabase } from '../lib/supabase';
 import ProductCard, { formatStars, type RatingStat } from './ProductCard';
@@ -636,7 +636,7 @@ export default function AccountView({
                         <b dir="ltr">{o.order_number}</b>
                         <small>{new Date(o.created_at).toLocaleDateString('ar-IQ')}</small>
                       </div>
-                      {!HIDE_PRICES && <b>{formatIQD(Number(o.total_iqd))}</b>}
+                      {!pricesHiddenNow() && <b>{formatIQD(Number(o.total_iqd))}</b>}
                       <span className={`account-status ${status ? `is-${o.status}` : ''}`}>
                         {status?.label || o.status}
                       </span>
@@ -698,7 +698,7 @@ export default function AccountView({
                             <span>
                               {item.product_name} × {item.quantity}
                             </span>
-                            {!HIDE_PRICES && <b>{formatIQD(Number(item.line_total_iqd))}</b>}
+                            {!pricesHiddenNow() && <b>{formatIQD(Number(item.line_total_iqd))}</b>}
                           </div>
                         ))}
                       </div>

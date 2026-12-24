@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Search, X, Clock } from 'lucide-react';
-import { Product, categories, formatIQD, HIDE_PRICES, PRICE_ON_REQUEST } from '../data';
+import { Product, categories, formatIQD, PRICE_ON_REQUEST, pricesHiddenNow } from '../data';
 
 const RECENT_KEY = 'at-silver-recent-searches';
 const RECENT_LIMIT = 5;
@@ -212,7 +212,7 @@ export const SearchBox = ({
                     <b>{p.name}</b>
                     <small>{category?.name || 'فضة'}</small>
                   </span>
-                  <span className="suggestion-price">{HIDE_PRICES ? PRICE_ON_REQUEST : formatIQD(p.price_iqd)}</span>
+                  <span className="suggestion-price">{pricesHiddenNow() ? PRICE_ON_REQUEST : formatIQD(p.price_iqd)}</span>
                 </button>
               </li>
             );

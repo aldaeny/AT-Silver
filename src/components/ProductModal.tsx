@@ -4,7 +4,7 @@ import {
   Bell, CheckCircle2, Scale, Star, Maximize2, Ruler,
 } from 'lucide-react';
 import {
-  categories, formatCount, formatIQD, formatStorePrice, HIDE_PRICES, isStoryImage, pieceCount, type Product,
+  categories, formatCount, formatIQD, formatStorePrice, isStoryImage, pieceCount, pricesHiddenNow, type Product,
 } from '../data';
 import { supabase } from '../lib/supabase';
 import { formatStars, formatAvg, imgFocusStyle, type RatingStat } from './ProductCard';
@@ -292,7 +292,7 @@ export default function ProductModal({
             </p>
           )}
           <div className="modal-price">
-            {HIDE_PRICES ? (
+            {pricesHiddenNow() ? (
               <span className="price-on-request">{formatStorePrice(p.price_iqd)}</span>
             ) : (
               <>
@@ -498,7 +498,7 @@ export default function ProductModal({
           <div className="modal-links">
             <a
               href={waLink(
-                HIDE_PRICES
+                pricesHiddenNow()
                   ? `مرحباً AT SILVER، أود الاستفسار عن سعر وتفاصيل ${p.name} (${p.sku}).`
                   : `مرحباً AT SILVER، أود الاستفسار عن ${p.name} (${p.sku}).`,
               )}

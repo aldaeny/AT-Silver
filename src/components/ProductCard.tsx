@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { Heart, Plus, Scale } from 'lucide-react';
-import { categories, formatCount, formatIQD, formatStorePrice, HIDE_PRICES, isStoryImage } from '../data';
+import { categories, formatCount, formatIQD, formatStorePrice, isStoryImage, pricesHiddenNow } from '../data';
 import type { Product } from '../data';
 import { prefersReducedMotion } from '../lib/motion';
 
@@ -58,7 +58,7 @@ export default function ProductCard({
   const imageUrl = (product: Product) => product.images?.[0] || '/products/necklace-22.jpg';
   const altImage = p.images?.[1];
   const discountPercent =
-    showDiscount && !HIDE_PRICES && typeof p.compare_at_iqd === 'number' && p.compare_at_iqd > p.price_iqd
+    showDiscount && !pricesHiddenNow() && typeof p.compare_at_iqd === 'number' && p.compare_at_iqd > p.price_iqd
       ? Math.max(1, Math.round((1 - p.price_iqd / p.compare_at_iqd) * 100))
       : 0;
   const favRef = useRef<HTMLButtonElement>(null);
@@ -150,7 +150,7 @@ export default function ProductCard({
           </span>
         )}
         <div className="product-price">
-          {HIDE_PRICES ? (
+          {pricesHiddenNow() ? (
             <span className="price-on-request">{formatStorePrice(p.price_iqd)}</span>
           ) : (
             <>

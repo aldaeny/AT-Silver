@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { X, ArrowLeft, ShieldCheck, MapPin } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { governorates, formatCount, formatIQD, HIDE_PRICES, isStoryImage } from '../data';
+import { governorates, formatCount, formatIQD, isStoryImage, pricesHiddenNow } from '../data';
 import type { CartLine, CustomerAddress } from '../types';
 
 type CheckoutProps = {
@@ -320,7 +320,7 @@ export default function Checkout({
                 'جارٍ تسجيل الطلب...'
               ) : (
                 <>
-                  {HIDE_PRICES ? 'تأكيد الطلب' : `تأكيد الطلب، ${formatIQD(total)}`} <ArrowLeft size={17} />
+                  {pricesHiddenNow() ? 'تأكيد الطلب' : `تأكيد الطلب، ${formatIQD(total)}`} <ArrowLeft size={17} />
                 </>
               )}
             </button>
@@ -341,10 +341,10 @@ export default function Checkout({
                 height={1200}
               />
               <span>{l.product.name} <small>× {formatCount(l.qty)}</small></span>
-              {!HIDE_PRICES && <b>{formatIQD(l.product.price_iqd * l.qty)}</b>}
+              {!pricesHiddenNow() && <b>{formatIQD(l.product.price_iqd * l.qty)}</b>}
             </div>
           ))}
-          {HIDE_PRICES ? (
+          {pricesHiddenNow() ? (
             <div className="summary-totals">
               <p className="summary-price-note">سيتم تأكيد السعر النهائي ورسوم التوصيل معك عبر واتساب.</p>
             </div>

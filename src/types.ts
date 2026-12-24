@@ -17,6 +17,7 @@ export type StoreSettings = {
   facebook_url: string;
   delivery_fees: Record<string, number>;
   free_shipping_threshold?: number;
+  show_prices?: boolean;
   logo_url: string;
   homepage_banners: any[];
   store_name: string;
