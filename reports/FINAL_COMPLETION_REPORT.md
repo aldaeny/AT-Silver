@@ -112,6 +112,7 @@ Test and apply the two prepared migrations on a disposable Supabase project, the
 
 ## Commits
 
+- `90dbc67` — `Add complete light and dark theme system` (main): light/dark tokens, theme module, header/admin toggles, persistence + pre-paint boot script, themed 404/intro/overlays, lazy route fallback, responsive fixes, 7 new tests, and updated reports. **Final light/dark mode commit.**
 - `2135df0` — `Lazy-load storefront views, add delivery note, and test migration contracts` (main): release-readiness pass.
 - `9273df7` — records the final gap-closure commit.
 - `ee50ce4` — `Add category management, coupon editing, and admin activity log` (main): final gap-closure code, migration `202612260900`, coupon rules updates, expanded tests, docs/reports updates.
