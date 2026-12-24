@@ -72,6 +72,9 @@ Test and apply the two prepared migrations on a disposable Supabase project, the
 
 ## Commits
 
-- `ce41a06` — `Harden commerce rules, order lifecycle, tests, SEO, and admin sections` (main): all code, migrations, tests, SEO, reports and docs. Committed locally on `main`; **not pushed and not deployed** (awaiting owner approval).
-- A docs-only follow-up commit records this SHA in the final report.
-- Latest known pushed/deployed production commit before this mission: `bc885db` (production `https://atsilver.vercel.app`).
+- `03d4a70` — `Add delivery controls, inventory log, rate limits, and order summaries` (main): zero-gap mission changes (code, four pending migrations, expanded unit tests, docs/reports updates).
+- `ce41a06` — prior hardening commit (commerce module, lifecycle migration drafts, admin tabs, SEO, tests, reports, docs).
+- `ed209b0` — records `ce41a06` in the previous final report.
+- This docs-only metadata commit records `03d4a70`.
+- All commits are local on `main`; **not pushed and not deployed** (awaiting owner approval).
+- Latest pushed/deployed production commit remains `bc885db` (production `https://atsilver.vercel.app`); production Supabase was not modified in this mission.
