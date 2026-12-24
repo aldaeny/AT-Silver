@@ -14,7 +14,7 @@ import {
   MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket, RotateCcw, Ruler,
 } from 'lucide-react';
 import { createPortal, flushSync } from 'react-dom';
-import { categories, demoProducts, formatCount, formatIQD, governorates, pieceCount, type Product } from './data';
+import { categories, demoProducts, formatCount, formatIQD, governorates, HIDE_PRICES, isStoryImage, pieceCount, PRICE_ON_REQUEST, type Product } from './data';
 import { faqItems } from './faqs';
 import { policyTabs } from './policies';
 import { gsap, scrollToSection, scrollToTop, startSmoothScroll, willPlayIntro, withViewTransition, initScrollFx, prefersReducedMotion } from './lib/motion';
@@ -1100,8 +1100,12 @@ function App() {
                   <option value="featured">المميزة أولاً</option>
                   <option value="new">الأحدث</option>
                   <option value="rated">الأعلى تقييماً</option>
-                  <option value="low">السعر: من الأقل</option>
-                  <option value="high">السعر: من الأعلى</option>
+                  {!HIDE_PRICES && (
+                    <>
+                      <option value="low">السعر: من الأقل</option>
+                      <option value="high">السعر: من الأعلى</option>
+                    </>
+                  )}
                 </select>
                 <ChevronDown size={14} aria-hidden="true" />
               </label>
@@ -1167,7 +1171,7 @@ function App() {
                   </div>
                 </div>
               )}
-              {products.length > 0 && (
+              {!HIDE_PRICES && products.length > 0 && (
                 <div className="filter-group">
                   <h3>نطاق السعر</h3>
                   <div className="price-range">
@@ -1392,7 +1396,7 @@ function App() {
           </section>
         )}
 
-        {saleProducts.length > 0 && (
+        {!HIDE_PRICES && saleProducts.length > 0 && (
           <section className="section offers" id="offers">
             <Reveal className="section-head bestsellers-head">
               <h2>العروض</h2>
@@ -1493,8 +1497,9 @@ function App() {
           <Reveal className="story-copy">
             <h2>فضة إسترلينية<br />عيار 925</h2>
             <p>
-              AT SILVER متجر عراقي للإكسسوارات الفضية بتصاميم إيطالية. نعرض لكل قطعة صورتها ووصفها وسعرها
-              بالدينار العراقي، ويمكنك سؤالنا عن أي تفصيل قبل الطلب.
+              {HIDE_PRICES
+                ? 'AT SILVER متجر عراقي للإكسسوارات الفضية بتصاميم إيطالية. نعرض لكل قطعة صورتها ووصفها وتفاصيلها، ويسعدنا إخبارك بالسعر عبر واتساب قبل الطلب.'
+                : 'AT SILVER متجر عراقي للإكسسوارات الفضية بتصاميم إيطالية. نعرض لكل قطعة صورتها ووصفها وسعرها بالدينار العراقي، ويمكنك سؤالنا عن أي تفصيل قبل الطلب.'}
             </p>
             <dl className="story-facts">
               <div><dt>التوصيل</dt><dd>جميع محافظات العراق</dd></div>
@@ -1604,7 +1609,13 @@ function App() {
                           setCartOpen(false);
                         }}
                       >
-                        <img src={imageUrl(l.product)} alt="" width={900} height={1200} />
+                        <img
+                          className={isStoryImage(imageUrl(l.product)) ? 'story-fit' : undefined}
+                          src={imageUrl(l.product)}
+                          alt=""
+                          width={900}
+                          height={1200}
+                        />
                       </button>
                       <div className="cart-info">
                         <button
@@ -1616,7 +1627,7 @@ function App() {
                         >
                           {l.product.name}
                         </button>
-                        <span className="cart-price">{formatIQD(l.product.price_iqd)}</span>
+                        <span className="cart-price">{HIDE_PRICES ? PRICE_ON_REQUEST : formatIQD(l.product.price_iqd)}</span>
                         <div className="qty-control">
                           <button
                             aria-label="تقليل الكمية"
@@ -1645,7 +1656,7 @@ function App() {
                   ))}
                 </div>
                 <div className="drawer-foot">
-                  {freeShippingThreshold > 0 && (
+                  {!HIDE_PRICES && freeShippingThreshold > 0 && (
                     <div className={`free-shipping-progress ${freeShippingRemaining === 0 ? 'is-complete' : ''}`}>
                       <p>
                         {freeShippingRemaining > 0 ? (
@@ -1670,11 +1681,17 @@ function App() {
                       </div>
                     </div>
                   )}
-                  <div className="subtotal">
-                    <span>المجموع الفرعي</span>
-                    <b key={subtotal} className="subtotal-pop">{formatIQD(subtotal)}</b>
-                  </div>
-                  <p className="drawer-note">تُحسب رسوم التوصيل حسب المحافظة عند إتمام الطلب.</p>
+                  {HIDE_PRICES ? (
+                    <p className="drawer-note">سيتم تأكيد السعر النهائي ورسوم التوصيل معك عند إتمام الطلب.</p>
+                  ) : (
+                    <>
+                      <div className="subtotal">
+                        <span>المجموع الفرعي</span>
+                        <b key={subtotal} className="subtotal-pop">{formatIQD(subtotal)}</b>
+                      </div>
+                      <p className="drawer-note">تُحسب رسوم التوصيل حسب المحافظة عند إتمام الطلب.</p>
+                    </>
+                  )}
                   <button
                     className="button dark full"
                     onClick={() => {
@@ -1752,8 +1769,11 @@ function App() {
                 (data.coupon ? `كود الخصم: ${data.coupon}\n` : '') +
                 giftLine +
                 `\n` +
-                cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
-                `\n\nالإجمالي التقديري: ${formatIQD(subtotal + demoFee)}\nالدفع: نقداً عند الاستلام`;
+                (HIDE_PRICES
+                  ? cart.map((l) => `• ${l.product.name} × ${l.qty}`).join('\n') +
+                    `\n\nسيتم تأكيد السعر عند التواصل.\nالدفع: نقداً عند الاستلام`
+                  : cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
+                    `\n\nالإجمالي التقديري: ${formatIQD(subtotal + demoFee)}\nالدفع: نقداً عند الاستلام`);
               window.open(waLink(message), '_blank', 'noopener,noreferrer');
               notify('فُتح واتساب لإرسال الطلب. الطلب غير مسجل لعدم إعداد قاعدة البيانات.', 'error');
               return;
@@ -1797,13 +1817,17 @@ function App() {
                 `مرحباً AT SILVER، أرسلت طلباً برقم ${orderNumber}.\n` +
                 `الاسم: ${data.name}\nالهاتف: ${data.phone}\n` +
                 `العنوان: ${data.gov}، ${data.city}، ${data.address}\n\n` +
-                cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
-                (savedDiscount > 0 ? `\n\nالخصم: -${formatIQD(savedDiscount)}` : '') +
+                (HIDE_PRICES
+                  ? cart.map((l) => `• ${l.product.name} × ${l.qty}`).join('\n')
+                  : cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
+                    (savedDiscount > 0 ? `\n\nالخصم: -${formatIQD(savedDiscount)}` : '')) +
                 (savedGiftWrap
                   ? `\n\nتغليف الهدية: نعم` +
                     (savedGiftMessage ? `\nرسالة البطاقة: ${savedGiftMessage}` : '')
                   : '') +
-                `\n\nالإجمالي: ${formatIQD(orderTotal)}\nالدفع: نقداً عند الاستلام`;
+                (HIDE_PRICES
+                  ? `\n\nسيتم تأكيد السعر النهائي معك عبر واتساب.\nالدفع: نقداً عند الاستلام`
+                  : `\n\nالإجمالي: ${formatIQD(orderTotal)}\nالدفع: نقداً عند الاستلام`);
               setCart([]);
               setCheckout(false);
               supabase
@@ -1871,15 +1895,21 @@ function App() {
             </button>
             <CheckCircle2 size={44} aria-hidden="true" />
             <h2 id="order-success-title">تم تسجيل الطلب</h2>
-            <p>سيتصل بك فريق المتجر لتأكيد التوصيل والدفع عند الاستلام.</p>
+            <p>
+              {HIDE_PRICES
+                ? 'سيتصل بك فريق المتجر لتأكيد السعر والتوصيل والدفع عند الاستلام.'
+                : 'سيتصل بك فريق المتجر لتأكيد التوصيل والدفع عند الاستلام.'}
+            </p>
             <div className="order-number">
               <span>رقم الطلب</span>
               <b dir="ltr">{orderConfirmation}</b>
             </div>
-            <div className="order-success-fee">
-              <span>رسوم التوصيل</span>
-              <b>{orderDeliveryFee === null ? 'تُحدد عند التأكيد' : formatIQD(orderDeliveryFee)}</b>
-            </div>
+            {!HIDE_PRICES && (
+              <div className="order-success-fee">
+                <span>رسوم التوصيل</span>
+                <b>{orderDeliveryFee === null ? 'تُحدد عند التأكيد' : formatIQD(orderDeliveryFee)}</b>
+              </div>
+            )}
             <button className="track-link" onClick={() => setTrackingOpen(true)}>
               <Package size={17} /> تتبّع الطلب
             </button>
@@ -4237,7 +4267,7 @@ function FavoritesView({
     : saved;
   const shareMessage =
     'مرحباً AT SILVER، هذه القطع المحفوظة في المفضلة:\n' +
-    saved.map((p) => `• ${p.name} — ${formatIQD(p.price_iqd)}`).join('\n') +
+    saved.map((p) => (HIDE_PRICES ? `• ${p.name}` : `• ${p.name} — ${formatIQD(p.price_iqd)}`)).join('\n') +
     `\n\nرابط المتجر: ${window.location.origin}/`;
   return (
     <section className="favorites-page" aria-labelledby="favorites-title">

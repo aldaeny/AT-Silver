@@ -1,5 +1,5 @@
 import { ArrowLeft, Scale, Trash2 } from 'lucide-react';
-import { categories, formatIQD, pieceCount, type Product } from '../data';
+import { categories, formatStorePrice, isStoryImage, pieceCount, type Product } from '../data';
 
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
 
@@ -30,7 +30,7 @@ export default function CompareView({
   const availabilityLabel = (p: Product) =>
     p.stock_quantity > 0 ? `متوفر، ${pieceCount(p.stock_quantity)}` : 'غير متوفر';
   const rows: { label: string; value: (p: Product) => string }[] = [
-    { label: 'السعر', value: (p) => formatIQD(p.price_iqd) },
+    { label: 'السعر', value: (p) => formatStorePrice(p.price_iqd) },
     { label: 'التصنيف', value: categoryName },
     { label: 'الوزن', value: weightLabel },
     { label: 'المقاس', value: sizeLabel },
@@ -59,12 +59,19 @@ export default function CompareView({
             {selected.map((p) => (
               <article key={p.id} className="compare-card">
                 <div className="compare-card-media">
-                  <img src={imageUrl(p)} alt={p.name} loading="lazy" width={900} height={1200} />
+                  <img
+                    className={isStoryImage(imageUrl(p)) ? 'story-fit' : undefined}
+                    src={imageUrl(p)}
+                    alt={p.name}
+                    loading="lazy"
+                    width={900}
+                    height={1200}
+                  />
                 </div>
                 <div className="compare-card-info">
                   <span className="compare-cat">{categoryName(p)}</span>
                   <h2>{p.name}</h2>
-                  <b className="compare-price">{formatIQD(p.price_iqd)}</b>
+                  <b className="compare-price">{formatStorePrice(p.price_iqd)}</b>
                   <button
                     type="button"
                     className="compare-remove"

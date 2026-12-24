@@ -28,5 +28,10 @@ export const demoProducts:Product[]=[
 ];
 export const governorates=['بغداد','البصرة','نينوى','أربيل','النجف','كربلاء','السليمانية','ذي قار','ديالى','الأنبار','بابل','كركوك','واسط','صلاح الدين','القادسية','ميسان','المثنى','دهوك'];
 export const formatIQD=(value:number)=>`${new Intl.NumberFormat('ar-IQ',{maximumFractionDigits:0}).format(value)} د.ع`;
+// الأسعار مخفية حالياً عن واجهة المتجر؛ غيّريها إلى false لإظهار الأسعار من جديد.
+export const HIDE_PRICES=true;
+export const PRICE_ON_REQUEST='السعر عند الطلب';
+export const formatStorePrice=(value:number)=>HIDE_PRICES?PRICE_ON_REQUEST:formatIQD(value);
+export const isStoryImage=(src?:string|null)=>Boolean(src&&src.includes('/products/highlights/'));
 export const formatCount=(value:number)=>new Intl.NumberFormat('ar-IQ',{useGrouping:false}).format(value);
 export const pieceCount=(value:number)=>value===0?'لا توجد قطع':value===1?'قطعة واحدة':value===2?'قطعتان':value<=10?`${formatCount(value)} قطع`:`${formatCount(value)} قطعة`;

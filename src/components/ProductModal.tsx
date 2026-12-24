@@ -4,7 +4,7 @@ import {
   Bell, CheckCircle2, Scale, Star, Maximize2, Ruler,
 } from 'lucide-react';
 import {
-  categories, formatCount, formatIQD, pieceCount, type Product,
+  categories, formatCount, formatIQD, formatStorePrice, HIDE_PRICES, isStoryImage, pieceCount, type Product,
 } from '../data';
 import { supabase } from '../lib/supabase';
 import { formatStars, formatAvg, imgFocusStyle, type RatingStat } from './ProductCard';
@@ -229,7 +229,15 @@ export default function ProductModal({
             style={{ touchAction: 'pan-y' }}
             aria-label={zoom ? 'تصغير الصورة' : 'تكبير الصورة'}
           >
-            <img key={photo} src={images[photo] || imageUrl(p)} alt={p.name} width={900} height={1200} style={imgFocusStyle(p)} />
+            <img
+              key={photo}
+              className={isStoryImage(images[photo] || imageUrl(p)) ? 'story-fit' : undefined}
+              src={images[photo] || imageUrl(p)}
+              alt={p.name}
+              width={900}
+              height={1200}
+              style={imgFocusStyle(p)}
+            />
             <span className="zoom-hint">{zoom ? 'اضغطي للتصغير' : 'اضغطي للتكبير'}</span>
             {images.length > 1 && (
               <span className="swipe-hint" aria-hidden="true">
@@ -259,7 +267,14 @@ export default function ProductModal({
                     setZoom(false);
                   }}
                 >
-                  <img src={img} alt="" width={900} height={1200} style={imgFocusStyle(p)} />
+                  <img
+                    className={isStoryImage(img) ? 'story-fit' : undefined}
+                    src={img}
+                    alt=""
+                    width={900}
+                    height={1200}
+                    style={imgFocusStyle(p)}
+                  />
                 </button>
               ))}
             </div>
@@ -277,8 +292,14 @@ export default function ProductModal({
             </p>
           )}
           <div className="modal-price">
-            <span>{formatIQD(p.price_iqd)}</span>
-            {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
+            {HIDE_PRICES ? (
+              <span className="price-on-request">{formatStorePrice(p.price_iqd)}</span>
+            ) : (
+              <>
+                <span>{formatIQD(p.price_iqd)}</span>
+                {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
+              </>
+            )}
           </div>
           {p.stock_quantity > 0 && p.stock_quantity <= 3 && (
             <p className="low-stock-note">بقي {formatCount(p.stock_quantity)} فقط</p>
@@ -476,7 +497,11 @@ export default function ProductModal({
           </div>
           <div className="modal-links">
             <a
-              href={waLink(`مرحباً AT SILVER، أود الاستفسار عن ${p.name} (${p.sku}).`)}
+              href={waLink(
+                HIDE_PRICES
+                  ? `مرحباً AT SILVER، أود الاستفسار عن سعر وتفاصيل ${p.name} (${p.sku}).`
+                  : `مرحباً AT SILVER، أود الاستفسار عن ${p.name} (${p.sku}).`,
+              )}
               target="_blank"
               rel="noreferrer"
             >
@@ -522,9 +547,16 @@ export default function ProductModal({
                     onClick={() => onSelect(r)}
                     aria-label={`عرض ${r.name}`}
                   >
-                    <img src={imageUrl(r)} alt="" loading="lazy" width={900} height={1200} />
+                    <img
+                      className={isStoryImage(imageUrl(r)) ? 'story-fit' : undefined}
+                      src={imageUrl(r)}
+                      alt=""
+                      loading="lazy"
+                      width={900}
+                      height={1200}
+                    />
                     <span>{r.name}</span>
-                    <b>{formatIQD(r.price_iqd)}</b>
+                    <b>{formatStorePrice(r.price_iqd)}</b>
                   </button>
                 ))}
               </div>

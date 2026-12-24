@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { X, ArrowLeft, ShieldCheck, MapPin } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { governorates, formatCount, formatIQD } from '../data';
+import { governorates, formatCount, formatIQD, HIDE_PRICES, isStoryImage } from '../data';
 import type { CartLine, CustomerAddress } from '../types';
 
 type CheckoutProps = {
@@ -316,7 +316,13 @@ export default function Checkout({
               {couponMessage && <span className="coupon-ok" role="status">{couponMessage}</span>}
             </div>
             <button className="button dark full" disabled={loading}>
-              {loading ? 'جارٍ تسجيل الطلب...' : <>تأكيد الطلب، {formatIQD(total)} <ArrowLeft size={17} /></>}
+              {loading ? (
+                'جارٍ تسجيل الطلب...'
+              ) : (
+                <>
+                  {HIDE_PRICES ? 'تأكيد الطلب' : `تأكيد الطلب، ${formatIQD(total)}`} <ArrowLeft size={17} />
+                </>
+              )}
             </button>
             <p className="cod-note">
               <ShieldCheck size={15} /> الدفع نقداً عند الاستلام. تُحسب رسوم التوصيل حسب المحافظة.
@@ -327,25 +333,37 @@ export default function Checkout({
           <h3>ملخص الطلب</h3>
           {cart.map((l) => (
             <div className="summary-item" key={l.product.id}>
-              <img src={imageUrl(l.product)} alt="" width={900} height={1200} />
+              <img
+                className={isStoryImage(imageUrl(l.product)) ? 'story-fit' : undefined}
+                src={imageUrl(l.product)}
+                alt=""
+                width={900}
+                height={1200}
+              />
               <span>{l.product.name} <small>× {formatCount(l.qty)}</small></span>
-              <b>{formatIQD(l.product.price_iqd * l.qty)}</b>
+              {!HIDE_PRICES && <b>{formatIQD(l.product.price_iqd * l.qty)}</b>}
             </div>
           ))}
-          <div className="summary-totals">
-            <div className="subtotal"><span>المجموع الفرعي</span><b>{formatIQD(subtotal)}</b></div>
-            {discount > 0 && (
-              <div className="subtotal discount-line">
-                <span>الخصم</span>
-                <b>-{formatIQD(discount)}</b>
-              </div>
-            )}
-            <div className="subtotal">
-              <span>رسوم التوصيل</span>
-              <b>{formatIQD(deliveryFee)}</b>
+          {HIDE_PRICES ? (
+            <div className="summary-totals">
+              <p className="summary-price-note">سيتم تأكيد السعر النهائي ورسوم التوصيل معك عبر واتساب.</p>
             </div>
-            <div className="subtotal total"><span>الإجمالي</span><b>{formatIQD(total)}</b></div>
-          </div>
+          ) : (
+            <div className="summary-totals">
+              <div className="subtotal"><span>المجموع الفرعي</span><b>{formatIQD(subtotal)}</b></div>
+              {discount > 0 && (
+                <div className="subtotal discount-line">
+                  <span>الخصم</span>
+                  <b>-{formatIQD(discount)}</b>
+                </div>
+              )}
+              <div className="subtotal">
+                <span>رسوم التوصيل</span>
+                <b>{formatIQD(deliveryFee)}</b>
+              </div>
+              <div className="subtotal total"><span>الإجمالي</span><b>{formatIQD(total)}</b></div>
+            </div>
+          )}
           <div className="payment-label">
             <span>طريقة الدفع</span>
             <b>نقداً عند الاستلام</b>

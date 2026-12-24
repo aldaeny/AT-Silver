@@ -96,6 +96,103 @@ const products = rows.map(([file, category, name, verified, index]) => {
   };
 });
 
+// Story-highlight catalogue: every product item shown in the account highlights.
+const highlightGroups = [
+  {
+    folder: 'earrings',
+    category: 'earrings',
+    sku: 'AT-HL-EA',
+    names: [
+      'أقراط فضة بتصميم فاخر', 'أقراط فضة مرصعة', 'أقراط فضة كلاسيكية', 'أقراط فضة أنيقة',
+      'أقراط فضة بلمسة عصرية', 'أقراط فضة راقية', 'أقراط فضة للحفلات', 'أقراط فضة بتصميم ناعم',
+      'أقراط فضة بفص لامع', 'أقراط فضة مميزة', 'أقراط فضة يومية', 'أقراط فضة بتفاصيل دقيقة',
+      'أقراط فضة عصرية', 'أقراط فضة بإطلالة جذابة',
+    ],
+  },
+  {
+    folder: 'necklaces',
+    category: 'necklaces',
+    sku: 'AT-HL-NE',
+    names: [
+      'قلادة فضة مرصعة', 'قلادة فضة كلاسيكية', 'قلادة فضة ناعمة', 'قلادة فضة بلمسة أنيقة',
+      'قلادة فضة مميزة', 'قلادة فضة يومية', 'قلادة فضة فاخرة', 'قلادة فضة بتصميم راقٍ',
+      'قلادة فضة عصرية', 'قلادة فضة بتفاصيل دقيقة', 'قلادة فضة أنيقة', 'قلادة فضة لإطلالة مميزة',
+      'قلادة فضة بلمعان هادئ',
+    ],
+  },
+  {
+    folder: 'bracelets',
+    category: 'bracelets',
+    sku: 'AT-HL-BR',
+    names: [
+      'سوار فضة مرصع', 'سوار فضة كلاسيكي', 'سوار فضة ناعم', 'سوار فضة عصري',
+      'سوار فضة أنيق', 'سوار فضة فاخر', 'سوار فضة يومي', 'سوار فضة بتصميم مميز',
+      'سوار فضة رقيق', 'سوار فضة بلمسة راقية', 'سوار فضة جذاب', 'سوار فضة بتفاصيل دقيقة',
+      'سوار فضة أنثوي', 'سوار فضة لإطلالة مميزة',
+    ],
+  },
+  {
+    folder: 'rings',
+    category: 'rings',
+    sku: 'AT-HL-RI',
+    names: [
+      'خاتم فضة مرصع', 'خاتم فضة كلاسيكي', 'خاتم فضة ناعم', 'خاتم فضة أنيق',
+      'خاتم فضة عصري', 'خاتم فضة فاخر', 'خاتم فضة يومي', 'خاتم فضة بفص لامع',
+      'خاتم فضة بتصميم مميز', 'خاتم فضة رقيق', 'خاتم فضة جذاب', 'خاتم فضة بتفاصيل دقيقة',
+      'خاتم فضة راقٍ', 'خاتم فضة لإطلالة أنيقة', 'خاتم فضة بلمسة عصرية', 'خاتم فضة مميز',
+    ],
+  },
+  {
+    folder: 'sets',
+    category: 'sets',
+    sku: 'AT-HL-SE',
+    names: [
+      'طقم فضة متناسق', 'طقم فضة فاخر', 'طقم فضة أنيق', 'طقم فضة مرصع',
+      'طقم فضة كلاسيكي', 'طقم فضة لإطلالة مميزة',
+    ],
+  },
+  {
+    folder: 'men-rings',
+    category: 'men',
+    sku: 'AT-HL-MR',
+    names: [
+      'خاتم فضة رجالي كلاسيكي', 'خاتم فضة رجالي عصري', 'خاتم فضة رجالي مميز',
+      'خاتم فضة رجالي أنيق', 'خاتم فضة رجالي فاخر', 'خاتم فضة رجالي يومي',
+    ],
+  },
+  {
+    folder: 'men-bracelets',
+    category: 'men',
+    sku: 'AT-HL-MB',
+    names: [
+      'سوار فضة رجالي كلاسيكي', 'سوار فضة رجالي عصري', 'سوار فضة رجالي مميز',
+      'سوار فضة رجالي أنيق', 'سوار فضة رجالي فاخر', 'سوار فضة رجالي يومي',
+    ],
+  },
+];
+for (const group of highlightGroups) {
+  group.names.forEach((name, i) => {
+    const num = String(i + 1).padStart(2, '0');
+    const slug = `hl-${group.folder}-${num}`;
+    products.push({
+      name,
+      slug,
+      description: `${name} — ${descriptions[group.category]}`,
+      price_iqd: prices[group.category],
+      category_id: group.category,
+      images: [`/products/highlights/${slug}.jpg`],
+      stock_quantity: 5,
+      sku: `${group.sku}-${num}`,
+      origin_verified: false,
+      is_featured: false,
+      is_new: false,
+      is_active: true,
+      img_pos: 'center',
+      img_zoom: 1,
+    });
+  });
+}
+
 const authRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
   method: 'POST',
   headers: { apikey: key, 'Content-Type': 'application/json' },

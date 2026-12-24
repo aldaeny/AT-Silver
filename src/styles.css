@@ -7519,3 +7519,39 @@ input[type='range'] {
     text-align: center;
   }
 }
+
+
+/* إخفاء الأسعار مؤقتاً وإطار الصور الطولية لقصص الهايلايت */
+.price-on-request {
+  font-family: var(--font-display);
+  letter-spacing: 0;
+}
+.product-price .price-on-request {
+  font-size: 15px;
+  font-weight: 600;
+}
+.modal-price .price-on-request {
+  font-size: 22px;
+  font-weight: 600;
+}
+.suggestion-price {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.summary-price-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.product-open img.story-fit,
+.product-alt.story-fit,
+.modal-photo img.story-fit,
+.gallery-thumbs img.story-fit,
+.related-item img.story-fit,
+.compare-card-media img.story-fit,
+.cart-image img.story-fit,
+.summary-item img.story-fit {
+  object-fit: contain;
+  background: #17120e;
+}

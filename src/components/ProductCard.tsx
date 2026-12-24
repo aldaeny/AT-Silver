@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { Heart, Plus, Scale } from 'lucide-react';
-import { categories, formatCount, formatIQD } from '../data';
+import { categories, formatCount, formatIQD, formatStorePrice, HIDE_PRICES, isStoryImage } from '../data';
 import type { Product } from '../data';
 import { prefersReducedMotion } from '../lib/motion';
 
@@ -58,7 +58,7 @@ export default function ProductCard({
   const imageUrl = (product: Product) => product.images?.[0] || '/products/necklace-22.jpg';
   const altImage = p.images?.[1];
   const discountPercent =
-    showDiscount && typeof p.compare_at_iqd === 'number' && p.compare_at_iqd > p.price_iqd
+    showDiscount && !HIDE_PRICES && typeof p.compare_at_iqd === 'number' && p.compare_at_iqd > p.price_iqd
       ? Math.max(1, Math.round((1 - p.price_iqd / p.compare_at_iqd) * 100))
       : 0;
   const favRef = useRef<HTMLButtonElement>(null);
@@ -92,9 +92,25 @@ export default function ProductCard({
     <article className="product-card">
       <div className="product-media">
         <button className="product-open" onClick={onOpen} aria-label={`عرض تفاصيل ${p.name}`}>
-          <img src={imageUrl(p)} alt={p.name} loading="lazy" width={900} height={1200} style={imgFocusStyle(p)} />
+          <img
+            className={isStoryImage(imageUrl(p)) ? 'story-fit' : undefined}
+            src={imageUrl(p)}
+            alt={p.name}
+            loading="lazy"
+            width={900}
+            height={1200}
+            style={imgFocusStyle(p)}
+          />
           {altImage && (
-            <img className="product-alt" src={altImage} alt="" loading="lazy" width={900} height={1200} style={imgFocusStyle(p)} />
+            <img
+              className={`product-alt${isStoryImage(altImage) ? ' story-fit' : ''}`}
+              src={altImage}
+              alt=""
+              loading="lazy"
+              width={900}
+              height={1200}
+              style={imgFocusStyle(p)}
+            />
           )}
         </button>
         {p.is_new && <span className="badge-new">جديد</span>}
@@ -134,8 +150,14 @@ export default function ProductCard({
           </span>
         )}
         <div className="product-price">
-          <span>{formatIQD(p.price_iqd)}</span>
-          {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
+          {HIDE_PRICES ? (
+            <span className="price-on-request">{formatStorePrice(p.price_iqd)}</span>
+          ) : (
+            <>
+              <span>{formatIQD(p.price_iqd)}</span>
+              {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
+            </>
+          )}
         </div>
         <button
           type="button"
