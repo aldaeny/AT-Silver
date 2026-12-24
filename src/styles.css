@@ -3479,6 +3479,68 @@ input[type='range'] {
   line-height: 1.6;
 }
 
+.modal-reviews {
+  margin-top: 20px;
+}
+
+.modal-reviews h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.modal-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-review {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+
+.modal-review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.modal-review-head small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.modal-review-text {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.modal-review-reply {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.modal-review-reply b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.modal-review-reply p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
 .admin-review-list {
   display: flex;
   flex-direction: column;
@@ -3535,6 +3597,51 @@ input[type='range'] {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
+}
+
+.admin-review-reply {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.admin-review-reply label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.admin-review-reply textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.admin-review-reply small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.admin-review-reply-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ================= نظام الحركة الموحد =================
@@ -5360,6 +5467,37 @@ input[type='range'] {
   color: var(--ink);
   font-size: 14px;
   font-weight: 500;
+}
+
+.order-admin-note {
+  gap: 8px;
+}
+
+.order-admin-note textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.order-admin-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.order-admin-note-feedback {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .detail-line {

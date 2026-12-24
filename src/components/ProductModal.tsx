@@ -11,6 +11,14 @@ import { formatStars, formatAvg, imgFocusStyle, type RatingStat } from './Produc
 
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
 
+type ProductReviewItem = {
+  id: string;
+  rating: number;
+  comment: string;
+  admin_reply: string | null;
+  created_at: string;
+};
+
 export default function ProductModal({
   product: p,
   products,
@@ -54,6 +62,7 @@ export default function ProductModal({
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewDone, setReviewDone] = useState(false);
   const [reviewError, setReviewError] = useState('');
+  const [productReviews, setProductReviews] = useState<ProductReviewItem[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
   const swipeStart = useRef<number | null>(null);
   const category = categories.find((c) => c.id === p.category_id);
@@ -82,6 +91,24 @@ export default function ProductModal({
     const input = box.querySelector('input');
     input?.focus({ preventScroll: true });
   }, [openAlertBox, p.id]);
+
+  useEffect(() => {
+    setProductReviews([]);
+    if (!supabase) return;
+    let alive = true;
+    supabase
+      .from('product_reviews')
+      .select('id, rating, comment, admin_reply, created_at')
+      .eq('product_id', p.id)
+      .eq('is_visible', true)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (alive && data) setProductReviews(data as ProductReviewItem[]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [p.id]);
 
   const related = products
     .filter((x) => x.category_id === p.category_id && x.id !== p.id)
@@ -344,6 +371,35 @@ export default function ProductModal({
                   )}
                 </form>
               )}
+            </div>
+          )}
+          {productReviews.length > 0 && (
+            <div className="modal-reviews">
+              <h3>آراء العميلات</h3>
+              <div className="modal-review-list">
+                {productReviews.map((review) => (
+                  <article className="modal-review" key={review.id}>
+                    <div className="modal-review-head">
+                      <span
+                        className="stars"
+                        aria-label={`تقييم ${formatCount(Number(review.rating))} من 5`}
+                      >
+                        {formatStars(Number(review.rating))}
+                      </span>
+                      <small>{new Date(review.created_at).toLocaleDateString('ar-IQ')}</small>
+                    </div>
+                    {review.comment?.trim() ? (
+                      <p className="modal-review-text">{review.comment.trim()}</p>
+                    ) : null}
+                    {review.admin_reply?.trim() ? (
+                      <div className="modal-review-reply">
+                        <b>رد المتجر</b>
+                        <p>{review.admin_reply.trim()}</p>
+                      </div>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
             </div>
           )}
           <div className="review-box">

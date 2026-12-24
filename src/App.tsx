@@ -53,6 +53,10 @@ function App() {
   const [dataError, setDataError] = useState('');
   const [storeSettings, setStoreSettings] = useState<StoreSettings | null>(null);
   const [cart, setCart] = useState<CartLine[]>(() => JSON.parse(localStorage.getItem('ats-cart') || '[]'));
+  const [cartAccountId, setCartAccountId] = useState<string | null>(null);
+  const [cartSyncedUser, setCartSyncedUser] = useState<string | null>(null);
+  const cartMergingRef = useRef(false);
+  const cartRef = useRef(cart);
   const [favorites, setFavorites] = useState<string[]>(() => JSON.parse(localStorage.getItem('ats-favs') || '[]'));
   const [cartOpen, setCartOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -191,8 +195,103 @@ function App() {
   }, [priceBounds]);
 
   useEffect(() => {
+    cartRef.current = cart;
     localStorage.setItem('ats-cart', JSON.stringify(cart));
   }, [cart]);
+
+  // مزامنة الحقيبة مع حساب العميلة، ودمج حقيبة الجهاز مع المحفوظة دون تكرار القطع.
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (alive) setCartAccountId(data.session?.user?.id || null);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCartAccountId(session?.user?.id || null);
+    });
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    if (!cartAccountId) {
+      setCartSyncedUser(null);
+      return;
+    }
+    if (cartSyncedUser === cartAccountId || loading || dataError) return;
+    let alive = true;
+    cartMergingRef.current = true;
+    const run = async () => {
+      try {
+        const { data, error } = await supabase!
+          .from('customer_carts')
+          .select('product_id, qty')
+          .eq('user_id', cartAccountId);
+        if (!alive || error) return;
+        const dbRows = (data || []) as { product_id: string; qty: number | string }[];
+        const byId = new Map<string, CartLine>();
+        for (const line of cartRef.current) {
+          const qty = Math.max(1, Math.floor(Number(line.qty) || 1));
+          byId.set(line.product.id, { product: line.product, qty });
+        }
+        for (const row of dbRows) {
+          const product = products.find((p) => p.id === row.product_id);
+          if (!product) continue;
+          const existing = byId.get(product.id);
+          const dbQty = Math.max(1, Math.floor(Number(row.qty) || 1));
+          const nextQty = existing ? Math.max(existing.qty, dbQty) : dbQty;
+          const qty =
+            product.stock_quantity > 0 ? Math.min(nextQty, product.stock_quantity) : nextQty;
+          byId.set(product.id, { product: existing?.product || product, qty });
+        }
+        setCart(Array.from(byId.values()));
+        setCartSyncedUser(cartAccountId);
+      } catch {
+        /* مزامنة صامتة: تبقى الحقيبة المحلية عند تعذر الاتصال */
+      } finally {
+        cartMergingRef.current = false;
+      }
+    };
+    void run();
+    return () => {
+      alive = false;
+      cartMergingRef.current = false;
+    };
+  }, [cartAccountId, cartSyncedUser, loading, products, dataError]);
+
+  useEffect(() => {
+    if (!supabase || !cartAccountId || cartSyncedUser !== cartAccountId) return;
+    const userId = cartAccountId;
+    const timer = window.setTimeout(async () => {
+      if (cartMergingRef.current) return;
+      const rows = cart
+        .filter((line) => Boolean(line.product?.id))
+        .map((line) => ({
+          user_id: userId,
+          product_id: line.product.id,
+          qty: Math.max(1, Math.floor(Number(line.qty) || 1)),
+          updated_at: new Date().toISOString(),
+        }));
+      try {
+        if (rows.length) {
+          const { error } = await supabase!
+            .from('customer_carts')
+            .upsert(rows, { onConflict: 'user_id,product_id' });
+          if (error) return;
+        }
+        const ids = rows.map((row) => row.product_id);
+        let del = supabase!.from('customer_carts').delete().eq('user_id', userId);
+        if (ids.length) del = del.not('product_id', 'in', `(${ids.join(',')})`);
+        await del;
+      } catch {
+        /* مزامنة صامتة: تبقى الحقيبة المحلية عند تعذر الاتصال */
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [cart, cartAccountId, cartSyncedUser]);
 
   useEffect(() => {
     localStorage.setItem('ats-favs', JSON.stringify(favorites));
@@ -1727,6 +1826,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   });
   const [stockAlerts, setStockAlerts] = useState<any[]>([]);
   const [adminReviews, setAdminReviews] = useState<any[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replySaving, setReplySaving] = useState<string | null>(null);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -1860,6 +1961,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     notify('تم تحديث حالة الطلب.');
   };
 
+  const updateOrderNote = (id: string, admin_note: string | null) => {
+    setOrders((list) => list.map((x) => (x.id === id ? { ...x, admin_note } : x)));
+  };
+
   const markStockAlertSent = async (id: string) => {
     const sentAt = new Date().toISOString();
     const { error } = await supabase!
@@ -1889,6 +1994,34 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       list.map((item) => (item.id === review.id ? { ...item, is_visible: !review.is_visible } : item)),
     );
     notify(review.is_visible ? 'أُخفي التقييم.' : 'أُظهر التقييم.');
+  };
+
+  const saveReviewReply = async (review: any, clear = false) => {
+    if (!supabase || replySaving) return;
+    const value = clear ? '' : (replyDrafts[review.id] ?? review.admin_reply ?? '').trim();
+    if (!clear && value.length > 500) {
+      notify('رد المتجر يجب ألا يتجاوز 500 حرف.', 'error');
+      return;
+    }
+    setReplySaving(review.id);
+    const { error } = await supabase
+      .from('product_reviews')
+      .update({ admin_reply: value || null })
+      .eq('id', review.id);
+    setReplySaving(null);
+    if (error) {
+      notify('تعذر حفظ الرد. حاولي مرة أخرى.', 'error');
+      return;
+    }
+    setAdminReviews((list) =>
+      list.map((item) => (item.id === review.id ? { ...item, admin_reply: value || null } : item)),
+    );
+    setReplyDrafts((drafts) => {
+      const next = { ...drafts };
+      delete next[review.id];
+      return next;
+    });
+    notify(clear ? 'تم مسح الرد.' : 'تم حفظ الرد.');
   };
 
   const saveProduct = async (e: FormEvent<HTMLFormElement>) => {
@@ -2152,6 +2285,48 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     const link = document.createElement('a');
     link.href = url;
     link.download = `at-silver-governorates-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const topProductsReport = Object.values(
+    orders
+      .filter((o) => o.status === 'confirmed' || o.status === 'delivered')
+      .flatMap((o) => o.order_items || [])
+      .reduce<
+        Record<
+          string,
+          { product_id: string; name: string; sku: string; quantity: number; sales: number }
+        >
+      >((acc, it: any) => {
+        const product = products.find((p) => p.id === it.product_id);
+        const key = it.product_id || it.sku || it.product_name || 'غير معروف';
+        const row = acc[key] || {
+          product_id: it.product_id || '',
+          name: product?.name || it.product_name || it.products?.name || 'منتج',
+          sku: it.sku || product?.sku || '',
+          quantity: 0,
+          sales: 0,
+        };
+        row.quantity += Number(it.quantity) || 0;
+        row.sales += Number(it.line_total_iqd) || 0;
+        acc[key] = row;
+        return acc;
+      }, {}),
+  ).sort((a, b) => b.quantity - a.quantity || b.sales - a.sales);
+  const exportTopProductsCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['المنتج', 'رمز SKU', 'الكمية المبيعة', 'إجمالي المبيعات'],
+      ...topProductsReport.map((row) => [row.name, row.sku, row.quantity, row.sales]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-top-products-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -2440,10 +2615,49 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
             </section>
             <section className="admin-panel">
               <div className="admin-panel-head">
+                <div>
+                  <h2>المنتجات الأكثر مبيعاً</h2>
+                  <p>الكميات والمبيعات من الطلبات المؤكدة والمكتملة، مرتبةً حسب الكمية المبيعة.</p>
+                </div>
+                {topProductsReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportTopProductsCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {topProductsReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table gov-report">
+                    <thead>
+                      <tr>
+                        <th>المنتج</th>
+                        <th>رمز SKU</th>
+                        <th>الكمية المبيعة</th>
+                        <th>إجمالي المبيعات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {topProductsReport.map((row) => (
+                        <tr key={row.product_id || `${row.sku}-${row.name}`}>
+                          <td>{row.name}</td>
+                          <td dir="ltr">{row.sku || '—'}</td>
+                          <td>{formatCount(row.quantity)}</td>
+                          <td><b>{formatIQD(row.sales)}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">يظهر التقرير بعد تأكيد الطلبات أو اكتمالها.</p>
+              )}
+            </section>
+            <section className="admin-panel">
+              <div className="admin-panel-head">
                 <div><h2>أحدث الطلبات</h2><p>آخر الطلبات المسجلة.</p></div>
                 <button onClick={() => setTab('orders')}>كل الطلبات <ArrowLeft size={16} /></button>
               </div>
-              <OrderTable orders={orders.slice(0, 5)} onStatus={updateStatus} storeSettings={settings} />
+              <OrderTable orders={orders.slice(0, 5)} onStatus={updateStatus} onOrderUpdated={updateOrderNote} storeSettings={settings} />
             </section>
             <div className="admin-cols">
               <section className="admin-panel">
@@ -2542,6 +2756,41 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                         >
                           {review.is_visible ? 'إخفاء' : 'إظهار'}
                         </button>
+                      </div>
+                      <div className="admin-review-reply">
+                        <label>
+                          رد المتجر
+                          <textarea
+                            rows={2}
+                            maxLength={500}
+                            placeholder="اكتبي رداً يظهر تحت التقييم في نافذة المنتج"
+                            value={replyDrafts[review.id] ?? review.admin_reply ?? ''}
+                            onChange={(e) =>
+                              setReplyDrafts((drafts) => ({ ...drafts, [review.id]: e.target.value }))
+                            }
+                          />
+                        </label>
+                        <small>يظهر الرد للعميلات تحت التقييم ما دام التقييم ظاهراً.</small>
+                        <div className="admin-review-reply-actions">
+                          <button
+                            type="button"
+                            className="order-view"
+                            disabled={replySaving === review.id}
+                            onClick={() => saveReviewReply(review)}
+                          >
+                            {replySaving === review.id ? 'جارٍ الحفظ...' : 'حفظ الرد'}
+                          </button>
+                          {review.admin_reply ? (
+                            <button
+                              type="button"
+                              className="order-view"
+                              disabled={replySaving === review.id}
+                              onClick={() => saveReviewReply(review, true)}
+                            >
+                              مسح الرد
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -2649,7 +2898,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
               </div>
             </div>
             <div className="admin-panel">
-              <OrderTable orders={orders} onStatus={updateStatus} storeSettings={settings} />
+              <OrderTable orders={orders} onStatus={updateStatus} onOrderUpdated={updateOrderNote} storeSettings={settings} />
             </div>
           </>
         )}
@@ -2957,10 +3206,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
 function OrderTable({
   orders,
   onStatus,
+  onOrderUpdated,
   storeSettings,
 }: {
   orders: any[];
   onStatus: (id: string, status: string) => void;
+  onOrderUpdated?: (id: string, admin_note: string | null) => void;
   storeSettings?: StoreSettings | null;
 }) {
   const labels = ORDER_STATUS;
@@ -2978,6 +3229,33 @@ function OrderTable({
   };
   const [detail, setDetail] = useState<any>(null);
   const [detailNotify, setDetailNotify] = useState<boolean | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteMessage, setNoteMessage] = useState('');
+  const openDetail = (order: any) => {
+    setDetail(order);
+    setNoteDraft(order.admin_note || '');
+    setNoteMessage('');
+  };
+  const saveAdminNote = async () => {
+    if (!detail || !supabase || noteSaving) return;
+    setNoteSaving(true);
+    setNoteMessage('');
+    const note = noteDraft.trim();
+    const { error } = await supabase
+      .from('orders')
+      .update({ admin_note: note || null })
+      .eq('id', detail.id);
+    setNoteSaving(false);
+    if (error) {
+      setNoteMessage('تعذر حفظ الملاحظة. حاولي مرة أخرى.');
+      return;
+    }
+    const saved = note || null;
+    setDetail((current: any) => (current ? { ...current, admin_note: saved } : current));
+    onOrderUpdated?.(detail.id, saved);
+    setNoteMessage('تم حفظ الملاحظة.');
+  };
   useEffect(() => {
     setDetailNotify(null);
     if (!detail?.phone || !supabase) return;
@@ -3118,7 +3396,7 @@ function OrderTable({
                     {Object.entries(labels).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
                   </select>
                 </td>
-                <td><button className="order-view" onClick={() => setDetail(o)}>عرض</button></td>
+                <td><button className="order-view" onClick={() => openDetail(o)}>عرض</button></td>
               </tr>
             ))}
           </tbody>
@@ -3148,6 +3426,32 @@ function OrderTable({
                 <div className="wide"><span>رسالة البطاقة</span><b>{detail.gift_message}</b></div>
               ) : null}
               <div className="wide"><span>ملاحظات</span><b>{detail.notes || 'لا توجد'}</b></div>
+              <div className="wide order-admin-note">
+                <span>ملاحظة داخلية (للإدارة فقط)</span>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={noteDraft}
+                  onChange={(e) => {
+                    setNoteDraft(e.target.value);
+                    if (noteMessage) setNoteMessage('');
+                  }}
+                  placeholder="ملاحظة للمتجر لا تظهر للعميلة"
+                />
+                <div className="order-admin-note-actions">
+                  <button
+                    type="button"
+                    className="order-view"
+                    disabled={noteSaving}
+                    onClick={saveAdminNote}
+                  >
+                    {noteSaving ? 'جارٍ الحفظ...' : 'حفظ الملاحظة'}
+                  </button>
+                  {noteMessage ? (
+                    <small className="order-admin-note-feedback" role="status">{noteMessage}</small>
+                  ) : null}
+                </div>
+              </div>
             </div>
             <h3>القطع</h3>
             {(detail.order_items || []).map((item: any) => (
