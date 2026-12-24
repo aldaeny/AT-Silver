@@ -42,6 +42,7 @@ const ProductModal = lazy(() => import('./components/ProductModal'));
 const AccountView = lazy(() => import('./components/AccountView'));
 const TrackView = lazy(() => import('./components/TrackView'));
 const SizeGuideView = lazy(() => import('./components/SizeGuideView'));
+const OffersView = lazy(() => import('./components/OffersView'));
 import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
 import {
@@ -138,6 +139,7 @@ function App() {
   const [accountPage, setAccountPage] = useState(location.pathname === '/account');
   const [trackPage, setTrackPage] = useState(location.pathname === '/track');
   const [sizeGuidePage, setSizeGuidePage] = useState(location.pathname === '/size-guide');
+  const [offersPage, setOffersPage] = useState(location.pathname === '/offers');
   const [compareIds, setCompareIds] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
@@ -547,6 +549,7 @@ function App() {
       setAccountPage(location.pathname === '/account');
       setTrackPage(location.pathname === '/track');
       setSizeGuidePage(location.pathname === '/size-guide');
+      setOffersPage(location.pathname === '/offers');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -557,11 +560,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || !pendingSection) return;
+    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, pendingSection]);
+  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -951,7 +954,7 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage) {
+    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage) {
       withViewTransition(() => {
         flushSync(() => {
           setFavPage(false);
@@ -961,6 +964,7 @@ function App() {
           setAccountPage(false);
           setTrackPage(false);
           setSizeGuidePage(false);
+          setOffersPage(false);
         });
         history.pushState({}, '', '/');
         setPendingSection(id);
@@ -982,6 +986,7 @@ function App() {
         setAccountPage(true);
         setTrackPage(false);
         setSizeGuidePage(false);
+        setOffersPage(false);
       });
       if (location.pathname !== '/account') history.pushState({}, '', '/account');
       scrollToTop();
@@ -1000,6 +1005,7 @@ function App() {
         setAccountPage(false);
         setTrackPage(true);
         setSizeGuidePage(false);
+        setOffersPage(false);
       });
       if (location.pathname !== '/track') history.pushState({}, '', '/track');
       scrollToTop();
@@ -1016,6 +1022,7 @@ function App() {
         setComparePage(false);
         setFaqPage(false);
         setSizeGuidePage(false);
+        setOffersPage(false);
       });
       if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
       scrollToTop();
@@ -1032,6 +1039,7 @@ function App() {
         setComparePage(false);
         setFaqPage(false);
         setSizeGuidePage(false);
+        setOffersPage(false);
       });
       if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
       scrollToTop();
@@ -1048,6 +1056,7 @@ function App() {
         setComparePage(true);
         setFaqPage(false);
         setSizeGuidePage(false);
+        setOffersPage(false);
       });
       if (location.pathname !== '/compare') history.pushState({}, '', '/compare');
       scrollToTop();
@@ -1064,8 +1073,28 @@ function App() {
         setComparePage(false);
         setFaqPage(true);
         setSizeGuidePage(false);
+        setOffersPage(false);
       });
       if (location.pathname !== '/faq') history.pushState({}, '', '/faq');
+      scrollToTop();
+    });
+  };
+
+  const openOffers = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setOffersPage(true);
+      });
+      if (location.pathname !== '/offers') history.pushState({}, '', '/offers');
       scrollToTop();
     });
   };
@@ -1082,6 +1111,7 @@ function App() {
         setAccountPage(false);
         setTrackPage(false);
         setSizeGuidePage(true);
+        setOffersPage(false);
       });
       if (location.pathname !== '/size-guide') history.pushState({}, '', '/size-guide');
       scrollToTop();
@@ -1099,6 +1129,7 @@ function App() {
     setAccountPage(false);
     setTrackPage(false);
     setSizeGuidePage(false);
+    setOffersPage(false);
     scrollToTop();
   };
 
@@ -1126,6 +1157,7 @@ function App() {
           setComparePage(false);
           setFaqPage(false);
           setSizeGuidePage(false);
+          setOffersPage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -1235,6 +1267,21 @@ function App() {
         {sizeGuidePage ? (
           <Suspense fallback={<RouteFallback />}>
             <SizeGuideView onShop={() => jump('shop')} />
+          </Suspense>
+        ) : offersPage ? (
+          <Suspense fallback={<RouteFallback />}>
+            <OffersView
+              products={products}
+              favorites={favorites}
+              compareIds={compareIds}
+              ratings={ratingStats}
+              loading={loading}
+              onFav={toggleFav}
+              onOpen={openProduct}
+              onAdd={add}
+              onCompare={toggleCompare}
+              onShop={() => jump('shop')}
+            />
           </Suspense>
         ) : faqPage ? (
           <FaqView waLink={waLink} />
@@ -1615,9 +1662,14 @@ function App() {
 
         {!pricesHiddenNow() && saleProducts.length > 0 && (
           <section className="section offers" id="offers">
-            <Reveal className="section-head bestsellers-head">
-              <h2>العروض</h2>
-              <span className="bestsellers-sub">قطع مختارة بأسعار مخفضة</span>
+            <Reveal className="section-head bestsellers-head offers-head">
+              <div>
+                <h2>العروض</h2>
+                <span className="bestsellers-sub">قطع مختارة بأسعار مخفضة</span>
+              </div>
+              <button type="button" className="link-btn" onClick={openOffers}>
+                عرض كل العروض <ArrowLeft size={16} />
+              </button>
             </Reveal>
             <Reveal className="product-grid" variant="stagger">
               {saleProducts.map((p) => (
@@ -1789,6 +1841,8 @@ function App() {
         accountPage={accountPage}
         openTrack={openTrack}
         trackPage={trackPage}
+        openOffers={openOffers}
+        offersPage={offersPage}
       />
 
       {cartOpen && (
@@ -2187,6 +2241,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       return '';
     }
   });
+  const [lastReturnsSeen, setLastReturnsSeen] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ats-returns-last-seen') || '';
+    } catch {
+      return '';
+    }
+  });
   const [stockAlerts, setStockAlerts] = useState<any[]>([]);
   const [adminReviews, setAdminReviews] = useState<any[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -2360,8 +2421,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     if (tab !== 'orders') return;
     const now = new Date().toISOString();
     setLastSeen(now);
+    setLastReturnsSeen(now);
     try {
       localStorage.setItem('ats-orders-last-seen', now);
+      localStorage.setItem('ats-returns-last-seen', now);
     } catch {
       /* التخزين غير متاح */
     }
@@ -2879,6 +2942,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       o.status === 'new' &&
       (!lastSeen || new Date(o.created_at).getTime() > new Date(lastSeen).getTime()),
   ).length;
+  const pendingReturnsUnseen = returnRequests.filter(
+    (r) =>
+      r.status === 'pending' &&
+      (!lastReturnsSeen || new Date(r.created_at).getTime() > new Date(lastReturnsSeen).getTime()),
+  ).length;
   const govReport = Object.values(
     orders.reduce<Record<string, { governorate: string; confirmed: number; delivered: number; sales: number }>>(
       (acc, o) => {
@@ -3204,7 +3272,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             aria-label="الطلبات"
             onClick={() => setTab('orders')}
           >
-            <ShoppingBag size={18} /><span>الطلبات</span>{newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
+            <ShoppingBag size={18} /><span>الطلبات</span>
+            {newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
+            {pendingReturnsUnseen > 0 && (
+              <b className="admin-return-badge" title="طلبات استرجاع قيد المراجعة">
+                {formatCount(pendingReturnsUnseen)}
+              </b>
+            )}
           </button>
           <button
             className={tab === 'inventory' ? 'is-active' : ''}
@@ -5308,6 +5382,22 @@ function OrderDetailModal({
     setNoteMessage('تم حفظ الملاحظة.');
   };
 
+  const paymentLabel =
+    !order.payment_method || order.payment_method === 'cod'
+      ? 'الدفع عند الاستلام'
+      : String(order.payment_method);
+  const printDocument = (mode: 'invoice' | 'label') => {
+    document.body.dataset.printMode = mode;
+    window.print();
+  };
+
+  useEffect(
+    () => () => {
+      delete document.body.dataset.printMode;
+    },
+    [],
+  );
+
   return (
     <>
       <div className="modal-scrim" onMouseDown={onClose} role="presentation">
@@ -5386,13 +5476,22 @@ function OrderDetailModal({
               ? 'العميلة فضّلت عدم تلقي تذكير واتساب بالحالة — الرسالة أدناه مختصرة.'
               : 'تفضيل العميلة: تذكير واتساب بحالة الطلب مفعّل.'}
           </p>
-          <button
-            type="button"
-            className="button outline full order-print-btn"
-            onClick={() => window.print()}
-          >
-            <Printer size={16} /> طباعة الفاتورة
-          </button>
+          <div className="order-print-actions">
+            <button
+              type="button"
+              className="button outline full order-print-btn"
+              onClick={() => printDocument('invoice')}
+            >
+              <Printer size={16} /> طباعة الفاتورة
+            </button>
+            <button
+              type="button"
+              className="button outline full order-print-btn order-label-btn"
+              onClick={() => printDocument('label')}
+            >
+              <Printer size={16} /> طباعة ملصق الشحن
+            </button>
+          </div>
           <a
             className="button outline full order-wa-btn"
             href={waCustomerLink(detailNotify !== false)}
@@ -5416,7 +5515,8 @@ function OrderDetailModal({
         </div>
       </div>
       {createPortal(
-        <div className="invoice-print" dir="rtl">
+        <>
+          <div className="invoice-print" dir="rtl">
           <header className="invoice-header">
             <div>
               <img src={invoiceLogo} alt={invoiceStoreName} />
@@ -5476,7 +5576,35 @@ function OrderDetailModal({
             <div className="invoice-total"><span>الإجمالي</span><b>{formatIQD(Number(order.total_iqd))}</b></div>
           </div>
           <footer className="invoice-footer">شكراً لتسوقكم من {invoiceStoreName}.</footer>
-        </div>,
+          </div>
+          <div className="shipping-label-print" dir="rtl">
+            <div className="shipping-label-sheet">
+              <header className="shipping-label-head">
+                <div>
+                  <span>ملصق شحن</span>
+                  <h1>{invoiceStoreName}</h1>
+                  {invoicePhone && <p dir="ltr">{invoicePhone}</p>}
+                </div>
+                <div className="shipping-label-order">
+                  <span>رقم الطلب</span>
+                  <b dir="ltr">{order.order_number}</b>
+                </div>
+              </header>
+              <section className="shipping-label-rows">
+                <div><span>المستلمة</span><b>{order.customer_name}</b></div>
+                <div><span>الهاتف</span><b dir="ltr">{order.phone}</b></div>
+                <div><span>المحافظة</span><b>{order.governorate}</b></div>
+                <div><span>المدينة</span><b>{order.city}</b></div>
+                <div className="wide"><span>العنوان الكامل</span><b>{order.address}</b></div>
+                <div className="wide"><span>ملاحظات التوصيل</span><b>{order.notes || 'لا توجد ملاحظات'}</b></div>
+              </section>
+              <footer className="shipping-label-pay">
+                <div><span>طريقة الدفع</span><b>{paymentLabel}</b></div>
+                <div><span>مبلغ الدفع عند الاستلام</span><b>{formatIQD(Number(order.total_iqd))}</b></div>
+              </footer>
+            </div>
+          </div>
+        </>,
         document.body,
       )}
     </>

@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8');
 test('Vercel configuration preserves SPA rewrites and sets security headers', () => {
   const config = JSON.parse(read('vercel.json'));
   const rewriteSources = new Set(config.rewrites.map((entry) => entry.source));
-  for (const route of ['/admin', '/admin/:path*', '/favorites', '/policies', '/compare', '/faq', '/account', '/track', '/size-guide']) {
+  for (const route of ['/admin', '/admin/:path*', '/favorites', '/policies', '/compare', '/faq', '/account', '/track', '/size-guide', '/offers']) {
     assert.ok(rewriteSources.has(route), `missing rewrite ${route}`);
   }
   const globalHeaders = config.headers.find((entry) => entry.source === '/(.*)');
@@ -91,7 +91,7 @@ test('brown leather app icon pipeline produces all manifest and browser icon siz
   assert.ok(existsSync(new URL('scripts/assets/at-silver-brown-leather.png', root)));
   const script = read('scripts/build-icons.mjs');
   const manifest = JSON.parse(read('public/manifest.webmanifest'));
-  const manifestSources = manifest.icons.map((icon) => icon.src.replace('/icons/', ''));
+  const manifestSources = manifest.icons.map((icon) => icon.src.replace('/icons/', '').split('?')[0]);
   for (const file of ['icon-1024.png', 'pwa-512.png', 'pwa-192.png']) {
     assert.ok(manifestSources.includes(file), `manifest missing ${file}`);
     assert.ok(script.includes(`'${file}'`), `icon build missing ${file}`);

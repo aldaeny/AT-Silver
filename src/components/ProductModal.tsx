@@ -231,6 +231,12 @@ export default function ProductModal({
     }
   };
 
+  const shareUrl = `${window.location.origin}/?product=${encodeURIComponent(p.slug)}`;
+  const shareWhatsAppText =
+    `شوفي هذه القطعة من AT SILVER: ${p.name} — ` +
+    (pricesHiddenNow() ? 'السعر عند الطلب' : formatIQD(p.price_iqd)) +
+    `\n${shareUrl}`;
+
   return (
     <div className="modal-scrim" ref={modalRef} onMouseDown={onClose} role="presentation">
       <div
@@ -544,7 +550,6 @@ export default function ProductModal({
             </a>
             <button
               onClick={async () => {
-                const shareUrl = `${window.location.origin}/?product=${encodeURIComponent(p.slug)}`;
                 try {
                   if (navigator.share) {
                     await navigator.share({ title: p.name, text: p.description, url: shareUrl });
@@ -558,6 +563,9 @@ export default function ProductModal({
             >
               <Share2 size={16} /> مشاركة
             </button>
+            <a href={waLink(shareWhatsAppText)} target="_blank" rel="noreferrer">
+              <MessageCircle size={16} /> مشاركة عبر واتساب
+            </a>
             <button
               type="button"
               className={`compare-link ${compared ? 'is-active' : ''}`}

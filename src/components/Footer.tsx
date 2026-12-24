@@ -21,6 +21,8 @@ interface FooterProps {
   accountPage: boolean;
   openTrack: () => void;
   trackPage: boolean;
+  openOffers: () => void;
+  offersPage: boolean;
 }
 
 export default function Footer({
@@ -44,6 +46,8 @@ export default function Footer({
   accountPage,
   openTrack,
   trackPage,
+  openOffers,
+  offersPage,
 }: FooterProps) {
   return (
     <footer id="contact" className="site-footer">
@@ -81,6 +85,9 @@ export default function Footer({
         <div className="footer-col">
           <h3>تسوقي</h3>
           <button onClick={() => jump('shop')}>جميع القطع</button>
+          <button onClick={openOffers} aria-current={offersPage ? 'page' : undefined}>
+            العروض
+          </button>
           <button
             onClick={() => {
               setOnlyNew(true);

@@ -953,6 +953,12 @@ input[type='range'] {
   border-top: 1px solid var(--line-strong);
 }
 
+.offers-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .bestsellers {
   border-top: 1px solid var(--line-strong);
 }
@@ -5131,6 +5137,16 @@ input[type='range'] {
   line-height: 1;
 }
 
+.admin-nav button b + b {
+  margin-inline-start: 4px;
+}
+
+.admin-nav button b.admin-return-badge {
+  border: 1px solid var(--sand);
+  background: transparent;
+  color: var(--sand);
+}
+
 .admin-sidebar-foot {
   display: flex;
   flex-direction: column;
@@ -7782,7 +7798,7 @@ input[type='range'] {
     background: #fff !important;
   }
 
-  body > *:not(.invoice-print) {
+  body > *:not(.invoice-print):not(.shipping-label-print) {
     display: none !important;
   }
 
@@ -8292,4 +8308,163 @@ input[type='range'] {
 .cart-wa-share {
   margin-top: 8px;
   justify-content: center;
+}
+
+/* Offers page, account order filters, returns badge and shipping label */
+.shipping-label-print {
+  display: none;
+}
+
+.order-print-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.order-print-actions .order-print-btn {
+  margin-top: 0;
+}
+
+.account-order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.account-order-filters button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.account-order-filters button.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.account-orders-summary {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.account-order-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+  text-align: center;
+}
+
+@media print {
+  body[data-print-mode="label"] .invoice-print {
+    display: none !important;
+  }
+
+  body[data-print-mode="label"] .shipping-label-print {
+    display: block !important;
+    color: #111;
+    background: #fff;
+    font-family: var(--font-body);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+
+  .shipping-label-sheet {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 18px 20px;
+    border: 2px solid #111;
+    border-radius: 8px;
+  }
+
+  .shipping-label-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #111;
+  }
+
+  .shipping-label-head span,
+  .shipping-label-rows span,
+  .shipping-label-pay span {
+    display: block;
+    color: #555;
+    font-size: 11px;
+  }
+
+  .shipping-label-head h1 {
+    margin: 0 0 2px;
+    font-size: 20px;
+    line-height: 1.4;
+  }
+
+  .shipping-label-head p {
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .shipping-label-order {
+    text-align: left;
+  }
+
+  .shipping-label-order b {
+    display: block;
+    font-size: 18px;
+    white-space: nowrap;
+  }
+
+  .shipping-label-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+  }
+
+  .shipping-label-rows > div,
+  .shipping-label-pay > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .shipping-label-rows .wide {
+    grid-column: 1 / -1;
+  }
+
+  .shipping-label-rows b {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .shipping-label-pay {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 2px solid #111;
+  }
+
+  .shipping-label-pay b {
+    font-size: 16px;
+  }
 }

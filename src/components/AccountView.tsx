@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart, MapPin, RotateCcw, X } from 'lucide-react';
-import { formatIQD, pieceCount, pricesHiddenNow, type Product } from '../data';
+import { formatCount, formatIQD, pieceCount, pricesHiddenNow, type Product } from '../data';
 import { ORDER_STATUS, type OrderItemRef } from '../types';
 import { supabase } from '../lib/supabase';
 import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
@@ -15,6 +15,15 @@ const RETURN_STATUS_LABEL: Record<string, string> = {
   approved: 'مقبول',
   rejected: 'مرفوض',
 };
+
+const ORDER_STATUS_FILTERS = [
+  { value: 'all', label: 'الكل' },
+  { value: 'new', label: 'جديد' },
+  { value: 'confirmed', label: 'مؤكد' },
+  { value: 'shipped', label: 'مشحون' },
+  { value: 'delivered', label: 'تم التوصيل' },
+  { value: 'cancelled', label: 'ملغي' },
+];
 
 type ReturnRequestRow = {
   id: string;
@@ -84,6 +93,7 @@ export default function AccountView({
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [ordersError, setOrdersError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [profileName, setProfileName] = useState('');
   const [profilePhone, setProfilePhone] = useState('');
   const [nameDraft, setNameDraft] = useState('');
@@ -438,6 +448,8 @@ export default function AccountView({
   const displayPhone = profilePhone.trim() || phone;
   // القطع المحفوظة في مفضلة الحساب والمتوفرة في الكتالوج.
   const saved = products.filter((p) => accountFavs.includes(p.id));
+  const visibleOrders =
+    orderStatusFilter === 'all' ? orders : orders.filter((o) => o.status === orderStatusFilter);
 
   if (addressesOpen) {
     return (
@@ -734,8 +746,26 @@ export default function AccountView({
               <p>{ordersError}</p>
             </div>
           ) : orders.length ? (
-            <div className="account-orders">
-              {orders.map((o) => {
+            <>
+              <div className="account-order-filters" role="group" aria-label="تصفية الطلبات حسب الحالة">
+                {ORDER_STATUS_FILTERS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={orderStatusFilter === option.value ? 'is-active' : ''}
+                    aria-pressed={orderStatusFilter === option.value}
+                    onClick={() => setOrderStatusFilter(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p className="account-orders-summary" aria-live="polite">
+                عرض {formatCount(visibleOrders.length)} من أصل {formatCount(orders.length)} طلب
+              </p>
+              {visibleOrders.length ? (
+                <div className="account-orders">
+                  {visibleOrders.map((o) => {
                 const status = ORDER_STATUS[o.status];
                 const isOpen = expanded === o.order_number;
                 const returnReq = returnRequests.find(
@@ -835,8 +865,12 @@ export default function AccountView({
                     )}
                   </article>
                 );
-              })}
-            </div>
+                  })}
+                </div>
+              ) : (
+                <p className="account-order-empty">لا توجد طلبات بهذه الحالة.</p>
+              )}
+            </>
           ) : (
             <div className="empty-state">
               <Package size={48} strokeWidth={1.2} aria-hidden="true" />
