@@ -80,7 +80,7 @@ npm run dev
 
 - اربطي المستودع في Vercel واستخدمي `npm run build` و`dist`.
 - أضيفي `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` من إعدادات المشروع في Vercel ثم أعيدي النشر.
-- ملف `vercel.json` يعيد مسارات `/admin` و`/favorites` و`/policies` و`/compare` و`/faq` و`/account` و`/track` إلى تطبيق SPA.
+- ملف `vercel.json` يعيد مسارات `/admin` و`/favorites` و`/policies` و`/compare` و`/faq` و`/account` و`/track` و`/size-guide` إلى تطبيق SPA.
 - راجعي إعدادات Auth URL/redirect في Supabase لتضمين نطاق الإنتاج. أبقي مفاتيح الخدمة خارج بيئة المتصفح.
 
 ## 7. تحقق ما قبل الإطلاق

@@ -6829,6 +6829,127 @@ input[type='range'] {
   }
 }
 
+/* Size guide */
+.filter-guide-wrap {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.filter-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.size-guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.size-guide-link:hover,
+.filter-guide-btn:hover {
+  color: var(--ink);
+}
+
+.size-guide-intro {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.95;
+}
+
+.size-guide-steps {
+  margin: 18px 0 0;
+}
+
+.size-guide-steps h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.size-guide-steps ol {
+  margin: 0;
+  padding-inline-start: 22px;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.95;
+}
+
+.size-guide-steps li + li {
+  margin-top: 4px;
+}
+
+.size-guide-table-wrap {
+  margin: 18px 0 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+}
+
+.size-guide-table {
+  width: 100%;
+  min-width: 360px;
+  border-collapse: collapse;
+  background: var(--paper);
+}
+
+.size-guide-table th,
+.size-guide-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.7;
+  text-align: right;
+}
+
+.size-guide-table th {
+  background: var(--paper-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.size-guide-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.size-guide-table tbody tr:nth-child(even) td {
+  background: oklch(0.985 0.005 85);
+}
+
+.size-guide-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.size-guide-actions {
+  margin-top: 24px;
+}
+
 /* Print invoice */
 .invoice-print {
   display: none;

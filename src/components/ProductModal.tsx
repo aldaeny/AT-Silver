@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   X, Minus, Plus, ShoppingBag, Heart, MessageCircle, Share2, ShieldCheck, Truck,
-  Bell, CheckCircle2, Scale, Star, Maximize2,
+  Bell, CheckCircle2, Scale, Star, Maximize2, Ruler,
 } from 'lucide-react';
 import {
   categories, formatCount, formatIQD, pieceCount, type Product,
@@ -24,6 +24,7 @@ export default function ProductModal({
   waLink,
   rating,
   openAlertBox,
+  onSizeGuide,
 }: {
   product: Product;
   products: Product[];
@@ -37,6 +38,7 @@ export default function ProductModal({
   waLink: (s: string) => string;
   rating?: RatingStat | null;
   openAlertBox?: boolean;
+  onSizeGuide: () => void;
 }) {
   const [qty, setQty] = useState(1);
   const [zoom, setZoom] = useState(false);
@@ -272,6 +274,9 @@ export default function ProductModal({
             <div><dt>التوفر</dt><dd>{p.stock_quantity > 0 ? `متوفر، ${pieceCount(p.stock_quantity)}` : 'غير متوفر'}</dd></div>
             <div><dt>الرمز</dt><dd dir="ltr">{p.sku}</dd></div>
           </dl>
+          <button type="button" className="size-guide-link" onClick={onSizeGuide}>
+            <Ruler size={15} aria-hidden="true" /> دليل المقاسات
+          </button>
           <div className="modal-buy">
             <div className="qty-control qty-large">
               <button aria-label="تقليل الكمية" onClick={() => setQty(Math.max(1, qty - 1))}><Minus size={16} /></button>

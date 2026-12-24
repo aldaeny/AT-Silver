@@ -11,7 +11,7 @@ import {
   Menu, Search, ShoppingBag, Heart, ArrowLeft, Plus, Minus, X, SlidersHorizontal,
   Instagram, Facebook, Phone, MapPin, Check, ChevronDown, ArrowRight, Share2,
   ShieldCheck, Truck, Banknote, LogOut, Package, LayoutDashboard, Trash2,
-  MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket, RotateCcw,
+  MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket, RotateCcw, Ruler,
 } from 'lucide-react';
 import { createPortal, flushSync } from 'react-dom';
 import { categories, demoProducts, formatCount, formatIQD, governorates, pieceCount, type Product } from './data';
@@ -31,6 +31,7 @@ import Reveal from './components/Reveal';
 import { SearchBox } from './components/SearchBox';
 import AccountView from './components/AccountView';
 import TrackView from './components/TrackView';
+import SizeGuideView from './components/SizeGuideView';
 import { formatStars, type RatingStat } from './components/ProductCard';
 import TrustStrip from './components/TrustStrip';
 import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
@@ -59,6 +60,7 @@ function App() {
   const [faqPage, setFaqPage] = useState(location.pathname === '/faq');
   const [accountPage, setAccountPage] = useState(location.pathname === '/account');
   const [trackPage, setTrackPage] = useState(location.pathname === '/track');
+  const [sizeGuidePage, setSizeGuidePage] = useState(location.pathname === '/size-guide');
   const [compareIds, setCompareIds] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
@@ -250,6 +252,7 @@ function App() {
       setFaqPage(location.pathname === '/faq');
       setAccountPage(location.pathname === '/account');
       setTrackPage(location.pathname === '/track');
+      setSizeGuidePage(location.pathname === '/size-guide');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -260,11 +263,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || !pendingSection) return;
+    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, policiesPage, comparePage, faqPage, pendingSection]);
+  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -543,7 +546,7 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage) {
+    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage) {
       withViewTransition(() => {
         flushSync(() => {
           setFavPage(false);
@@ -552,6 +555,7 @@ function App() {
           setFaqPage(false);
           setAccountPage(false);
           setTrackPage(false);
+          setSizeGuidePage(false);
         });
         history.pushState({}, '', '/');
         setPendingSection(id);
@@ -572,6 +576,7 @@ function App() {
         setFaqPage(false);
         setAccountPage(true);
         setTrackPage(false);
+        setSizeGuidePage(false);
       });
       if (location.pathname !== '/account') history.pushState({}, '', '/account');
       scrollToTop();
@@ -589,6 +594,7 @@ function App() {
         setFaqPage(false);
         setAccountPage(false);
         setTrackPage(true);
+        setSizeGuidePage(false);
       });
       if (location.pathname !== '/track') history.pushState({}, '', '/track');
       scrollToTop();
@@ -604,6 +610,7 @@ function App() {
         setPoliciesPage(false);
         setComparePage(false);
         setFaqPage(false);
+        setSizeGuidePage(false);
       });
       if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
       scrollToTop();
@@ -619,6 +626,7 @@ function App() {
         setPoliciesPage(true);
         setComparePage(false);
         setFaqPage(false);
+        setSizeGuidePage(false);
       });
       if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
       scrollToTop();
@@ -634,6 +642,7 @@ function App() {
         setPoliciesPage(false);
         setComparePage(true);
         setFaqPage(false);
+        setSizeGuidePage(false);
       });
       if (location.pathname !== '/compare') history.pushState({}, '', '/compare');
       scrollToTop();
@@ -649,8 +658,27 @@ function App() {
         setPoliciesPage(false);
         setComparePage(false);
         setFaqPage(true);
+        setSizeGuidePage(false);
       });
       if (location.pathname !== '/faq') history.pushState({}, '', '/faq');
+      scrollToTop();
+    });
+  };
+
+  const openSizeGuide = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(true);
+      });
+      if (location.pathname !== '/size-guide') history.pushState({}, '', '/size-guide');
       scrollToTop();
     });
   };
@@ -678,6 +706,7 @@ function App() {
           setPoliciesPage(false);
           setComparePage(false);
           setFaqPage(false);
+          setSizeGuidePage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -779,7 +808,9 @@ function App() {
       </header>
 
       <main id="main">
-        {faqPage ? (
+        {sizeGuidePage ? (
+          <SizeGuideView onShop={() => jump('shop')} />
+        ) : faqPage ? (
           <FaqView waLink={waLink} />
         ) : accountPage ? (
           <AccountView
@@ -973,6 +1004,11 @@ function App() {
                   في المفضلة
                   {favorites.length > 0 && <span className="filter-count">{formatCount(favorites.length)}</span>}
                 </label>
+              </div>
+              <div className="filter-guide-wrap">
+                <button type="button" className="filter-guide-btn" onClick={openSizeGuide}>
+                  <Ruler size={15} aria-hidden="true" /> دليل المقاسات
+                </button>
               </div>
             </aside>
 
@@ -1386,6 +1422,11 @@ function App() {
           waLink={waLink}
           rating={ratingStats.get(selected.id) || null}
           openAlertBox={stockAlertFocusId === selected.id}
+          onSizeGuide={() => {
+            setSelected(null);
+            setStockAlertFocusId(null);
+            openSizeGuide();
+          }}
         />
       )}
 
