@@ -81,9 +81,11 @@ Test and apply the two prepared migrations on a disposable Supabase project, the
 
 ## Commits
 
-- `03d4a70` — `Add delivery controls, inventory log, rate limits, and order summaries` (main): zero-gap mission changes (code, four pending migrations, expanded unit tests, docs/reports updates).
+- `ee50ce4` — `Add category management, coupon editing, and admin activity log` (main): final gap-closure code, migration `202612260900`, coupon rules updates, expanded tests, docs/reports updates.
+- `d1bd23f` — records the zero-gap mission commit.
+- `03d4a70` — zero-gap mission changes (delivery controls, inventory log, rate limits, order summaries).
 - `ce41a06` — prior hardening commit (commerce module, lifecycle migration drafts, admin tabs, SEO, tests, reports, docs).
 - `ed209b0` — records `ce41a06` in the previous final report.
-- This docs-only metadata commit records `03d4a70`.
+- A docs-only metadata commit records `ee50ce4`.
 - All commits are local on `main`; **not pushed and not deployed** (awaiting owner approval).
-- Latest pushed/deployed production commit remains `bc885db` (production `https://atsilver.vercel.app`); production Supabase was not modified in this mission.
+- Latest pushed/deployed production commit remains `bc885db` (production `https://atsilver.vercel.app`); production Supabase was not modified.
