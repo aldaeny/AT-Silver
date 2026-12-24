@@ -20,6 +20,7 @@
 - Reduced duplicate validation/calculation code via `src/lib/commerce.js`.
 - Added structured data and metadata (SEO, not runtime performance).
 - Admin tabs reuse already-loaded orders/products/customers data (no new heavy queries beyond customers list).
+- **Lazy-loaded storefront chunks:** CompareView, Checkout, ProductModal, AccountView, TrackView and SizeGuideView are now dynamically imported with React.lazy/Suspense, so they are excluded from the initial storefront bundle. Build succeeded with separate chunks; exact chunk sizes were not measured. The admin dashboard is still in the main bundle.
 
 ## Recommended next steps
 

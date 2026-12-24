@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -21,19 +23,20 @@ import { gsap, scrollToSection, scrollToTop, startSmoothScroll, willPlayIntro, w
 import IntroOverlay from './components/IntroOverlay';
 import { supabase } from './lib/supabase';
 import Categories from './components/Categories';
-import CompareView from './components/CompareView';
 import Footer from './components/Footer';
 import Hero from './components/Hero';
 import ProductCard from './components/ProductCard';
-import Checkout from './components/Checkout';
-import ProductModal from './components/ProductModal';
 import Reveal from './components/Reveal';
 import { SearchBox } from './components/SearchBox';
-import AccountView from './components/AccountView';
-import TrackView from './components/TrackView';
-import SizeGuideView from './components/SizeGuideView';
 import { formatStars, formatAvg, type RatingStat } from './components/ProductCard';
 import TrustStrip from './components/TrustStrip';
+
+const CompareView = lazy(() => import('./components/CompareView'));
+const Checkout = lazy(() => import('./components/Checkout'));
+const ProductModal = lazy(() => import('./components/ProductModal'));
+const AccountView = lazy(() => import('./components/AccountView'));
+const TrackView = lazy(() => import('./components/TrackView'));
+const SizeGuideView = lazy(() => import('./components/SizeGuideView'));
 import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
 import {
@@ -1069,33 +1072,41 @@ function App() {
 
       <main id="main">
         {sizeGuidePage ? (
-          <SizeGuideView onShop={() => jump('shop')} />
+          <Suspense fallback={null}>
+            <SizeGuideView onShop={() => jump('shop')} />
+          </Suspense>
         ) : faqPage ? (
           <FaqView waLink={waLink} />
         ) : accountPage ? (
-          <AccountView
-            products={products}
-            favorites={favorites}
-            compareIds={compareIds}
-            ratings={ratingStats}
-            onFavoritesReplace={replaceFavorites}
-            onOpen={openProduct}
-            onAdd={add}
-            onCompare={toggleCompare}
-            onReorder={reorder}
-          />
+          <Suspense fallback={null}>
+            <AccountView
+              products={products}
+              favorites={favorites}
+              compareIds={compareIds}
+              ratings={ratingStats}
+              onFavoritesReplace={replaceFavorites}
+              onOpen={openProduct}
+              onAdd={add}
+              onCompare={toggleCompare}
+              onReorder={reorder}
+            />
+          </Suspense>
         ) : trackPage ? (
-          <TrackView onReorder={reorder} />
+          <Suspense fallback={null}>
+            <TrackView onReorder={reorder} />
+          </Suspense>
         ) : policiesPage ? (
           <PoliciesView waLink={waLink} />
         ) : comparePage ? (
-          <CompareView
-            products={products}
-            compareIds={compareIds}
-            loading={loading}
-            onRemove={removeCompare}
-            onShop={() => jump('shop')}
-          />
+          <Suspense fallback={null}>
+            <CompareView
+              products={products}
+              compareIds={compareIds}
+              loading={loading}
+              onRemove={removeCompare}
+              onShop={() => jump('shop')}
+            />
+          </Suspense>
         ) : favPage ? (
           <FavoritesView
             products={products}
@@ -1769,33 +1780,37 @@ function App() {
       )}
 
       {selected && (
-        <ProductModal
-          key={selected.id}
-          product={selected}
-          products={products}
-          onSelect={openProduct}
-          onClose={closeProduct}
-          onAdd={add}
-          favorite={favorites.includes(selected.id)}
-          onFav={() => toggleFav(selected.id)}
-          compared={compareIds.includes(selected.id)}
-          onCompare={() => toggleCompare(selected.id)}
-          waLink={waLink}
-          rating={ratingStats.get(selected.id) || null}
-          openAlertBox={stockAlertFocusId === selected.id}
-          onSizeGuide={() => {
-            closeProduct();
-            openSizeGuide();
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProductModal
+            key={selected.id}
+            product={selected}
+            products={products}
+            onSelect={openProduct}
+            onClose={closeProduct}
+            onAdd={add}
+            favorite={favorites.includes(selected.id)}
+            onFav={() => toggleFav(selected.id)}
+            compared={compareIds.includes(selected.id)}
+            onCompare={() => toggleCompare(selected.id)}
+            waLink={waLink}
+            rating={ratingStats.get(selected.id) || null}
+            openAlertBox={stockAlertFocusId === selected.id}
+            onSizeGuide={() => {
+              closeProduct();
+              openSizeGuide();
+            }}
+          />
+        </Suspense>
       )}
 
       {checkout && (
+        <Suspense fallback={null}>
         <Checkout
           cart={cart}
           subtotal={subtotal}
           deliveryFees={deliveryFees}
           freeShippingThreshold={freeShippingThreshold}
+          deliveryNote={storeSettings?.delivery_note || ''}
           onClose={() => setCheckout(false)}
           onOrder={async (data) => {
             if (!supabase) {
@@ -1899,6 +1914,7 @@ function App() {
             }
           }}
         />
+        </Suspense>
       )}
 
       {toast && (
@@ -2044,6 +2060,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     delivery_fees: Object.fromEntries(governorates.map((g) => [g, 0])),
     free_shipping_threshold: 0,
     show_prices: false,
+    delivery_note: '',
     announcement: '',
     logo_url: '',
     homepage_banners: [],
@@ -2607,6 +2624,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       delivery_fees: deliveryFees,
       free_shipping_threshold: freeShippingThresholdValue,
       show_prices: f.get('show_prices') === 'on',
+      delivery_note: String(f.get('delivery_note') || '').trim(),
       announcement: String(f.get('announcement')),
       logo_url: String(f.get('logo_url')),
       homepage_banners: banners,
@@ -4171,6 +4189,15 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
               <small className="settings-note">
                 عند إيقافه تظهر عبارة «السعر عند الطلب» في واجهة المتجر، وتبقى الأسعار ظاهرة هنا في لوحة الإدارة.
               </small>
+              <label>
+                رسالة التوصيل
+                <input
+                  name="delivery_note"
+                  defaultValue={settings.delivery_note || ''}
+                  placeholder="مثال: التوصيل خلال 2-4 أيام عمل"
+                />
+                <small>تظهر رسالة مختصرة في صفحة إتمام الطلب عند إدخالها.</small>
+              </label>
               <label>
                 إعلان المتجر
                 <input name="announcement" defaultValue={settings.announcement || ''} placeholder="رسالة تظهر أعلى الموقع" />

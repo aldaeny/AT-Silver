@@ -18,6 +18,7 @@ export type StoreSettings = {
   delivery_fees: Record<string, number | null>;
   free_shipping_threshold?: number;
   show_prices?: boolean;
+  delivery_note?: string;
   logo_url: string;
   homepage_banners: any[];
   store_name: string;

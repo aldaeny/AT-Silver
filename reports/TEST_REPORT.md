@@ -4,7 +4,7 @@
 
 | Check | Command / method | Result |
 |---|---|---|
-| Unit tests | `node --test tests/*.test.mjs` (10 test cases in `tests/commerce.test.mjs`) executed inside the FreeMilk preview build (`npm run build`) | **Passed** — preview build succeeded (exit 0) on 2026-12-24 |
+| Unit tests | `node --test tests/*.test.mjs` (16 test cases: 10 commerce + 6 migration contract tests) executed inside the FreeMilk preview build (`npm run build`) | **Passed** — preview build succeeded (exit 0) on 2026-12-24 |
 | TypeScript | `tsc -b` run as part of `npm run build` | **Passed** |
 | Production bundle | `vite build` run as part of `npm run build` | **Passed**; preview published to `https://at-silver-krd0--preview.freemilk.app` |
 | Git diff review | Manual review of intended files before commit | Pending commit step |
@@ -20,6 +20,7 @@ Unit test coverage:
 - Enabled governorates filtering for disabled (null) delivery fees.
 - Order summary metrics excluding cancelled/returned orders from revenue and totals.
 - Category slug validation (`isValidSlug`).
+- Static migration contract checks (`tests/migrations.test.mjs`): dependency order, required columns/tables/RLS/revokes, duplicate aggregation clauses, coupon expiry/start/max/per-customer rules, returned status and transition trigger, rate-limit wrappers, and `track_order` not marked stable.
 
 ## Not executed (not available / not configured)
 

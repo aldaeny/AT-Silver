@@ -20,6 +20,8 @@ alter table public.coupons
   add column if not exists starts_at timestamptz,
   add column if not exists max_discount_iqd bigint check (max_discount_iqd is null or max_discount_iqd >= 0),
   add column if not exists per_customer_limit integer check (per_customer_limit is null or per_customer_limit >= 1);
+alter table public.store_settings
+  add column if not exists delivery_note text not null default '';
 
 create table if not exists public.admin_activity_logs (
   id bigint generated always as identity primary key,

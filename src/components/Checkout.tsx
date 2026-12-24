@@ -16,6 +16,7 @@ type CheckoutProps = {
   subtotal: number;
   deliveryFees: Record<string, number | null>;
   freeShippingThreshold: number;
+  deliveryNote?: string;
   onClose: () => void;
   onOrder: (data: {
     name: string;
@@ -37,6 +38,7 @@ export default function Checkout({
   subtotal,
   deliveryFees,
   freeShippingThreshold,
+  deliveryNote = '',
   onClose,
   onOrder,
 }: CheckoutProps) {
@@ -347,6 +349,7 @@ export default function Checkout({
             <p className="cod-note">
               <ShieldCheck size={15} /> الدفع نقداً عند الاستلام. تُحسب رسوم التوصيل حسب المحافظة.
             </p>
+            {deliveryNote && <p className="cod-note">{deliveryNote}</p>}
           </form>
         </div>
         <aside className="checkout-summary" aria-label="ملخص الطلب" data-lenis-prevent>

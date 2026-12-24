@@ -12,7 +12,7 @@ All files in `supabase/migrations/` are ordered chronologically and were applied
 
 ### Pending migrations (prepared, NOT applied — require owner approval)
 
-1. `202612260900_categories_coupons_audit.sql` — adds `categories.name_en/description_ar/description_en/image_url/updated_at` (with English defaults for the six existing categories), `coupons.starts_at/max_discount_iqd/per_customer_limit`, and `admin_activity_logs` with admin-read RLS, change-capture triggers on products/orders/coupons/categories/store_settings, and `log_admin_event` RPC.
+1. `202612260900_categories_coupons_audit.sql` — adds `categories.name_en/description_ar/description_en/image_url/updated_at` (with English defaults for the six existing categories), `coupons.starts_at/max_discount_iqd/per_customer_limit`, and `admin_activity_logs` with admin-read RLS, change-capture triggers on products/orders/coupons/categories/store_settings, and `log_admin_event` RPC; plus `store_settings.delivery_note`.
 2. `202612270000_rate_limits_and_inventory.sql` — creates `rpc_rate_limits` table + `enforce_rate_limit` function, `inventory_movements` table with admin-read RLS, and a trigger logging every stock change on `products`.
 2. `202612270001_place_order_dedupe.sql` — aggregates duplicate cart lines per product, validates UUID/quantity inputs, deterministic row locking, one order item per product, per-phone order rate limit, inventory reason tagging, returned orders excluded from once-per-customer coupon reuse.
 3. `202612270002_order_lifecycle.sql` — adds `returned` status, enforces valid status transitions via trigger, restores stock on cancel/return with inventory reason tagging.
