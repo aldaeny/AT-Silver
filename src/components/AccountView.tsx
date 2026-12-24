@@ -1,20 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart } from 'lucide-react';
+import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart, MapPin, RotateCcw } from 'lucide-react';
 import { formatIQD, pieceCount, type Product } from '../data';
-import { ORDER_STATUS } from '../types';
+import { ORDER_STATUS, type OrderItemRef } from '../types';
 import { supabase } from '../lib/supabase';
 import ProductCard, { formatStars, type RatingStat } from './ProductCard';
+import AddressesView from './AddressesView';
 
 const AUTH_DOMAIN = '@customers.atsilver';
 
 type CustomerOrder = {
+  id: string;
   order_number: string;
   status: string;
   total_iqd: number | string;
   created_at: string;
   governorate?: string | null;
   customer_name?: string | null;
-  items?: { product_name: string; quantity: number | string; line_total_iqd: number | string }[];
+  items?: {
+    product_id?: string | null;
+    product_name: string;
+    quantity: number | string;
+    line_total_iqd: number | string;
+  }[];
 };
 
 interface AccountViewProps {
@@ -26,6 +33,7 @@ interface AccountViewProps {
   onOpen: (product: Product) => void;
   onAdd: (product: Product, qty?: number) => void;
   onCompare: (id: string) => void;
+  onReorder: (items: OrderItemRef[]) => void;
 }
 
 export default function AccountView({
@@ -37,6 +45,7 @@ export default function AccountView({
   onOpen,
   onAdd,
   onCompare,
+  onReorder,
 }: AccountViewProps) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -69,6 +78,13 @@ export default function AccountView({
   const [whatsappUpdates, setWhatsappUpdates] = useState(true);
   const [notifySaving, setNotifySaving] = useState(false);
   const [notifyError, setNotifyError] = useState('');
+  const [addressesOpen, setAddressesOpen] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelFeedback, setCancelFeedback] = useState<{
+    orderNumber: string;
+    kind: 'ok' | 'error';
+    text: string;
+  } | null>(null);
 
   const isCustomer = Boolean(sessionEmail?.endsWith(AUTH_DOMAIN));
 
@@ -154,6 +170,40 @@ export default function AccountView({
     setLoadingOrders(false);
   };
 
+  const cancelOrder = async (order: CustomerOrder) => {
+    if (!supabase || !order.id || cancellingId) return;
+    if (!window.confirm(`هل تريدين إلغاء الطلب ${order.order_number}؟`)) return;
+    setCancellingId(order.id);
+    setCancelFeedback(null);
+    try {
+      const { error } = await supabase.rpc('cancel_customer_order', { p_order_id: order.id });
+      if (error) {
+        setCancelFeedback({
+          orderNumber: order.order_number,
+          kind: 'error',
+          text: error.message || 'تعذر إلغاء الطلب. حاولي مرة أخرى.',
+        });
+        return;
+      }
+      setOrders((list) =>
+        list.map((o) => (o.id === order.id ? { ...o, status: 'cancelled' } : o)),
+      );
+      setCancelFeedback({
+        orderNumber: order.order_number,
+        kind: 'ok',
+        text: 'تم إلغاء الطلب وإرجاع الكميات إلى المخزون.',
+      });
+    } catch (err) {
+      setCancelFeedback({
+        orderNumber: order.order_number,
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'تعذر إلغاء الطلب. حاولي مرة أخرى.',
+      });
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
   const loadProfile = async (userId: string) => {
     if (!supabase) return;
     const { data } = await supabase
@@ -234,6 +284,9 @@ export default function AccountView({
     setFavsError('');
     setWhatsappUpdates(true);
     setNotifyError('');
+    setAddressesOpen(false);
+    setCancellingId(null);
+    setCancelFeedback(null);
     resetPhoneChange();
   };
 
@@ -276,6 +329,16 @@ export default function AccountView({
   const displayPhone = profilePhone.trim() || phone;
   // القطع المحفوظة في مفضلة الحساب والمتوفرة في الكتالوج.
   const saved = products.filter((p) => accountFavs.includes(p.id));
+
+  if (addressesOpen) {
+    return (
+      <AddressesView
+        defaultName={name}
+        defaultPhone={displayPhone}
+        onBack={() => setAddressesOpen(false)}
+      />
+    );
+  }
 
   const requestPhoneChange = async (e: FormEvent) => {
     e.preventDefault();
@@ -436,6 +499,16 @@ export default function AccountView({
             </div>
           </div>
 
+          <div className="account-quick-links">
+            <button
+              type="button"
+              className="button outline"
+              onClick={() => setAddressesOpen(true)}
+            >
+              <MapPin size={16} aria-hidden="true" /> عناويني
+            </button>
+          </div>
+
           {nameEditing && (
             <form className="account-name-form" onSubmit={saveName}>
               <label>
@@ -567,15 +640,56 @@ export default function AccountView({
                       <span className={`account-status ${status ? `is-${o.status}` : ''}`}>
                         {status?.label || o.status}
                       </span>
-                      <button
-                        type="button"
-                        className="order-view"
-                        aria-expanded={isOpen}
-                        onClick={() => setExpanded(isOpen ? null : o.order_number)}
-                      >
-                        عرض التفاصيل
-                      </button>
+                      <div className="account-order-actions">
+                        <button
+                          type="button"
+                          className="order-view"
+                          aria-expanded={isOpen}
+                          onClick={() => setExpanded(isOpen ? null : o.order_number)}
+                        >
+                          عرض التفاصيل
+                        </button>
+                        {(o.items || []).length > 0 && (
+                          <button
+                            type="button"
+                            className="order-view"
+                            onClick={() =>
+                              onReorder(
+                                (o.items || []).map((item) => ({
+                                  product_id: item.product_id ?? null,
+                                  product_name: item.product_name,
+                                  quantity: Number(item.quantity) || 1,
+                                })),
+                              )
+                            }
+                          >
+                            <RotateCcw size={14} aria-hidden="true" /> إعادة الطلب
+                          </button>
+                        )}
+                        {o.status === 'new' && (
+                          <button
+                            type="button"
+                            className="order-view order-cancel"
+                            disabled={cancellingId === o.id}
+                            onClick={() => void cancelOrder(o)}
+                          >
+                            {cancellingId === o.id ? 'جارٍ الإلغاء…' : 'إلغاء الطلب'}
+                          </button>
+                        )}
+                      </div>
                     </div>
+                    {cancelFeedback?.orderNumber === o.order_number && (
+                      <p
+                        className={
+                          cancelFeedback.kind === 'ok'
+                            ? 'account-name-saved order-feedback'
+                            : 'account-error order-feedback'
+                        }
+                        role="status"
+                      >
+                        {cancelFeedback.text}
+                      </p>
+                    )}
                     {isOpen && (
                       <div className="account-order-details">
                         {o.governorate ? <p>التوصيل إلى: {o.governorate}</p> : null}

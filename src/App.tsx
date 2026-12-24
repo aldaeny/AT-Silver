@@ -11,7 +11,7 @@ import {
   Menu, Search, ShoppingBag, Heart, ArrowLeft, Plus, Minus, X, SlidersHorizontal,
   Instagram, Facebook, Phone, MapPin, Check, ChevronDown, ArrowRight, Share2,
   ShieldCheck, Truck, Banknote, LogOut, Package, LayoutDashboard, Trash2,
-  MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket,
+  MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket, RotateCcw,
 } from 'lucide-react';
 import { createPortal, flushSync } from 'react-dom';
 import { categories, demoProducts, formatCount, formatIQD, governorates, pieceCount, type Product } from './data';
@@ -33,7 +33,7 @@ import AccountView from './components/AccountView';
 import TrackView from './components/TrackView';
 import { formatStars, type RatingStat } from './components/ProductCard';
 import TrustStrip from './components/TrustStrip';
-import type { CartLine, Coupon, Toast, StoreSettings, TrackResult } from './types';
+import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
 
 const WA = '9647804221305';
@@ -412,6 +412,58 @@ function App() {
     setSelected(null);
   };
 
+  const reorder = (items: OrderItemRef[]) => {
+    if (!Array.isArray(items) || items.length === 0) {
+      notify('لا توجد قطع في هذا الطلب.', 'error');
+      return;
+    }
+    let nextLines = cart;
+    const skipped: string[] = [];
+    let added = 0;
+    for (const item of items) {
+      const product = item.product_id
+        ? products.find((p) => p.id === item.product_id)
+        : undefined;
+      const requestedQty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      const name = product?.name || item.product_name || 'قطعة';
+      if (!product || product.stock_quantity < 1) {
+        skipped.push(name);
+        continue;
+      }
+      const existing = nextLines.find((l) => l.product.id === product.id);
+      const available = Math.min(product.stock_quantity, (existing?.qty || 0) + requestedQty);
+      if (existing) {
+        if (available <= existing.qty) {
+          skipped.push(name);
+          continue;
+        }
+        nextLines = nextLines.map((l) =>
+          l.product.id === product.id ? { ...l, qty: available } : l,
+        );
+      } else {
+        nextLines = [...nextLines, { product, qty: available }];
+      }
+      added++;
+    }
+    if (added > 0) {
+      setCart(nextLines);
+      setCartOpen(true);
+      notify(
+        skipped.length
+          ? `أضيفت القطع المتاحة إلى الحقيبة. لم تتوفر: ${skipped.join('، ')}`
+          : 'أضيفت قطع الطلب إلى الحقيبة.',
+        skipped.length ? 'error' : 'ok',
+      );
+    } else {
+      notify(
+        skipped.length
+          ? `لم تتوفر القطع المطلوبة: ${skipped.join('، ')}`
+          : 'القطع من هذا الطلب غير متاحة حالياً.',
+        'error',
+      );
+    }
+  };
+
   const changeQty = (id: string, d: number) =>
     setCart((lines) =>
       lines.map((l) =>
@@ -739,9 +791,10 @@ function App() {
             onOpen={setSelected}
             onAdd={add}
             onCompare={toggleCompare}
+            onReorder={reorder}
           />
         ) : trackPage ? (
-          <TrackView />
+          <TrackView onReorder={reorder} />
         ) : policiesPage ? (
           <PoliciesView waLink={waLink} />
         ) : comparePage ? (
@@ -1512,6 +1565,10 @@ function App() {
           initialNumber={orderConfirmation}
           initialPhone={orderPhone}
           onClose={() => setTrackingOpen(false)}
+          onReorder={(items) => {
+            setTrackingOpen(false);
+            reorder(items);
+          }}
         />
       )}
     </>
@@ -2977,10 +3034,12 @@ function OrderTracking({
   initialNumber,
   initialPhone,
   onClose,
+  onReorder,
 }: {
   initialNumber: string;
   initialPhone: string;
   onClose: () => void;
+  onReorder: (items: OrderItemRef[]) => void;
 }) {
   const [orderNumber, setOrderNumber] = useState(initialNumber);
   const [phone, setPhone] = useState(initialPhone);
@@ -3028,6 +3087,7 @@ function OrderTracking({
         order_number: tracked.order_number,
         status: tracked.status,
         history: Array.isArray(tracked.history) ? tracked.history : [],
+        items: Array.isArray(tracked.items) ? tracked.items : [],
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تتبع الطلب. حاولي مرة أخرى.');
@@ -3100,6 +3160,15 @@ function OrderTracking({
                 {ORDER_STATUS[result.status]?.label || result.status}
               </b>
             </div>
+            {result.items && result.items.length > 0 && (
+              <button
+                type="button"
+                className="button outline full track-reorder"
+                onClick={() => onReorder(result.items || [])}
+              >
+                <RotateCcw size={16} aria-hidden="true" /> إعادة الطلب
+              </button>
+            )}
             <h3>سجل الحالات</h3>
             {result.history.length ? (
               <div className="history-list">
@@ -3253,8 +3322,20 @@ function FavoritesView({
   onCompare: (id: string) => void;
   ratings: Map<string, RatingStat>;
 }) {
+  const [favQuery, setFavQuery] = useState('');
   const saved = products.filter((p) => favorites.includes(p.id));
   const isLoading = loading && !products.length;
+  const q = favQuery.trim().toLowerCase();
+  const visible = q
+    ? saved.filter((p) => {
+        const categoryName = categories.find((c) => c.id === p.category_id)?.name || '';
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          categoryName.toLowerCase().includes(q)
+        );
+      })
+    : saved;
   const shareMessage =
     'مرحباً AT SILVER، هذه القطع المحفوظة في المفضلة:\n' +
     saved.map((p) => `• ${p.name} — ${formatIQD(p.price_iqd)}`).join('\n') +
@@ -3279,26 +3360,52 @@ function FavoritesView({
           </a>
         )}
       </div>
+      {!isLoading && saved.length > 0 && (
+        <div className="favorites-search">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            value={favQuery}
+            onChange={(e) => setFavQuery(e.target.value)}
+            placeholder="ابحثي بالاسم أو الرمز أو التصنيف"
+            aria-label="البحث في المفضلة"
+          />
+          {favQuery && (
+            <button type="button" onClick={() => setFavQuery('')} aria-label="مسح البحث">
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       {isLoading ? (
         <div className="empty-state">
           <p role="status">جارٍ تحميل القطع…</p>
         </div>
       ) : saved.length ? (
-        <div className="product-grid">
-          {saved.map((p) => (
-            <ProductCard
-              key={p.id}
-              product={p}
-              favorite
-              compared={compareIds.includes(p.id)}
-              rating={ratings.get(p.id) || null}
-              onFav={() => onFav(p.id)}
-              onCompare={() => onCompare(p.id)}
-              onOpen={() => onOpen(p)}
-              onAdd={() => onAdd(p)}
-            />
-          ))}
-        </div>
+        visible.length ? (
+          <div className="product-grid">
+            {visible.map((p) => (
+              <ProductCard
+                key={p.id}
+                product={p}
+                favorite
+                compared={compareIds.includes(p.id)}
+                rating={ratings.get(p.id) || null}
+                onFav={() => onFav(p.id)}
+                onCompare={() => onCompare(p.id)}
+                onOpen={() => onOpen(p)}
+                onAdd={() => onAdd(p)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state favorites-no-results">
+            <p>لا توجد قطع مطابقة.</p>
+            <button type="button" className="button outline" onClick={() => setFavQuery('')}>
+              مسح البحث
+            </button>
+          </div>
+        )
       ) : (
         <div className="favorites-empty">
           <Heart size={64} strokeWidth={1.2} aria-hidden="true" />

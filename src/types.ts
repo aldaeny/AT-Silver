@@ -27,10 +27,28 @@ export type TrackHistoryEntry = {
   changed_at: string;
 };
 
+export type OrderItemRef = {
+  product_id?: string | null;
+  product_name: string;
+  quantity: number;
+};
+
+export type CustomerAddress = {
+  id: string;
+  name: string;
+  phone: string;
+  governorate: string;
+  city: string;
+  address: string;
+  is_default: boolean;
+  created_at?: string;
+};
+
 export type TrackResult = {
   order_number: string;
   status: string;
   history: TrackHistoryEntry[];
+  items?: OrderItemRef[];
 };
 
 export type Coupon = {

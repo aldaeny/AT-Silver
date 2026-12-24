@@ -251,6 +251,9 @@ export default function ProductModal({
             <span>{formatIQD(p.price_iqd)}</span>
             {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
           </div>
+          {p.stock_quantity > 0 && p.stock_quantity <= 3 && (
+            <p className="low-stock-note">بقي {formatCount(p.stock_quantity)} فقط</p>
+          )}
           <p className="modal-desc">{p.description}</p>
           <dl className="specs">
             <div><dt>المعدن</dt><dd>فضة إسترلينية 925</dd></div>

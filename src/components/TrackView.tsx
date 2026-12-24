@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { ORDER_STATUS, type TrackResult } from '../types';
+import { RotateCcw } from 'lucide-react';
+import { ORDER_STATUS, type OrderItemRef, type TrackResult } from '../types';
 import { supabase } from '../lib/supabase';
 
-export default function TrackView() {
+export default function TrackView({ onReorder }: { onReorder: (items: OrderItemRef[]) => void }) {
   const params = new URLSearchParams(window.location.search);
   const [orderNumber, setOrderNumber] = useState(() => params.get('order') || '');
   const [phone, setPhone] = useState(() => params.get('phone') || '');
@@ -50,6 +51,7 @@ export default function TrackView() {
         order_number: tracked.order_number,
         status: tracked.status,
         history: Array.isArray(tracked.history) ? tracked.history : [],
+        items: Array.isArray(tracked.items) ? tracked.items : [],
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تتبع الطلب. حاولي مرة أخرى.');
@@ -118,6 +120,15 @@ export default function TrackView() {
                 {ORDER_STATUS[result.status]?.label || result.status}
               </b>
             </div>
+            {result.items && result.items.length > 0 && (
+              <button
+                type="button"
+                className="button outline full track-reorder"
+                onClick={() => onReorder(result.items || [])}
+              >
+                <RotateCcw size={16} aria-hidden="true" /> إعادة الطلب
+              </button>
+            )}
             <h3>سجل الحالات</h3>
             {result.history.length ? (
               <div className="history-list">

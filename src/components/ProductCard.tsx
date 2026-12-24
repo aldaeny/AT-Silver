@@ -102,6 +102,9 @@ export default function ProductCard({
           <Heart size={18} fill={favorite ? 'currentColor' : 'none'} />
         </button>
         {p.stock_quantity === 0 && <span className="sold-out">نفدت الكمية</span>}
+        {p.stock_quantity > 0 && p.stock_quantity <= 3 && (
+          <span className="low-stock-badge">بقي {formatCount(p.stock_quantity)} فقط</span>
+        )}
         <button
           ref={addRef}
           className="quick-add"

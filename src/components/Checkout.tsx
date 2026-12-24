@@ -1,8 +1,8 @@
-import { type FormEvent, useState } from 'react';
-import { X, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { X, ArrowLeft, ShieldCheck, MapPin } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { governorates, formatCount, formatIQD } from '../data';
-import type { CartLine } from '../types';
+import type { CartLine, CustomerAddress } from '../types';
 
 type CheckoutProps = {
   cart: CartLine[];
@@ -37,6 +37,7 @@ export default function Checkout({
   const [form, setForm] = useState({ name: '', phone: '', gov: 'بغداد', city: '', address: '', notes: '' });
   const [giftWrap, setGiftWrap] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
+  const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const baseDeliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
   const deliveryFee =
     freeShippingThreshold > 0 && subtotal >= freeShippingThreshold ? 0 : baseDeliveryFee;
@@ -47,6 +48,40 @@ export default function Checkout({
   const [couponError, setCouponError] = useState('');
   const [couponMessage, setCouponMessage] = useState('');
   const [checkingCoupon, setCheckingCoupon] = useState(false);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let alive = true;
+    const load = async () => {
+      const { data: session } = await client.auth.getSession();
+      if (!session.session?.user) return;
+      const { data, error } = await client
+        .from('customer_addresses')
+        .select('*')
+        .order('is_default', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (!alive) return;
+      if (!error && data) setAddresses(data as CustomerAddress[]);
+    };
+    void load();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const fillFromAddress = (a: CustomerAddress) => {
+    setForm((f) => ({
+      ...f,
+      name: a.name,
+      phone: a.phone,
+      gov: governorates.includes(a.governorate) ? a.governorate : 'بغداد',
+      city: a.city,
+      address: a.address,
+    }));
+    setPhoneError('');
+  };
+
   const discount = couponDiscount ?? 0;
   const total = Math.max(0, subtotal - discount + deliveryFee);
 
@@ -128,6 +163,31 @@ export default function Checkout({
         <div className="checkout-form" data-lenis-prevent>
           <h2 id="checkout-title">تفاصيل التوصيل</h2>
           <p className="checkout-intro">املئي البيانات وسنتصل بك لتأكيد الطلب. الدفع نقداً عند الاستلام.</p>
+          {addresses.length > 0 && (
+            <div className="checkout-addresses">
+              <span className="checkout-addresses-label">
+                <MapPin size={15} aria-hidden="true" /> عناوينك المحفوظة
+              </span>
+              <div className="checkout-addresses-list">
+                {addresses.map((a) => (
+                  <button
+                    type="button"
+                    key={a.id}
+                    className="checkout-address-chip"
+                    onClick={() => fillFromAddress(a)}
+                  >
+                    <b>
+                      {a.name}
+                      {a.is_default ? ' · الافتراضي' : ''}
+                    </b>
+                    <small>
+                      {a.governorate}، {a.city} — {a.address}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <form onSubmit={submit}>
             <label>
               الاسم الكامل
