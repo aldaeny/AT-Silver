@@ -11,7 +11,8 @@ interface RevealProps {
 
 /**
  * كشف العناصر عند التمرير عبر GSAP ScrollTrigger، مرة واحدة فقط،
- * ومع تعطيل كامل عند تفضيل تقليل الحركة.
+ * مع ضبابية خفيفة في الكشف الافتراضي (مستوحى من Blur Fade في Magic UI)
+ * وتعطيل كامل عند تفضيل تقليل الحركة.
  */
 function Reveal({ children, className, variant = 'up' }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -85,7 +86,7 @@ function Reveal({ children, className, variant = 'up' }: RevealProps) {
         return () => trigger.kill();
       }
 
-      gsap.set(el, { y: 22, opacity: 0 });
+      gsap.set(el, { y: 22, opacity: 0, filter: 'blur(5px)' });
 
       const trigger = ScrollTrigger.create({
         trigger: el,
@@ -95,10 +96,11 @@ function Reveal({ children, className, variant = 'up' }: RevealProps) {
           gsap.to(el, {
             y: 0,
             opacity: 1,
+            filter: 'blur(0px)',
             duration: 0.75,
             ease: 'power3.out',
             overwrite: true,
-            clearProps: 'transform'
+            clearProps: 'transform,opacity,filter',
           });
         },
       });

@@ -63,6 +63,17 @@ export default function ProductCard({
       : 0;
   const favRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  const mediaRef = useRef<HTMLDivElement>(null);
+
+  // تتبّع مؤشر الفأرة لإضاءة الحافة الداخلية (مستوحى من Magic Card في Magic UI).
+  const handleSpotlight = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch' || prefersReducedMotion()) return;
+    const el = mediaRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty('--magic-x', `${event.clientX - rect.left}px`);
+    el.style.setProperty('--magic-y', `${event.clientY - rect.top}px`);
+  };
 
   const handleFav = () => {
     if (!prefersReducedMotion() && favRef.current) {
@@ -89,8 +100,8 @@ export default function ProductCard({
   };
 
   return (
-    <article className="product-card">
-      <div className="product-media">
+    <article className="product-card magic-card">
+      <div className="product-media" ref={mediaRef} onPointerMove={handleSpotlight}>
         <button className="product-open" onClick={onOpen} aria-label={`عرض تفاصيل ${p.name}`}>
           <img
             className={isStoryImage(imageUrl(p)) ? 'story-fit' : undefined}
@@ -113,6 +124,7 @@ export default function ProductCard({
             />
           )}
         </button>
+        <span className="magic-glow" aria-hidden="true" />
         {p.is_new && <span className="badge-new">جديد</span>}
         {discountPercent > 0 && (
           <span className="badge-discount">خصم {formatCount(discountPercent)}%</span>

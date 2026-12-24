@@ -1,6 +1,7 @@
 export const THEME_STORAGE_KEY = 'ats-theme';
 export const DEFAULT_THEME = 'light';
 export const THEME_TRANSITION_MS = 260;
+export const THEME_REVEAL_MS = 300;
 export const THEME_COLORS = Object.freeze({ light: '#f6f0e6', dark: '#1a1816' });
 
 export function isValidTheme(value) {
@@ -70,4 +71,82 @@ export function watchSystemTheme(onChange) {
     return () => media.removeListener(listener);
   }
   return () => {};
+}
+
+export function themeRevealClipPaths(x, y, viewportWidth, viewportHeight) {
+  const vw = Number(viewportWidth);
+  const vh = Number(viewportHeight);
+  if (!(vw > 0) || !(vh > 0)) {
+    return ['circle(0% at 50% 50%)', 'circle(100% at 50% 50%)'];
+  }
+  const cx = Math.min(Math.max(Number(x) || 0, 0), vw);
+  const cy = Math.min(Math.max(Number(y) || 0, 0), vh);
+  const maxRadius = Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy));
+  const reference = Math.hypot(vw, vh) / Math.SQRT2;
+  const radius = reference > 0 ? (maxRadius / reference) * 100 : 100;
+  const point = `${((cx / vw) * 100).toFixed(3)}% ${((cy / vh) * 100).toFixed(3)}%`;
+  return [`circle(0% at ${point})`, `circle(${radius.toFixed(3)}% at ${point})`];
+}
+
+export function supportsThemeViewTransition() {
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return false;
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return false;
+  }
+  return window.innerWidth > 0 && window.innerHeight > 0;
+}
+
+export function runThemeViewTransition(update, origin, duration = THEME_REVEAL_MS) {
+  if (typeof update !== 'function' || !supportsThemeViewTransition()) return false;
+  const root = document.documentElement;
+  if (root.dataset.themeVt === 'active') return false;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const x = origin && Number.isFinite(origin.x) ? origin.x : viewportWidth / 2;
+  const y = origin && Number.isFinite(origin.y) ? origin.y : viewportHeight / 2;
+  const [clipFrom, clipTo] = themeRevealClipPaths(x, y, viewportWidth, viewportHeight);
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    delete root.dataset.themeVt;
+    root.style.removeProperty('--theme-vt-duration');
+    root.style.removeProperty('--theme-vt-clip-from');
+  };
+  root.dataset.themeVt = 'active';
+  root.style.setProperty('--theme-vt-duration', `${duration}ms`);
+  root.style.setProperty('--theme-vt-clip-from', clipFrom);
+  let transition;
+  try {
+    transition = document.startViewTransition(() => update());
+  } catch {
+    cleanup();
+    return false;
+  }
+  if (transition?.finished && typeof transition.finished.finally === 'function') {
+    transition.finished.finally(cleanup).catch(() => {});
+  } else {
+    window.setTimeout(cleanup, duration + 80);
+  }
+  if (transition?.ready && typeof transition.ready.then === 'function') {
+    transition.ready
+      .then(() => {
+        try {
+          root.animate(
+            { clipPath: [clipFrom, clipTo] },
+            {
+              duration,
+              easing: 'ease-in-out',
+              fill: 'forwards',
+              pseudoElement: '::view-transition-new(root)',
+            },
+          );
+        } catch {
+          cleanup();
+        }
+      })
+      .catch(cleanup);
+  }
+  return true;
 }

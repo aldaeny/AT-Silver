@@ -7,6 +7,7 @@ import {
   useState,
   type Dispatch,
   type FormEvent,
+  type MouseEvent,
   type SetStateAction,
 } from 'react';
 import {
@@ -27,6 +28,7 @@ import Footer from './components/Footer';
 import Hero from './components/Hero';
 import ProductCard from './components/ProductCard';
 import Reveal from './components/Reveal';
+import ScrollProgress from './components/ScrollProgress';
 import { SearchBox } from './components/SearchBox';
 import { formatStars, formatAvg, type RatingStat } from './components/ProductCard';
 import ThemeToggle from './components/ThemeToggle';
@@ -55,6 +57,9 @@ import {
   applyTheme,
   initTheme,
   persistTheme,
+  runThemeViewTransition,
+  supportsThemeViewTransition,
+  THEME_REVEAL_MS,
   THEME_TRANSITION_MS,
   watchSystemTheme,
   type Theme,
@@ -474,9 +479,30 @@ function App() {
     [],
   );
 
-  const toggleTheme = () => {
+  const commitTheme = (next: Theme) => {
+    applyTheme(next);
+    persistTheme(next);
+    setTheme(next);
+  };
+
+  const toggleTheme = (event?: MouseEvent<HTMLButtonElement>) => {
     const root = document.documentElement;
-    if (!prefersReducedMotion()) {
+    if (root.dataset.themeVt === 'active') return;
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    const reduced = prefersReducedMotion();
+    if (!reduced && supportsThemeViewTransition()) {
+      const rect = event?.currentTarget?.getBoundingClientRect();
+      const origin = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined;
+      const started = runThemeViewTransition(
+        () => {
+          flushSync(() => commitTheme(next));
+        },
+        origin,
+        THEME_REVEAL_MS,
+      );
+      if (started) return;
+    }
+    if (!reduced) {
       root.classList.add('theme-transition');
       if (themeTransitionTimer.current) window.clearTimeout(themeTransitionTimer.current);
       themeTransitionTimer.current = window.setTimeout(() => {
@@ -484,11 +510,7 @@ function App() {
         themeTransitionTimer.current = null;
       }, THEME_TRANSITION_MS + 40);
     }
-    setTheme((current) => {
-      const next: Theme = current === 'dark' ? 'light' : 'dark';
-      persistTheme(next);
-      return next;
-    });
+    commitTheme(next);
   };
 
   useEffect(() => {
@@ -1042,6 +1064,7 @@ function App() {
   return (
     <>
       {introPlaying && <IntroOverlay onDone={() => setIntroPlaying(false)} />}
+      <ScrollProgress />
       <a className="skip-link" href="#main">تجاوز إلى المحتوى</a>
       {!supabase && (
         <div className="demo-warning">
@@ -2071,7 +2094,7 @@ type AdminProps = {
   onSettingsSaved: (settings: StoreSettings) => void;
   notify: (text: string, kind?: 'ok' | 'error') => void;
   theme: Theme;
-  onToggleTheme: () => void;
+  onToggleTheme: (event: MouseEvent<HTMLButtonElement>) => void;
 };
 
 function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, onToggleTheme }: AdminProps) {

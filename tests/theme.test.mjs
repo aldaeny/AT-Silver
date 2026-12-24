@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME,
   THEME_COLORS,
   THEME_STORAGE_KEY,
+  THEME_REVEAL_MS,
   THEME_TRANSITION_MS,
   applyTheme,
   initTheme,
@@ -12,6 +13,7 @@ import {
   persistTheme,
   readStoredTheme,
   resolveInitialTheme,
+  themeRevealClipPaths,
   watchSystemTheme,
 } from '../src/lib/theme.js';
 
@@ -164,6 +166,21 @@ test('watchSystemTheme follows system changes only when no explicit choice is st
   else globalThis.localStorage = previousLocalStorage;
 });
 
+test('theme reveal clip-path geometry covers the viewport from the toggle origin', () => {
+  assert.ok(THEME_REVEAL_MS >= 200 && THEME_REVEAL_MS <= 300);
+  const center = themeRevealClipPaths(640, 400, 1280, 800);
+  assert.equal(center[0], 'circle(0% at 50.000% 50.000%)');
+  assert.match(center[1], /^circle\(\d+\.\d+% at 50\.000% 50\.000%\)$/);
+  const centerRadius = Number(center[1].match(/circle\(([\d.]+)%/)[1]);
+  assert.ok(centerRadius > 60 && centerRadius < 80);
+  const corner = themeRevealClipPaths(0, 0, 1280, 800);
+  const cornerRadius = Number(corner[1].match(/circle\(([\d.]+)%/)[1]);
+  assert.ok(cornerRadius > 100);
+  const fallback = themeRevealClipPaths(Number.NaN, 0, 0, 0);
+  assert.equal(fallback[0], 'circle(0% at 50% 50%)');
+  assert.equal(fallback[1], 'circle(100% at 50% 50%)');
+});
+
 test('document boot script and stylesheet expose matching theme contract', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<html[^>]+data-theme="light"/);
@@ -202,6 +219,10 @@ test('document boot script and stylesheet expose matching theme contract', () =>
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?html\.theme-transition/);
   assert.doesNotMatch(css, /\.trust-strip\s*\{[^}]*#211e1a/);
   assert.doesNotMatch(css, /#b8860b;\s*\n\s*font-size/);
+  assert.match(css, /html\[data-theme-vt='active'\]::view-transition-new\(root\)/);
+  assert.match(css, /@property --shimmer-angle/);
+  assert.match(css, /\.scroll-progress\s*\{/);
+  assert.match(css, /\.magic-glow\s*\{/);
 
   const notFound = readFileSync(new URL('../public/404.html', import.meta.url), 'utf8');
   assert.match(notFound, /<html[^>]+data-theme="light"/);

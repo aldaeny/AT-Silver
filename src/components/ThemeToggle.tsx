@@ -1,9 +1,10 @@
 import { Moon, Sun } from 'lucide-react';
+import type { MouseEvent } from 'react';
 import type { Theme } from '../lib/theme.js';
 
 type ThemeToggleProps = {
   theme: Theme;
-  onToggle: () => void;
+  onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
   className?: string;
 };
 

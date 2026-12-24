@@ -58,6 +58,8 @@
   --shadow-drawer: -12px 0 40px rgba(20, 16, 12, 0.18);
   --shadow-card: 0 8px 24px rgba(30, 25, 20, 0.045);
   --shadow-modal: 0 18px 50px rgba(20, 16, 12, 0.12);
+  --magic-spot: color-mix(in oklab, var(--silver) 48%, transparent);
+  --magic-border: color-mix(in oklab, var(--silver) 88%, white);
   font-family: var(--font-body);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -111,6 +113,8 @@
   --shadow-drawer: -12px 0 40px rgba(0, 0, 0, 0.5);
   --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.25);
   --shadow-modal: 0 18px 50px rgba(0, 0, 0, 0.5);
+  --magic-spot: color-mix(in oklab, var(--silver) 38%, transparent);
+  --magic-border: color-mix(in oklab, var(--silver) 72%, var(--sand));
 }
 
 /* انتقال ناعم عند تبديل السمة فقط (بدون تأثير على التحميل الأول) */
@@ -132,6 +136,46 @@ html.theme-transition body *::after {
   html.theme-transition body *::after {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* كشف دائري لتبديل السمة عبر View Transitions (مستوحى من Animated Theme Toggler في Magic UI) */
+html[data-theme-vt='active']::view-transition-old(root),
+html[data-theme-vt='active']::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-vt='active']::view-transition-group(root) {
+  animation-duration: var(--theme-vt-duration, 300ms);
+}
+
+html[data-theme-vt='active']::view-transition-new(root) {
+  clip-path: var(--theme-vt-clip-from, circle(0% at 50% 50%));
+}
+
+html[data-theme-vt='active'] body,
+html[data-theme-vt='active'] body *,
+html[data-theme-vt='active'] body *::before,
+html[data-theme-vt='active'] body *::after {
+  transition-duration: 0ms !important;
+}
+
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 130;
+  height: 2px;
+  background: linear-gradient(90deg, var(--sand), var(--silver), var(--sand));
+  transform: scaleX(0);
+  transform-origin: right;
+  pointer-events: none;
+  will-change: transform;
+}
+
+[dir='ltr'] .scroll-progress {
+  transform-origin: left;
 }
 
 *,
@@ -357,9 +401,45 @@ del {
   color: var(--action-fg);
 }
 
+@property --shimmer-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
 .button.sand {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   background: var(--sand);
   color: var(--on-sand);
+}
+
+/* لمعان محيطي خفيف حول زر الإجراء الرئيسي (مستوحى من Shimmer Button في Magic UI) */
+.button.sand::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--shimmer-angle),
+    transparent 0deg 282deg,
+    color-mix(in oklab, var(--on-sand) 42%, transparent) 318deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: shimmer-ring 4.2s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes shimmer-ring {
+  to {
+    --shimmer-angle: 360deg;
+  }
 }
 
 .button.ghost-light {
@@ -654,10 +734,33 @@ input[type='range'] {
 /* Trust strip */
 
 .trust-strip {
+  position: relative;
   overflow: hidden;
   background: var(--surface-dark);
   color: var(--on-dark);
   border-bottom: 1px solid var(--surface-dark);
+}
+
+/* تلاشي المحتوى عند طرفي الشريط المتحرك */
+.trust-strip::before,
+.trust-strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: clamp(32px, 6vw, 72px);
+  pointer-events: none;
+}
+
+.trust-strip::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--surface-dark), transparent);
+}
+
+.trust-strip::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--surface-dark), transparent);
 }
 
 .category-preview {
@@ -741,7 +844,23 @@ input[type='range'] {
   direction: ltr;
   width: max-content;
   padding: 16px 0;
-  animation: trust-marquee 30s linear infinite;
+  animation: trust-marquee 32s linear infinite;
+  will-change: transform;
+}
+
+.trust-group {
+  display: flex;
+  align-items: center;
+}
+
+@media (hover: hover) {
+  .trust-strip:hover .trust-track {
+    animation-play-state: paused;
+  }
+}
+
+.trust-strip:focus-within .trust-track {
+  animation-play-state: paused;
 }
 
 .trust-track span {
@@ -773,13 +892,25 @@ input[type='range'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .trust-strip::before,
+  .trust-strip::after {
+    display: none;
+  }
   .trust-track {
     animation: none;
     flex-wrap: wrap;
     width: 100%;
   }
+  .trust-group {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+  }
+  .trust-group[aria-hidden='true'] {
+    display: none;
+  }
   .trust-track span {
-    padding: 4px 0;
+    padding: 4px 12px;
   }
 }
 
@@ -7423,6 +7554,73 @@ input[type='range'] {
 
 .size-guide-actions {
   margin-top: 24px;
+}
+
+/* إضاءة الحافة الداخلية لبطاقة المنتج عند التحويم (مستوحاة من Magic Card في Magic UI) */
+.magic-card .product-media {
+  isolation: isolate;
+}
+
+.magic-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    240px circle at var(--magic-x, 50%) var(--magic-y, 50%),
+    var(--magic-spot),
+    transparent 68%
+  );
+  transition: opacity 0.35s var(--ease);
+}
+
+.magic-card .product-media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    200px circle at var(--magic-x, 50%) var(--magic-y, 50%),
+    var(--magic-border),
+    transparent 72%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  transition: opacity 0.3s var(--ease);
+}
+
+.product-media > .badge-new,
+.product-media > .badge-discount,
+.product-media > .fav-btn,
+.product-media > .sold-out,
+.product-media > .low-stock-badge,
+.product-media > .quick-add {
+  z-index: 3;
+}
+
+@media (hover: hover) {
+  .magic-card:hover .magic-glow {
+    opacity: 0.8;
+  }
+  .magic-card:hover .product-media::after {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .magic-glow,
+  .magic-card .product-media::after {
+    transition: none;
+  }
+  .button.sand::before {
+    animation: none;
+  }
 }
 
 /* Homepage customer reviews, admin product export and order date range */
