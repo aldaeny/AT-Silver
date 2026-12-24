@@ -36,6 +36,14 @@ import { formatStars, formatAvg, type RatingStat } from './components/ProductCar
 import TrustStrip from './components/TrustStrip';
 import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
+import {
+  canTransitionOrderStatus,
+  deliveryFeeFor,
+  isIraqiPhone,
+  nextOrderStatuses,
+  normalizeIraqiPhone,
+  normalizeWhatsAppPhone,
+} from './lib/commerce.js';
 
 const WA = '9647804221305';
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
@@ -755,9 +763,7 @@ function App() {
     setCompareIds((ids) => [...ids, id]);
   };
 
-  const waNumber = storeSettings?.phone
-    ? `964${String(storeSettings.phone).replace(/\D/g, '').replace(/^0/, '')}`
-    : WA;
+  const waNumber = normalizeWhatsAppPhone(storeSettings?.phone, WA);
   const waLink = (text: string) => `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`;
 
   const jump = (id: string) => {
@@ -1772,8 +1778,7 @@ function App() {
           onOrder={async (data) => {
             if (!supabase) {
               const baseDemoFee = Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
-              const demoFee =
-                freeShippingThreshold > 0 && subtotal >= freeShippingThreshold ? 0 : baseDemoFee;
+              const demoFee = deliveryFeeFor(subtotal, freeShippingThreshold, baseDemoFee);
               const giftLine = data.giftWrap
                 ? `تغليف الهدية: نعم\n` +
                   (data.giftMessage ? `رسالة البطاقة: ${data.giftMessage}\n` : '')
@@ -1989,6 +1994,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const [savedCartRows, setSavedCartRows] = useState<any[]>([]);
   const [cartProfiles, setCartProfiles] = useState<Record<string, { name: string; phone: string }>>({});
   const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
   const [editing, setEditing] = useState<Product | null>(null);
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [productQuery, setProductQuery] = useState('');
@@ -2055,6 +2066,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       .order('created_at', { ascending: false })
       .then(({ data }) => {
         if (data) setStockAlerts(data);
+      });
+    supabase
+      .from('customers')
+      .select('id,full_name,phone,created_at')
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) setCustomers(data);
       });
     supabase
       .from('coupons')
@@ -2138,6 +2156,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   };
 
   const updateStatus = async (id: string, status: string) => {
+    const current = orders.find((o) => o.id === id)?.status;
+    if (current && !canTransitionOrderStatus(current, status)) {
+      notify('انتقال حالة الطلب غير مسموح.', 'error');
+      return;
+    }
     const { error } = await supabase!.from('orders').update({ status }).eq('id', id);
     if (error) {
       notify('تعذر تحديث حالة الطلب.', 'error');
@@ -2433,6 +2456,30 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     notify('تم حفظ إعدادات المتجر.');
   };
 
+  const saveAdminPassword = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!supabase || passwordSaving) return;
+    setPasswordError('');
+    if (newPassword.length < 8) {
+      setPasswordError('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('تأكيد كلمة المرور غير مطابق.');
+      return;
+    }
+    setPasswordSaving(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setPasswordSaving(false);
+    if (error) {
+      setPasswordError(error.message || 'تعذر تحديث كلمة المرور.');
+      return;
+    }
+    setNewPassword('');
+    setConfirmPassword('');
+    notify('تم تحديث كلمة مرور الإدارة.');
+  };
+
   const totalRevenue = orders
     .filter((o) => o.status === 'delivered')
     .reduce((n, o) => n + Number(o.total_iqd), 0);
@@ -2664,7 +2711,38 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     );
 
   const tabTitle =
-    tab === 'overview' ? 'نظرة عامة' : tab === 'products' ? 'المنتجات' : tab === 'orders' ? 'الطلبات' : tab === 'coupons' ? 'أكواد الخصم' : 'الإعدادات';
+    tab === 'overview'
+      ? 'نظرة عامة'
+      : tab === 'products'
+        ? 'المنتجات'
+        : tab === 'orders'
+          ? 'الطلبات'
+          : tab === 'customers'
+            ? 'العملاء'
+            : tab === 'coupons'
+              ? 'أكواد الخصم'
+              : tab === 'reports'
+                ? 'التقارير'
+                : tab === 'security'
+                  ? 'الأمان'
+                  : 'الإعدادات';
+  const activeOrderValue = orders
+    .filter((o) => !['cancelled', 'returned'].includes(o.status))
+    .reduce((sum, o) => sum + Number(o.total_iqd || 0), 0);
+  const totalDiscounts = orders
+    .filter((o) => !['cancelled', 'returned'].includes(o.status))
+    .reduce((sum, o) => sum + Number(o.discount_iqd || 0), 0);
+  const totalDeliveryCollected = orders
+    .filter((o) => !['cancelled', 'returned'].includes(o.status))
+    .reduce((sum, o) => sum + Number(o.delivery_fee_iqd || 0), 0);
+  const customerRows = customers.filter((c) => {
+    const q = customerQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(c.full_name || '').toLowerCase().includes(q) ||
+      String(c.phone || '').toLowerCase().includes(q)
+    );
+  });
   const uploadedImages = editing?.images?.filter((x) => !x.startsWith('/at-silver-hero')) || [];
 
   return (
@@ -2700,12 +2778,36 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
             <ShoppingBag size={18} /><span>الطلبات</span>{newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
           </button>
           <button
+            className={tab === 'customers' ? 'is-active' : ''}
+            aria-current={tab === 'customers' ? 'page' : undefined}
+            aria-label="العملاء"
+            onClick={() => setTab('customers')}
+          >
+            <Heart size={18} /><span>العملاء</span>
+          </button>
+          <button
             className={tab === 'coupons' ? 'is-active' : ''}
             aria-current={tab === 'coupons' ? 'page' : undefined}
             aria-label="أكواد الخصم"
             onClick={() => setTab('coupons')}
           >
             <Ticket size={18} /><span>أكواد الخصم</span>
+          </button>
+          <button
+            className={tab === 'reports' ? 'is-active' : ''}
+            aria-current={tab === 'reports' ? 'page' : undefined}
+            aria-label="التقارير"
+            onClick={() => setTab('reports')}
+          >
+            <LayoutDashboard size={18} /><span>التقارير</span>
+          </button>
+          <button
+            className={tab === 'security' ? 'is-active' : ''}
+            aria-current={tab === 'security' ? 'page' : undefined}
+            aria-label="الأمان"
+            onClick={() => setTab('security')}
+          >
+            <ShieldCheck size={18} /><span>الأمان</span>
           </button>
           <button
             className={tab === 'settings' ? 'is-active' : ''}
@@ -3296,6 +3398,202 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 <p className="admin-empty">لا توجد أكواد خصم حتى الآن.</p>
               )}
             </div>
+          </>
+        )}
+
+        {tab === 'customers' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>العملاء</h1>
+                <p>العملاء المسجّلون عند الطلبات، مع عدد طلبات كل عميلة.</p>
+              </div>
+            </div>
+            <div className="admin-panel">
+              <div className="admin-products-tools">
+                <input
+                  type="search"
+                  aria-label="البحث في العملاء"
+                  placeholder="ابحث بالاسم أو رقم الهاتف"
+                  value={customerQuery}
+                  onChange={(e) => setCustomerQuery(e.target.value)}
+                />
+              </div>
+              {customerRows.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>الاسم</th>
+                        <th>الهاتف</th>
+                        <th>الطلبات</th>
+                        <th>التسجيل</th>
+                        <th>تواصل</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {customerRows.map((c) => {
+                        const orderCount = orders.filter((o) => o.phone === c.phone).length;
+                        const wa = normalizeWhatsAppPhone(c.phone);
+                        return (
+                          <tr key={c.id}>
+                            <td>{c.full_name}</td>
+                            <td dir="ltr">{c.phone}</td>
+                            <td>{formatCount(orderCount)}</td>
+                            <td>{new Date(c.created_at).toLocaleDateString('ar-IQ')}</td>
+                            <td>
+                              {wa ? (
+                                <a className="order-view" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">
+                                  واتساب
+                                </a>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا يوجد عملاء بعد؛ يُسجَّل العميل تلقائياً عند أول طلب.</p>
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'reports' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>التقارير</h1>
+                <p>ملخص مالي من الطلبات الحقيقية دون احتساب الطلبات الملغاة أو المرتجعة.</p>
+              </div>
+            </div>
+            <div className="stats-grid">
+              <div><span>قيمة الطلبات النشطة</span><b>{formatIQD(activeOrderValue)}</b><ShoppingBag size={18} /></div>
+              <div><span>إيرادات الطلبات الموصلة</span><b>{formatIQD(totalRevenue)}</b><CheckCircle2 size={18} /></div>
+              <div><span>إجمالي الخصومات</span><b>{formatIQD(totalDiscounts)}</b><Ticket size={18} /></div>
+              <div><span>رسوم التوصيل المحصلة</span><b>{formatIQD(totalDeliveryCollected)}</b><Truck size={18} /></div>
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>المبيعات حسب المحافظة</h2>
+                  <p>عدد الطلبات المؤكدة والمكتملة وإجمالي المبيعات لكل محافظة.</p>
+                </div>
+                {govReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportGovCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {govReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table gov-report">
+                    <thead>
+                      <tr>
+                        <th>المحافظة</th>
+                        <th>طلبات مؤكدة</th>
+                        <th>طلبات مكتملة</th>
+                        <th>إجمالي المبيعات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {govReport.map((row) => (
+                        <tr key={row.governorate}>
+                          <td>{row.governorate}</td>
+                          <td>{formatCount(row.confirmed)}</td>
+                          <td>{formatCount(row.delivered)}</td>
+                          <td><b>{formatIQD(row.sales)}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">تظهر التقارير بعد تسجيل الطلبات.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>آخر الطلبات</h2>
+                  <p>أحدث عشرة طلبات مسجلة في المتجر.</p>
+                </div>
+              </div>
+              {orders.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>رقم الطلب</th>
+                        <th>العميلة</th>
+                        <th>الإجمالي</th>
+                        <th>الحالة</th>
+                        <th>التاريخ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orders.slice(0, 10).map((o) => (
+                        <tr key={o.id}>
+                          <td dir="ltr">{o.order_number}</td>
+                          <td>{o.customer_name}</td>
+                          <td>{formatIQD(Number(o.total_iqd))}</td>
+                          <td>{ORDER_STATUS[o.status]?.label || o.status}</td>
+                          <td>{new Date(o.created_at).toLocaleDateString('ar-IQ')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات مسجلة حتى الآن.</p>
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'security' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>الأمان</h1>
+                <p>تحديث كلمة مرور حساب الإدارة المسجّل حالياً.</p>
+              </div>
+            </div>
+            <form className="admin-panel settings-form" onSubmit={saveAdminPassword}>
+              <label>
+                كلمة المرور الجديدة
+                <input
+                  type="password"
+                  minLength={8}
+                  required
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </label>
+              <label>
+                تأكيد كلمة المرور
+                <input
+                  type="password"
+                  minLength={8}
+                  required
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </label>
+              {passwordError && <div className="form-error" role="alert">{passwordError}</div>}
+              <button className="button dark" disabled={passwordSaving}>
+                {passwordSaving ? 'جارٍ الحفظ...' : 'تحديث كلمة المرور'}
+              </button>
+              <small className="settings-note">
+                تُحدَّث كلمة المرور مباشرة في حساب Supabase Auth الحالي؛ لا تُخزَّن في ملفات الموقع.
+              </small>
+            </form>
           </>
         )}
 
@@ -3890,7 +4188,9 @@ function OrderTable({
                     value={o.status}
                     onChange={(e) => onStatus(o.id, e.target.value)}
                   >
-                    {Object.entries(labels).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
+                    {nextOrderStatuses(o.status).map((value) => (
+                      <option key={value} value={value}>{labels[value]?.label || value}</option>
+                    ))}
                   </select>
                 </td>
                 <td><button className="order-view" onClick={() => openDetail(o)}>عرض</button></td>
@@ -4099,7 +4399,7 @@ function OrderTracking({
     e.preventDefault();
     if (loading) return;
     const cleanNumber = orderNumber.trim();
-    const cleanPhone = phone.replace(/[\s-]/g, '');
+    const cleanPhone = normalizeIraqiPhone(phone);
     setPhoneError('');
     setError('');
     setResult(null);
@@ -4107,7 +4407,7 @@ function OrderTracking({
       setError('أدخلي رقم الطلب.');
       return;
     }
-    if (!/^07[0-9]{9}$/.test(cleanPhone)) {
+    if (!isIraqiPhone(cleanPhone)) {
       setPhoneError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
       return;
     }

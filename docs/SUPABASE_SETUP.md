@@ -1,0 +1,46 @@
+# AT SILVER — SUPABASE SETUP & MAINTENANCE
+
+## Project facts
+
+- Supabase project: `at-silver-store` (URL recorded in Vercel env; public client key only in browser code).
+- Admin login is a Supabase Auth user with `profiles.role = 'admin'`.
+- Customer login uses phone-derived emails `<digits>@customers.atsilver`.
+
+## Migrations
+
+All files in `supabase/migrations/` are ordered chronologically and were applied to production through `202612260001_show_prices_toggle.sql`.
+
+### Pending migrations (prepared, NOT applied — require owner approval)
+
+1. `202612270001_place_order_dedupe.sql` — aggregates duplicate cart lines per product, validates UUID/quantity inputs, deterministic row locking, one order item per product, returned orders excluded from once-per-customer coupon reuse.
+2. `202612270002_order_lifecycle.sql` — adds `returned` status, enforces valid status transitions via trigger, restores stock on cancel/return.
+
+**Before applying:** test all migrations in order on a disposable Supabase project/branch. Confirm the existing status constraint name is `orders_status_check`; if different, adjust the `drop constraint` line.
+
+## RLS summary
+
+- Catalog active rows are public; admin writes require `is_store_admin()`.
+- Orders, order items and status history are admin-managed; guest/customer access is through validated RPCs only.
+- Customer-owned tables use `auth.uid()` ownership. Customer carts are also readable by admins for the saved-carts section.
+- Storage bucket `product-images`: public read, admin-only writes, 8 MB max, JPEG/PNG/WebP.
+
+## Storage & images
+
+- Existing catalog images are repo-served static files under `public/products/instagram/` and `public/products/highlights/`.
+- New admin-uploaded images go to the `product-images` bucket.
+- Deleting a product does not delete uploaded storage objects automatically; review unused files periodically.
+
+## Admin account creation
+
+1. Create an Auth user in Supabase with the store team email and a strong password.
+2. Insert/update the user's `profiles` row `role = 'admin'`.
+3. Do not store admin passwords in the repository. Change the password from the store's **الأمان** tab when needed.
+
+## Backups & retention
+
+- Confirm Supabase plan backup retention/PITR status in the Supabase dashboard (not verified in this mission).
+- Before applying future destructive migrations, take a manual backup/snapshot.
+
+## Catalog import script
+
+`scripts/seed-instagram-products.mjs` can import/update Instagram grid and highlight products. It needs admin credentials supplied via environment variables at run time only (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`) and is idempotent by slug. Re-running resets product fields for imported slugs to script defaults — avoid running it after manual price/stock edits unless intended.

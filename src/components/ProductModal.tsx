@@ -7,6 +7,7 @@ import {
   categories, formatCount, formatIQD, formatStorePrice, isStoryImage, pieceCount, pricesHiddenNow, type Product,
 } from '../data';
 import { supabase } from '../lib/supabase';
+import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
 import { formatStars, formatAvg, imgFocusStyle, type RatingStat } from './ProductCard';
 
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
@@ -110,6 +111,37 @@ export default function ProductModal({
     };
   }, [p.id]);
 
+  useEffect(() => {
+    const script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.id = 'product-structured-data';
+    const productUrl = `${window.location.origin}/?product=${encodeURIComponent(p.slug)}`;
+    const data: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: p.name,
+      sku: p.sku,
+      description: p.description,
+      image: [new URL(imageUrl(p), window.location.origin).href],
+      category: category?.name,
+      brand: { '@type': 'Brand', name: 'AT SILVER' },
+      url: productUrl,
+    };
+    if (!pricesHiddenNow()) {
+      data.offers = {
+        '@type': 'Offer',
+        priceCurrency: 'IQD',
+        price: p.price_iqd,
+        availability: p.stock_quantity > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        url: productUrl,
+      };
+    }
+    script.textContent = JSON.stringify(data);
+    document.getElementById('product-structured-data')?.remove();
+    document.head.appendChild(script);
+    return () => script.remove();
+  }, [p.id, p.slug, p.name, p.description, p.sku, p.price_iqd, p.stock_quantity, category?.name]);
+
   const related = products
     .filter((x) => x.category_id === p.category_id && x.id !== p.id)
     .sort(
@@ -122,8 +154,8 @@ export default function ProductModal({
   const submitStockAlert = async (e: FormEvent) => {
     e.preventDefault();
     if (alertLoading) return;
-    const cleanPhone = alertPhone.replace(/[\s-]/g, '');
-    if (!/^07[0-9]{9}$/.test(cleanPhone)) {
+    const cleanPhone = normalizeIraqiPhone(alertPhone);
+    if (!isIraqiPhone(cleanPhone)) {
       setAlertError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
       return;
     }
@@ -162,12 +194,12 @@ export default function ProductModal({
       return;
     }
     const cleanNumber = reviewOrder.trim();
-    const cleanPhone = reviewPhone.replace(/[\s-]/g, '');
+    const cleanPhone = normalizeIraqiPhone(reviewPhone);
     if (!cleanNumber) {
       setReviewError('أدخلي رقم الطلب.');
       return;
     }
-    if (!/^07[0-9]{9}$/.test(cleanPhone)) {
+    if (!isIraqiPhone(cleanPhone)) {
       setReviewError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
       return;
     }

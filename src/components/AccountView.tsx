@@ -3,6 +3,7 @@ import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart, MapPin, Ro
 import { formatIQD, pieceCount, pricesHiddenNow, type Product } from '../data';
 import { ORDER_STATUS, type OrderItemRef } from '../types';
 import { supabase } from '../lib/supabase';
+import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
 import ProductCard, { formatStars, type RatingStat } from './ProductCard';
 import AddressesView from './AddressesView';
 
@@ -343,8 +344,8 @@ export default function AccountView({
   const requestPhoneChange = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
-    const clean = newPhone.replace(/[\s-]/g, '');
-    if (!/^07[0-9]{9}$/.test(clean)) {
+    const clean = normalizeIraqiPhone(newPhone);
+    if (!isIraqiPhone(clean)) {
       setPhoneError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
       return;
     }

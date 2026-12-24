@@ -73,4 +73,5 @@ export const ORDER_STATUS: Record<string, { label: string; bg: string; text: str
   shipped: { label: 'تم الشحن', bg: 'bg-indigo-100', text: 'text-indigo-800' },
   delivered: { label: 'تم التوصيل', bg: 'bg-emerald-100', text: 'text-emerald-800' },
   cancelled: { label: 'ملغي', bg: 'bg-rose-100', text: 'text-rose-800' },
+  returned: { label: 'مرتجع', bg: 'bg-stone-100', text: 'text-stone-800' },
 };

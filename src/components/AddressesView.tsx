@@ -3,6 +3,7 @@ import { ArrowRight, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { governorates } from '../data';
 import type { CustomerAddress } from '../types';
 import { supabase } from '../lib/supabase';
+import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
 
 type AddressForm = {
   name: string;
@@ -124,7 +125,7 @@ export default function AddressesView({ defaultName = '', defaultPhone = '', onB
     if (!supabase || !sessionUserId || saving) return;
     const clean = {
       name: form.name.trim(),
-      phone: form.phone.replace(/[\s-]/g, ''),
+      phone: normalizeIraqiPhone(form.phone),
       governorate: form.gov,
       city: form.city.trim(),
       address: form.address.trim(),
@@ -133,7 +134,7 @@ export default function AddressesView({ defaultName = '', defaultPhone = '', onB
       setFormError('أدخلي اسماً من ثلاثة أحرف على الأقل.');
       return;
     }
-    if (!/^07[0-9]{9}$/.test(clean.phone)) {
+    if (!isIraqiPhone(clean.phone)) {
       setFormError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
       return;
     }

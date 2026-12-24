@@ -2,6 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { X, ArrowLeft, ShieldCheck, MapPin } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { governorates, formatCount, formatIQD, isStoryImage, pricesHiddenNow } from '../data';
+import {
+  calculateOrderTotal,
+  deliveryFeeFor,
+  isIraqiPhone,
+  normalizeIraqiPhone,
+} from '../lib/commerce.js';
 import type { CartLine, CustomerAddress } from '../types';
 
 type CheckoutProps = {
@@ -39,8 +45,7 @@ export default function Checkout({
   const [giftMessage, setGiftMessage] = useState('');
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const baseDeliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
-  const deliveryFee =
-    freeShippingThreshold > 0 && subtotal >= freeShippingThreshold ? 0 : baseDeliveryFee;
+  const deliveryFee = deliveryFeeFor(subtotal, freeShippingThreshold, baseDeliveryFee);
   const [phoneError, setPhoneError] = useState('');
   const [coupon, setCoupon] = useState('');
   const [couponCode, setCouponCode] = useState('');
@@ -83,7 +88,7 @@ export default function Checkout({
   };
 
   const discount = couponDiscount ?? 0;
-  const total = Math.max(0, subtotal - discount + deliveryFee);
+  const total = calculateOrderTotal(subtotal, discount, deliveryFee);
 
   const applyCoupon = async () => {
     if (checkingCoupon || loading) return;
@@ -103,7 +108,7 @@ export default function Checkout({
       const { data, error } = await supabase.rpc('check_coupon', {
         p_code: code,
         p_subtotal: subtotal,
-        p_phone: form.phone.replace(/[\s-]/g, '') || null,
+        p_phone: normalizeIraqiPhone(form.phone) || null,
       });
       if (error) {
         setCouponDiscount(null);
@@ -131,8 +136,8 @@ export default function Checkout({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const phone = form.phone.replace(/[\s-]/g, '');
-    if (!/^07[0-9]{9}$/.test(phone)) {
+    const phone = normalizeIraqiPhone(form.phone);
+    if (!isIraqiPhone(phone)) {
       setPhoneError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
       return;
     }

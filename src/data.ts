@@ -1,3 +1,5 @@
+import { formatIQD } from './lib/commerce.js';
+export { formatIQD };
 export type Category = {id:string;name:string;slug:string;sort_order?:number};
 export type Product = {id:string;name:string;slug:string;description:string;price_iqd:number;compare_at_iqd?:number|null;category_id:string;category?:Category;images:string[];stock_quantity:number;sku:string;weight_g?:number|null;size?:string|null;origin_verified:boolean;is_featured:boolean;is_new:boolean;is_active?:boolean;created_at?:string;img_pos?:string|null;img_zoom?:number|null};
 export const categories:Category[]=[
@@ -27,7 +29,6 @@ export const demoProducts:Product[]=[
   {id:'p17',name:'أقراط جنكة ولؤلؤة',slug:'ginkgo-pearl-earrings',description:'أقراط بورقتي جنكة مرصعتين ولؤلؤة صغيرة.',price_iqd:69000,category_id:'earrings',images:['/products/earrings-30.jpg'],stock_quantity:6,sku:'DEMO-EA-017',origin_verified:false,is_featured:false,is_new:true,img_pos:'center bottom',img_zoom:2.6},
 ];
 export const governorates=['بغداد','البصرة','نينوى','أربيل','النجف','كربلاء','السليمانية','ذي قار','ديالى','الأنبار','بابل','كركوك','واسط','صلاح الدين','القادسية','ميسان','المثنى','دهوك'];
-export const formatIQD=(value:number)=>`${new Intl.NumberFormat('ar-IQ',{maximumFractionDigits:0}).format(value)} د.ع`;
 // يتحكم إعداد «إظهار الأسعار في المتجر» من لوحة الإدارة في إظهار الأسعار أو إخفائها.
 let pricesHidden = true;
 export const setPricesHidden = (hidden: boolean) => {

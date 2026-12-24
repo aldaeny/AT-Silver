@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { ORDER_STATUS, type OrderItemRef, type TrackResult } from '../types';
 import { supabase } from '../lib/supabase';
+import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
 
 export default function TrackView({ onReorder }: { onReorder: (items: OrderItemRef[]) => void }) {
   const params = new URLSearchParams(window.location.search);
@@ -16,7 +17,7 @@ export default function TrackView({ onReorder }: { onReorder: (items: OrderItemR
     e.preventDefault();
     if (loading) return;
     const cleanNumber = orderNumber.trim();
-    const cleanPhone = phone.replace(/[\s-]/g, '');
+    const cleanPhone = normalizeIraqiPhone(phone);
     setPhoneError('');
     setError('');
     setResult(null);
@@ -24,7 +25,7 @@ export default function TrackView({ onReorder }: { onReorder: (items: OrderItemR
       setError('أدخلي رقم الطلب.');
       return;
     }
-    if (!/^07[0-9]{9}$/.test(cleanPhone)) {
+    if (!isIraqiPhone(cleanPhone)) {
       setPhoneError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
       return;
     }
