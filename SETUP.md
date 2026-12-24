@@ -20,7 +20,11 @@ npx supabase db push
 
 ### استيراد كتالوج إنستغرام
 
-- يستورد `scripts/seed-instagram-products.mjs` قطع الحساب المحفوظة صورها في `public/products/instagram/` إلى جدول `products` مع تصنيفها وسعرها ومخزونها. يحتاج متغيرَي بيئة لحساب مسؤول: `SEED_ADMIN_EMAIL` و`SEED_ADMIN_PASSWORD` (ويعيد استخدام `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY`)، ثم يُشغَّل بـ `node scripts/seed-instagram-products.mjs`. إعادة تشغيله آمنة لأن الصفوف تُطابق بالـ`slug`، ويمكن ربطه بخطوة البناء مؤقتاً عند النشر على Vercel ثم إلغاء المتغيرين.
+- يستورد `scripts/seed-instagram-products.mjs` قطع الحساب المحفوظة صورها في `public/products/instagram/` و`public/products/highlights/` (هايلايت الحساب) إلى جدول `products` مع تصنيفها وسعرها ومخزونها. يحتاج متغيرَي بيئة لحساب مسؤول: `SEED_ADMIN_EMAIL` و`SEED_ADMIN_PASSWORD` (ويعيد استخدام `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY`)، ثم يُشغَّل بـ `node scripts/seed-instagram-products.mjs`. إعادة تشغيله آمنة لأن الصفوف تُطابق بالـ`slug`، ويمكن ربطه بخطوة البناء مؤقتاً عند النشر على Vercel ثم إلغاء المتغيرين.
+
+### إخفاء الأسعار مؤقتاً
+
+- الأسعار مخفية حالياً عن واجهة المتجر (البطاقات، نافذة المنتج، البحث، المقارنة، الحقيبة، إتمام الطلب، الحساب والمشاركة) عبر الثابت `HIDE_PRICES` في `src/data.ts`، وتظهر مكانها عبارة «السعر عند الطلب». تبقى الأسعار محفوظة في قاعدة البيانات وظاهرة في لوحة الإدارة، ولإظهارها من جديد غيّري `HIDE_PRICES` إلى `false` وأعيدي النشر. صور الهايلايت الطولية تُعرض كاملة داخل إطار داكن عبر صنف `story-fit` في `src/styles.css`.
 
 ### التقييمات والحقيبة
 
