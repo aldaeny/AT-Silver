@@ -63,4 +63,6 @@ Test and apply the two prepared migrations on a disposable Supabase project, the
 
 ## Commits
 
-- Code, migrations, tests, SEO and documentation commits are listed in the handoff message (this file's metadata commit follows the main hardening commit).
+- `ce41a06` — `Harden commerce rules, order lifecycle, tests, SEO, and admin sections` (main): all code, migrations, tests, SEO, reports and docs. Committed locally on `main`; **not pushed and not deployed** (awaiting owner approval).
+- A docs-only follow-up commit records this SHA in the final report.
+- Latest known pushed/deployed production commit before this mission: `bc885db` (production `https://atsilver.vercel.app`).
