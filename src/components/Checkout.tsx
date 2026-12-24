@@ -103,6 +103,7 @@ export default function Checkout({
       const { data, error } = await supabase.rpc('check_coupon', {
         p_code: code,
         p_subtotal: subtotal,
+        p_phone: form.phone.replace(/[\s-]/g, '') || null,
       });
       if (error) {
         setCouponDiscount(null);

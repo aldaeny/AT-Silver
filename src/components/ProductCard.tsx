@@ -40,6 +40,7 @@ interface ProductCardProps {
   onCompare: () => void;
   onOpen: () => void;
   onAdd: () => void;
+  showDiscount?: boolean;
 }
 
 export default function ProductCard({
@@ -51,10 +52,15 @@ export default function ProductCard({
   onCompare,
   onOpen,
   onAdd,
+  showDiscount = false,
 }: ProductCardProps) {
   const cat = categories.find((c) => c.id === p.category_id);
   const imageUrl = (product: Product) => product.images?.[0] || '/products/necklace-22.jpg';
   const altImage = p.images?.[1];
+  const discountPercent =
+    showDiscount && typeof p.compare_at_iqd === 'number' && p.compare_at_iqd > p.price_iqd
+      ? Math.max(1, Math.round((1 - p.price_iqd / p.compare_at_iqd) * 100))
+      : 0;
   const favRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
 
@@ -92,6 +98,9 @@ export default function ProductCard({
           )}
         </button>
         {p.is_new && <span className="badge-new">جديد</span>}
+        {discountPercent > 0 && (
+          <span className="badge-discount">خصم {formatCount(discountPercent)}%</span>
+        )}
         <button
           ref={favRef}
           className={`fav-btn ${favorite ? 'is-fav' : ''}`}

@@ -48,6 +48,15 @@ type HomeReview = {
   created_at: string;
 };
 
+type SavedCart = {
+  userId: string;
+  name: string;
+  phone: string;
+  items: { name: string; qty: number }[];
+  total: number;
+  updatedAt: string;
+};
+
 function App() {
   const [products, setProducts] = useState<Product[]>(supabase ? [] : demoProducts);
   const [dataError, setDataError] = useState('');
@@ -78,6 +87,16 @@ function App() {
       const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
       return Array.isArray(stored)
         ? stored.filter((value): value is string => typeof value === 'string').slice(0, 3)
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('ats-recently-viewed') || '[]');
+      return Array.isArray(stored)
+        ? stored.filter((value): value is string => typeof value === 'string').slice(0, 6)
         : [];
     } catch {
       return [];
@@ -301,6 +320,26 @@ function App() {
     localStorage.setItem('ats-compare', JSON.stringify(compareIds));
   }, [compareIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('ats-recently-viewed', JSON.stringify(recentlyViewed));
+    } catch {
+      /* التخزين غير متاح */
+    }
+  }, [recentlyViewed]);
+
+  useEffect(() => {
+    const id = selected?.id;
+    if (!id) return;
+    setRecentlyViewed((list) => {
+      const next = [id, ...list.filter((value) => value !== id)].slice(0, 6);
+      if (next.length === list.length && next.every((value, index) => value === list[index])) {
+        return list;
+      }
+      return next;
+    });
+  }, [selected?.id]);
+
   const loadProducts = async () => {
     if (!supabase) return;
     setLoading(true);
@@ -454,6 +493,9 @@ function App() {
     sizeFilter === 'all' &&
     weightFilter === 'all';
 
+  const browseFiltersActive =
+    !isDefaultView || minPrice !== null || maxPrice !== null;
+
   const groupedByType = useMemo(() => {
     if (!isDefaultView) return [];
     const sortList = (list: Product[]) => {
@@ -489,6 +531,22 @@ function App() {
         .map((id) => products.find((p) => p.id === id))
         .filter((p): p is Product => Boolean(p)),
     [bestSellerIds, products],
+  );
+
+  const recentlyViewedProducts = useMemo(
+    () =>
+      recentlyViewed
+        .map((id) => products.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p)),
+    [recentlyViewed, products],
+  );
+
+  const saleProducts = useMemo(
+    () =>
+      products.filter(
+        (p) => typeof p.compare_at_iqd === 'number' && p.compare_at_iqd > p.price_iqd,
+      ),
+    [products],
   );
 
   const homeReviewsShown = useMemo(
@@ -1305,6 +1363,60 @@ function App() {
           </div>
         </section>
 
+        {recentlyViewedProducts.length > 0 && !browseFiltersActive && (
+          <section className="section recently-viewed" id="recently-viewed">
+            <Reveal className="section-head recently-viewed-head">
+              <div>
+                <h2>شوهدت مؤخراً</h2>
+                <span className="bestsellers-sub">آخر القطع التي فتحتها على هذا الجهاز</span>
+              </div>
+              <button type="button" className="link-btn" onClick={() => setRecentlyViewed([])}>
+                مسح السجل
+              </button>
+            </Reveal>
+            <Reveal className="product-grid" variant="stagger">
+              {recentlyViewedProducts.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  favorite={favorites.includes(p.id)}
+                  compared={compareIds.includes(p.id)}
+                  rating={ratingStats.get(p.id) || null}
+                  onFav={() => toggleFav(p.id)}
+                  onCompare={() => toggleCompare(p.id)}
+                  onOpen={() => openProduct(p)}
+                  onAdd={() => add(p)}
+                />
+              ))}
+            </Reveal>
+          </section>
+        )}
+
+        {saleProducts.length > 0 && (
+          <section className="section offers" id="offers">
+            <Reveal className="section-head bestsellers-head">
+              <h2>العروض</h2>
+              <span className="bestsellers-sub">قطع مختارة بأسعار مخفضة</span>
+            </Reveal>
+            <Reveal className="product-grid" variant="stagger">
+              {saleProducts.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  favorite={favorites.includes(p.id)}
+                  compared={compareIds.includes(p.id)}
+                  rating={ratingStats.get(p.id) || null}
+                  onFav={() => toggleFav(p.id)}
+                  onCompare={() => toggleCompare(p.id)}
+                  onOpen={() => openProduct(p)}
+                  onAdd={() => add(p)}
+                  showDiscount
+                />
+              ))}
+            </Reveal>
+          </section>
+        )}
+
         <section className="section bestsellers" id="bestsellers">
           <Reveal className="section-head bestsellers-head">
             <h2>الأكثر مبيعاً</h2>
@@ -1828,6 +1940,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const [adminReviews, setAdminReviews] = useState<any[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replySaving, setReplySaving] = useState<string | null>(null);
+  const [savedCartRows, setSavedCartRows] = useState<any[]>([]);
+  const [cartProfiles, setCartProfiles] = useState<Record<string, { name: string; phone: string }>>({});
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -1908,6 +2022,31 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       .order('created_at', { ascending: false })
       .then(({ data }) => {
         if (data) setAdminReviews(data);
+      });
+    supabase
+      .from('customer_carts')
+      .select('user_id, product_id, qty, updated_at, product:products(name, price_iqd, sku)')
+      .order('updated_at', { ascending: false })
+      .then(async ({ data }) => {
+        if (!data) return;
+        const client = supabase;
+        if (!client) return;
+        setSavedCartRows(data);
+        const ids = Array.from(new Set(data.map((row: any) => row.user_id).filter(Boolean)));
+        if (!ids.length) {
+          setCartProfiles({});
+          return;
+        }
+        const { data: profiles } = await client
+          .from('profiles')
+          .select('id, name, phone')
+          .in('id', ids);
+        const map: Record<string, { name: string; phone: string }> = {};
+        for (const profile of profiles || []) {
+          const row = profile as { id: string; name?: string | null; phone?: string | null };
+          map[row.id] = { name: row.name || '', phone: row.phone || '' };
+        }
+        setCartProfiles(map);
       });
   }, [user]);
 
@@ -2096,6 +2235,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     const expiresRaw = String(f.get('expires_at') || '').trim();
     const minOrderRaw = String(f.get('min_order_iqd') || '').trim();
     const minOrder = minOrderRaw === '' ? null : Number(minOrderRaw);
+    const oncePerCustomer = f.get('once_per_customer') === 'on';
     if (code.length < 2 || code.length > 40) {
       notify('أدخلي كوداً بين حرفين و40 حرفاً.', 'error');
       return;
@@ -2144,6 +2284,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
         expires_at: expiresAt,
         usage_limit: usageLimit,
         min_order_iqd: minOrder,
+        once_per_customer: oncePerCustomer,
         is_active: true,
       })
       .select()
@@ -2273,6 +2414,47 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       {},
     ),
   ).sort((a, b) => b.sales - a.sales || b.confirmed + b.delivered - (a.confirmed + a.delivered));
+  const savedCarts = Object.values(
+    savedCartRows.reduce<Record<string, SavedCart>>((acc, row) => {
+      const catalogProduct = products.find((p) => p.id === row.product_id);
+      const name = catalogProduct?.name || row.product?.name || 'قطعة';
+      const price = Number(catalogProduct?.price_iqd ?? row.product?.price_iqd) || 0;
+      const qty = Math.max(1, Math.floor(Number(row.qty) || 1));
+      const profile = cartProfiles[row.user_id];
+      const entry = acc[row.user_id] || {
+        userId: row.user_id,
+        name: profile?.name || 'عميلة',
+        phone: profile?.phone || '',
+        items: [],
+        total: 0,
+        updatedAt: row.updated_at || '',
+      };
+      entry.items.push({ name, qty });
+      entry.total += price * qty;
+      if (
+        row.updated_at &&
+        (!entry.updatedAt ||
+          new Date(row.updated_at).getTime() > new Date(entry.updatedAt).getTime())
+      ) {
+        entry.updatedAt = row.updated_at;
+      }
+      acc[row.user_id] = entry;
+      return acc;
+    }, {}),
+  ).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  const readyCartWaLink = (cart: SavedCart) => {
+    const digits = String(cart.phone || '').replace(/\D/g, '');
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const items = cart.items
+      .map((item) => `• ${item.name} × ${formatCount(item.qty)}`)
+      .join('\n');
+    const text =
+      `مرحباً ${cart.name}،\n` +
+      `لاحظنا أن لديكِ قطعاً محفوظة في حقيبتك في AT SILVER:\n${items}\n\n` +
+      `المجموع التقديري: ${formatIQD(cart.total)}\n` +
+      `أكملي طلبك من هنا: ${window.location.origin}/`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
   const exportGovCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
@@ -2574,6 +2756,54 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 </div>
               </div>
             </section>
+            <section className="admin-panel" id="admin-carts-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>سلات التسوق المحفوظة</h2>
+                  <p>سلات حسابات العميلات المحفوظة حالياً مع إمكانية مراسلتهن عبر واتساب.</p>
+                </div>
+              </div>
+              {savedCarts.length ? (
+                <div className="saved-carts-list">
+                  {savedCarts.map((cart) => (
+                    <div key={cart.userId} className="saved-cart-row">
+                      <div className="saved-cart-main">
+                        <b>{cart.name}</b>
+                        <span dir="ltr">{cart.phone || 'بدون رقم هاتف'}</span>
+                        <small>
+                          آخر تحديث: {new Date(cart.updatedAt).toLocaleString('ar-IQ')}
+                        </small>
+                      </div>
+                      <div className="saved-cart-items">
+                        {cart.items.map((item, index) => (
+                          <span key={`${item.name}-${index}`}>
+                            {item.name} × {formatCount(item.qty)}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="saved-cart-total">
+                        <small>المجموع التقديري</small>
+                        <b>{formatIQD(cart.total)}</b>
+                      </div>
+                      {cart.phone ? (
+                        <a
+                          className="button outline"
+                          href={readyCartWaLink(cart)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <MessageCircle size={16} /> مراسلة واتساب
+                        </a>
+                      ) : (
+                        <span className="saved-cart-nophone">لا يوجد رقم</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد سلات محفوظة حالياً.</p>
+              )}
+            </section>
             <section className="admin-panel">
               <div className="admin-panel-head">
                 <div>
@@ -2867,8 +3097,16 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                         {p.stock_quantity > 0 && p.stock_quantity <= 2 && (
                           <span className="low-stock-badge">مخزون منخفض</span>
                         )}
+                        <StockQuickEdit
+                          product={p}
+                          notify={notify}
+                          onUpdated={(updated) =>
+                            setProducts((list) =>
+                              list.map((item) => (item.id === updated.id ? updated : item)),
+                            )
+                          }
+                        />
                       </div>
-                      <span className={p.stock_quantity < 3 ? 'low-stock' : ''}>{formatCount(p.stock_quantity)} في المخزون</span>
                       <button aria-label={`تعديل ${p.name}`} onClick={() => setEditing(p)}>تعديل</button>
                       <button className="delete-btn" aria-label={`حذف ${p.name}`} onClick={() => deleteProduct(p)}>
                         <Trash2 size={17} />
@@ -2949,6 +3187,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                   <input name="expires_at" type="datetime-local" />
                 </label>
               </div>
+              <label className="coupon-once-option">
+                <input type="checkbox" name="once_per_customer" />
+                <span>استخدام مرة واحدة لكل عميلة</span>
+              </label>
               <button className="button dark">إنشاء الكود <Plus size={17} /></button>
             </form>
             <div className="admin-panel">
@@ -2968,6 +3210,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                         </span>
                         {coupon.min_order_iqd ? (
                           <span>الحد الأدنى للطلب: {formatIQD(Number(coupon.min_order_iqd))}</span>
+                        ) : null}
+                        {coupon.once_per_customer ? (
+                          <span>مرة واحدة لكل عميلة</span>
                         ) : null}
                         {coupon.expires_at ? (
                           <span>ينتهي: {new Date(coupon.expires_at).toLocaleString('ar-IQ')}</span>
@@ -3199,6 +3444,110 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+function StockQuickEdit({
+  product,
+  notify,
+  onUpdated,
+}: {
+  product: Product;
+  notify: (text: string, kind?: 'ok' | 'error') => void;
+  onUpdated: (product: Product) => void;
+}) {
+  const [value, setValue] = useState(String(product.stock_quantity));
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  useEffect(() => {
+    setValue(String(product.stock_quantity));
+  }, [product.id, product.stock_quantity]);
+
+  const save = async (raw: string | number) => {
+    if (!supabase || savingRef.current) return;
+    const text = String(raw).trim();
+    const next = Number(text);
+    if (text === '' || !Number.isFinite(next) || !Number.isInteger(next) || next < 0) {
+      notify('أدخلي كمية مخزون صحيحة.', 'error');
+      setValue(String(product.stock_quantity));
+      return;
+    }
+    if (next === product.stock_quantity) {
+      setValue(String(next));
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    const { data, error } = await supabase
+      .from('products')
+      .update({ stock_quantity: next, updated_at: new Date().toISOString() })
+      .eq('id', product.id)
+      .select('*,category:categories(*)')
+      .single();
+    savingRef.current = false;
+    setSaving(false);
+    if (error || !data) {
+      notify('تعذر تحديث المخزون. حاولي مرة أخرى.', 'error');
+      setValue(String(product.stock_quantity));
+      return;
+    }
+    setValue(String((data as Product).stock_quantity));
+    onUpdated(data as Product);
+    notify('تم تحديث المخزون.');
+  };
+
+  const bump = (delta: number) => {
+    if (savingRef.current) return;
+    const current = Number(value);
+    const base =
+      Number.isFinite(current) && Number.isInteger(current) && current >= 0
+        ? current
+        : product.stock_quantity;
+    const next = Math.max(0, base + delta);
+    setValue(String(next));
+    void save(next);
+  };
+
+  return (
+    <div className="stock-quick-edit" aria-busy={saving}>
+      <button
+        type="button"
+        aria-label={`إنقاص مخزون ${product.name}`}
+        disabled={saving || Number(value) <= 0}
+        onClick={() => bump(-1)}
+      >
+        <Minus size={14} />
+      </button>
+      <input
+        type="number"
+        min="0"
+        step="1"
+        inputMode="numeric"
+        aria-label={`كمية مخزون ${product.name}`}
+        value={value}
+        disabled={saving}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={(e) => {
+          void save(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+      <button
+        type="button"
+        aria-label={`زيادة مخزون ${product.name}`}
+        disabled={saving}
+        onClick={() => bump(1)}
+      >
+        <Plus size={14} />
+      </button>
+      {saving ? <small>جارٍ الحفظ...</small> : null}
     </div>
   );
 }
