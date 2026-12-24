@@ -1961,6 +1961,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     const limitRaw = String(f.get('usage_limit') || '').trim();
     const usageLimit = limitRaw === '' ? null : Number(limitRaw);
     const expiresRaw = String(f.get('expires_at') || '').trim();
+    const minOrderRaw = String(f.get('min_order_iqd') || '').trim();
+    const minOrder = minOrderRaw === '' ? null : Number(minOrderRaw);
     if (code.length < 2 || code.length > 40) {
       notify('أدخلي كوداً بين حرفين و40 حرفاً.', 'error');
       return;
@@ -1984,6 +1986,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       notify('حد الاستخدام يجب أن يكون رقماً صحيحاً موجباً.', 'error');
       return;
     }
+    if (
+      minOrder !== null &&
+      (!Number.isFinite(minOrder) || !Number.isInteger(minOrder) || minOrder <= 0)
+    ) {
+      notify('الحد الأدنى للطلب يجب أن يكون رقماً صحيحاً موجباً.', 'error');
+      return;
+    }
     let expiresAt: string | null = null;
     if (expiresRaw) {
       const date = new Date(expiresRaw);
@@ -2001,6 +2010,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
         discount_value: discountValue,
         expires_at: expiresAt,
         usage_limit: usageLimit,
+        min_order_iqd: minOrder,
         is_active: true,
       })
       .select()
@@ -2654,7 +2664,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
             </div>
             <form className="admin-panel settings-form coupon-admin-form" onSubmit={createCoupon}>
               <div className="admin-panel-head">
-                <div><h2>إنشاء كود خصم</h2><p>حددي قيمة الخصم ومدة استخدامه.</p></div>
+                <div><h2>إنشاء كود خصم</h2><p>حددي قيمة الخصم ومدته والحد الأدنى للطلب عند الحاجة.</p></div>
               </div>
               <div className="form-row">
                 <label>الكود<input name="code" required minLength={2} maxLength={40} placeholder="WELCOME10" dir="ltr" /></label>
@@ -2673,10 +2683,23 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                   <input name="usage_limit" type="number" min="1" step="1" inputMode="numeric" placeholder="بلا حد" />
                 </label>
               </div>
-              <label>
-                تاريخ الانتهاء <span className="optional">اختياري</span>
-                <input name="expires_at" type="datetime-local" />
-              </label>
+              <div className="form-row">
+                <label>
+                  الحد الأدنى للطلب <span className="optional">اختياري</span>
+                  <input
+                    name="min_order_iqd"
+                    type="number"
+                    min="1"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="بلا حد"
+                  />
+                </label>
+                <label>
+                  تاريخ الانتهاء <span className="optional">اختياري</span>
+                  <input name="expires_at" type="datetime-local" />
+                </label>
+              </div>
               <button className="button dark">إنشاء الكود <Plus size={17} /></button>
             </form>
             <div className="admin-panel">
@@ -2694,6 +2717,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                           الاستخدامات: {formatCount(Number(coupon.used_count))}
                           {coupon.usage_limit ? ` / ${formatCount(Number(coupon.usage_limit))}` : ''}
                         </span>
+                        {coupon.min_order_iqd ? (
+                          <span>الحد الأدنى للطلب: {formatIQD(Number(coupon.min_order_iqd))}</span>
+                        ) : null}
                         {coupon.expires_at ? (
                           <span>ينتهي: {new Date(coupon.expires_at).toLocaleString('ar-IQ')}</span>
                         ) : null}

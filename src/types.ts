@@ -58,6 +58,7 @@ export type Coupon = {
   discount_value: number;
   expires_at: string | null;
   usage_limit: number | null;
+  min_order_iqd?: number | null;
   used_count: number;
   is_active: boolean;
   created_at?: string;
