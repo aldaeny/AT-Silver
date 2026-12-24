@@ -9,6 +9,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
 import { formatStars, formatAvg, imgFocusStyle, type RatingStat } from './ProductCard';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
 
@@ -66,15 +67,16 @@ export default function ProductModal({
   const [productReviews, setProductReviews] = useState<ProductReviewItem[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
   const swipeStart = useRef<number | null>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const fullscreenRef = useRef<HTMLDivElement>(null);
   const category = categories.find((c) => c.id === p.category_id);
   const images = p.images?.length ? p.images : [imageUrl(p)];
 
+  useFocusTrap(true, modalRef, onClose, '.modal-close');
+  useFocusTrap(fullscreen, fullscreenRef, () => setFullscreen(false), '.photo-full-close');
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (fullscreen) setFullscreen(false);
-        else onClose();
-      }
       if (fullscreen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && images.length > 1) {
         e.preventDefault();
         setPhoto((i) => (e.key === 'ArrowLeft' ? (i + 1) % images.length : (i - 1 + images.length) % images.length));
@@ -82,7 +84,7 @@ export default function ProductModal({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, fullscreen, images.length]);
+  }, [fullscreen, images.length]);
 
   useEffect(() => {
     if (!openAlertBox) return;
@@ -230,11 +232,12 @@ export default function ProductModal({
   };
 
   return (
-    <div className="modal-scrim" onMouseDown={onClose} role="presentation">
+    <div className="modal-scrim" ref={modalRef} onMouseDown={onClose} role="presentation">
       <div
         className="product-modal"
         role="dialog"
         aria-modal="true"
+        aria-hidden={fullscreen || undefined}
         aria-labelledby="product-title"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -599,9 +602,10 @@ export default function ProductModal({
       {fullscreen && (
         <div
           className="photo-full"
+          ref={fullscreenRef}
           role="dialog"
           aria-modal="true"
-          aria-label="عرض الصورة بملء الشاشة"
+          aria-label="صورة المنتج بملء الشاشة"
           onClick={() => setFullscreen(false)}
         >
           <img src={images[photo] || imageUrl(p)} alt={p.name} style={imgFocusStyle(p)} />

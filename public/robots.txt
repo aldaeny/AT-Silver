@@ -3,5 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /admin/
 Disallow: /account
-Sitemap: https://atsilver.vercel.app/sitemap.xml
-
+Sitemap: https://at-silver.store/sitemap.xml

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { X, ArrowLeft, ShieldCheck, MapPin } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { governorates, formatCount, formatIQD, isStoryImage, pricesHiddenNow } from '../data';
@@ -10,6 +10,7 @@ import {
   normalizeIraqiPhone,
 } from '../lib/commerce.js';
 import type { CartLine, CustomerAddress } from '../types';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type CheckoutProps = {
   cart: CartLine[];
@@ -59,6 +60,9 @@ export default function Checkout({
   const [couponError, setCouponError] = useState('');
   const [couponMessage, setCouponMessage] = useState('');
   const [checkingCoupon, setCheckingCoupon] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(true, dialogRef, onClose, 'input:not([disabled])');
 
   useEffect(() => {
     const client = supabase;
@@ -174,6 +178,7 @@ export default function Checkout({
     <div className="modal-scrim" onMouseDown={onClose} role="presentation">
       <div
         className="checkout-modal"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="checkout-title"

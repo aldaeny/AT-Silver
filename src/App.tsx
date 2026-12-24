@@ -33,6 +33,7 @@ import { SearchBox } from './components/SearchBox';
 import { formatStars, formatAvg, type RatingStat } from './components/ProductCard';
 import ThemeToggle from './components/ThemeToggle';
 import TrustStrip from './components/TrustStrip';
+import { useFocusTrap } from './hooks/useFocusTrap';
 
 const CompareView = lazy(() => import('./components/CompareView'));
 const Checkout = lazy(() => import('./components/Checkout'));
@@ -103,6 +104,8 @@ type SavedCart = {
 function App() {
   const [theme, setTheme] = useState<Theme>(() => initTheme());
   const themeTransitionTimer = useRef<number | null>(null);
+  const cartDrawerRef = useRef<HTMLElement>(null);
+  const orderSuccessRef = useRef<HTMLDivElement>(null);
   const [products, setProducts] = useState<Product[]>(supabase ? [] : demoProducts);
   const [dataError, setDataError] = useState('');
   const [storeSettings, setStoreSettings] = useState<StoreSettings | null>(null);
@@ -189,6 +192,15 @@ function App() {
       setCartClosing(false);
     }, 240);
   };
+
+  const closeOrderSuccess = () => {
+    setOrderConfirmation('');
+    setWhatsAppConfirmation('');
+    setOrderDeliveryFee(null);
+  };
+
+  useFocusTrap(cartOpen && !cartClosing, cartDrawerRef, closeCart);
+  useFocusTrap(Boolean(orderConfirmation) && !trackingOpen, orderSuccessRef, closeOrderSuccess);
 
   const removeLine = (id: string) => {
     setRemovingLineId(id);
@@ -1720,6 +1732,7 @@ function App() {
           />
           <aside
             className={`drawer ${cartClosing ? 'is-closing' : ''}`}
+            ref={cartDrawerRef}
             role="dialog"
             aria-modal="true"
             aria-label="حقيبة التسوق"
@@ -2008,15 +2021,12 @@ function App() {
       {orderConfirmation && (
         <div
           className="modal-scrim"
-          onMouseDown={() => {
-            setOrderConfirmation('');
-            setWhatsAppConfirmation('');
-            setOrderDeliveryFee(null);
-          }}
+          onMouseDown={closeOrderSuccess}
           role="presentation"
         >
           <div
             className="order-success"
+            ref={orderSuccessRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-success-title"
@@ -2026,11 +2036,7 @@ function App() {
             <button
               className="modal-close icon-btn"
               aria-label="إغلاق"
-              onClick={() => {
-                setOrderConfirmation('');
-                setWhatsAppConfirmation('');
-                setOrderDeliveryFee(null);
-              }}
+              onClick={closeOrderSuccess}
             >
               <X size={20} />
             </button>
@@ -2059,11 +2065,7 @@ function App() {
             </a>
             <button
               className="button dark full"
-              onClick={() => {
-                setOrderConfirmation('');
-                setWhatsAppConfirmation('');
-                setOrderDeliveryFee(null);
-              }}
+              onClick={closeOrderSuccess}
             >
               متابعة التسوق
             </button>
@@ -2149,6 +2151,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     logo_url: '',
     homepage_banners: [],
   });
+  const editingCategoryRef = useRef<HTMLDivElement>(null);
+  const editingProductRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(Boolean(editingCategory), editingCategoryRef, () => setEditingCategory(null), 'input:not([disabled])');
+  useFocusTrap(Boolean(editing), editingProductRef, () => setEditing(null), 'input:not([disabled])');
 
   useEffect(() => {
     const client = supabase;
@@ -4309,6 +4316,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           <div className="modal-scrim" onMouseDown={() => setEditingCategory(null)} role="presentation">
             <div
               className="admin-product-modal"
+              ref={editingCategoryRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="edit-category-title"
@@ -4373,6 +4381,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           <div className="modal-scrim" onMouseDown={() => setEditing(null)} role="presentation">
             <div
               className="admin-product-modal"
+              ref={editingProductRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="edit-product-title"
@@ -4725,6 +4734,9 @@ function OrderTable({
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteMessage, setNoteMessage] = useState('');
+  const detailRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(Boolean(detail), detailRef, () => setDetail(null));
   const openDetail = (order: any) => {
     setDetail(order);
     setNoteDraft(order.admin_note || '');
@@ -4904,6 +4916,7 @@ function OrderTable({
         <div className="modal-scrim" onMouseDown={() => setDetail(null)} role="presentation">
           <div
             className="admin-product-modal order-detail"
+            ref={detailRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-detail-title"
@@ -5092,6 +5105,9 @@ function OrderTracking({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<TrackResult | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(true, dialogRef, onClose, 'input:not([disabled])');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -5145,6 +5161,7 @@ function OrderTracking({
     <div className="modal-scrim" onMouseDown={onClose} role="presentation">
       <div
         className="tracking-modal"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="tracking-title"

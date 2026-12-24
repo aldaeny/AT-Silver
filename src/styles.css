@@ -559,6 +559,7 @@ input[type='range'] {
   color: var(--ink-2);
   font-size: 15px;
   line-height: 1.4;
+  white-space: nowrap;
   transition: color 0.2s var(--ease);
 }
 
@@ -2372,8 +2373,10 @@ input[type='range'] {
   z-index: 90;
   display: flex;
   align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 24px;
+  overflow-y: auto;
   background: var(--scrim-modal);
   overscroll-behavior: contain;
   animation: fade 0.2s ease;
@@ -2395,7 +2398,8 @@ input[type='range'] {
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   width: min(1040px, 100%);
   height: 660px;
-  height: min(660px, calc(100svh - 48px));
+  height: min(660px, calc(100vh - 48px));
+  height: min(660px, calc(100dvh - 48px));
   background: var(--paper);
   overflow: hidden;
   box-shadow: var(--shadow);
@@ -3557,7 +3561,8 @@ input[type='range'] {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   width: min(960px, 100%);
   height: 680px;
-  height: min(680px, calc(100svh - 48px));
+  height: min(680px, calc(100vh - 48px));
+  height: min(680px, calc(100dvh - 48px));
   background: var(--paper);
   overflow: hidden;
   box-shadow: var(--shadow);
@@ -4394,7 +4399,8 @@ input[type='range'] {
 
 .photo-full img {
   max-width: min(94vw, 900px);
-  max-height: 86svh;
+  max-height: 86vh;
+  max-height: 86dvh;
   object-fit: contain;
   object-position: var(--img-pos, center);
 }
@@ -4742,7 +4748,8 @@ input[type='range'] {
 .tracking-modal {
   position: relative;
   width: min(480px, 100%);
-  max-height: calc(100svh - 48px);
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   padding: 38px 30px 30px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -5786,10 +5793,34 @@ input[type='range'] {
   place-items: center;
 }
 
+.orders-table .delete-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--danger);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+@media (hover: hover) {
+  .orders-table .delete-btn:hover {
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+  }
+}
+
 .admin-product-modal {
   position: relative;
   width: min(600px, 100%);
-  max-height: calc(100svh - 48px);
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   padding: 32px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -6308,6 +6339,16 @@ input[type='range'] {
 }
 
 /* Tablet */
+
+@media (max-width: 1320px) {
+  .site-nav {
+    gap: 16px;
+  }
+
+  .site-nav button {
+    font-size: 14px;
+  }
+}
 
 @media (max-width: 1080px) {
   .site-nav {

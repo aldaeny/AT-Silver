@@ -55,7 +55,7 @@ declare
   v_prev jsonb;
   v_next jsonb;
 begin
-  if not (v_actor is null or public.is_store_admin()) then
+  if v_actor is null or not public.is_store_admin() then
     if tg_op = 'DELETE' then return old; else return new; end if;
   end if;
   if tg_op = 'INSERT' then

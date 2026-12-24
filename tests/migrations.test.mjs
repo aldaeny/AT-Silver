@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ORDER_TRANSITIONS } from '../src/lib/commerce.js';
 
 const readMigration = (name) =>
   readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8');
@@ -87,4 +88,62 @@ test('RPC rate limit migration wraps coupon validation and tracking without stab
   assert.ok(sql.includes("enforce_rate_limit('track_order'"));
   assert.ok(sql.includes('create or replace function public.track_order'));
   assert.ok(!/create or replace function public\.track_order[\s\S]*?\bstable\b/.test(sql));
+});
+
+test('pending migrations are non-destructive and idempotent', () => {
+  for (const name of files) {
+    const sql = readMigration(name);
+    assert.doesNotMatch(sql, /\bdrop\s+table\b/i, `${name} must not drop tables`);
+    assert.doesNotMatch(sql, /\btruncate\b/i, `${name} must not truncate tables`);
+    assert.doesNotMatch(sql, /\bdelete\s+from\b/i, `${name} must not delete rows`);
+    assert.doesNotMatch(sql, /\bdrop\s+column\b/i, `${name} must not drop columns`);
+    assert.doesNotMatch(sql, /add\s+column(?!\s+if\s+not\s+exists)/i, `${name} add column needs IF NOT EXISTS`);
+    assert.doesNotMatch(sql, /create\s+table(?!\s+if\s+not\s+exists)/i, `${name} create table needs IF NOT EXISTS`);
+    assert.doesNotMatch(sql, /create\s+(?:unique\s+)?index(?!\s+if\s+not\s+exists)/i, `${name} index needs IF NOT EXISTS`);
+    assert.doesNotMatch(sql, /drop\s+(?:policy|trigger|constraint)(?!\s+if\s+exists)/i, `${name} drop needs IF EXISTS`);
+    const dollarQuotes = (sql.match(/\$\$/g) || []).length;
+    assert.equal(dollarQuotes % 2, 0, `${name} must have balanced $$ function bodies`);
+  }
+});
+
+test('security definer functions pin search_path and revoke privileged execution', () => {
+  const all = files.map((name) => ({ name, sql: readMigration(name) }));
+  for (const { name, sql } of all) {
+    const blocks = sql.split(/security definer/i);
+    for (let i = 1; i < blocks.length; i += 1) {
+      const next = blocks[i].slice(0, 160);
+      assert.match(next, /set search_path\s*=\s*public\s*,\s*pg_temp/i, `${name}: security definer function must set search_path`);
+    }
+  }
+  const audit = readMigration(files[0]);
+  assert.ok(audit.includes('if v_actor is null or not public.is_store_admin() then'));
+  assert.ok(audit.includes('revoke all on function public.log_admin_event'));
+  assert.ok(audit.includes('grant execute on function public.log_admin_event'));
+  const rate = readMigration(files[1]);
+  assert.ok(rate.includes('revoke all on function public.enforce_rate_limit'));
+  const place = readMigration(files[2]);
+  assert.ok(place.includes('revoke all on function public.place_order'));
+  assert.ok(place.includes('grant execute on function public.place_order'));
+  const rpc = readMigration(files[4]);
+  assert.ok(rpc.includes('revoke all on function public.check_coupon'));
+  assert.ok(rpc.includes('grant execute on function public.check_coupon'));
+  assert.ok(rpc.includes('revoke all on function public.track_order'));
+});
+
+test('order lifecycle SQL transition guard matches shared commerce rules', () => {
+  const sql = readMigration(files[3]);
+  const sqlPairs = new Set();
+  const pattern = /old\.status = '(\w+)' and new\.status(?:\s+in\s*\(([^)]+)\)| = '(\w+)')/g;
+  for (const match of sql.matchAll(pattern)) {
+    const from = match[1];
+    if (match[2]) {
+      for (const target of match[2].matchAll(/'(\w+)'/g)) sqlPairs.add(`${from}->${target[1]}`);
+    } else if (match[3]) {
+      sqlPairs.add(`${from}->${match[3]}`);
+    }
+  }
+  const jsPairs = new Set(
+    Object.entries(ORDER_TRANSITIONS).flatMap(([from, targets]) => targets.map((to) => `${from}->${to}`)),
+  );
+  assert.deepEqual([...sqlPairs].sort(), [...jsPairs].sort());
 });
