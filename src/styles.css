@@ -6950,6 +6950,106 @@ input[type='range'] {
   margin-top: 24px;
 }
 
+/* Homepage customer reviews, admin product export and order date range */
+.home-reviews {
+  border-top: 1px solid var(--line-strong);
+}
+
+.home-reviews-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.home-review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.home-review-card .stars {
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+.home-review-card p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.9;
+}
+
+.home-review-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+}
+
+.home-review-meta b {
+  font-size: 13.5px;
+}
+
+.home-review-meta small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.admin-products-tools {
+  margin-bottom: 14px;
+}
+
+.admin-products-tools input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.order-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.order-date-field input {
+  flex: none;
+  min-width: 150px;
+}
+
+.order-date-clear:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 860px) {
+  .home-reviews-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .order-date-field {
+    width: 100%;
+  }
+
+  .order-date-field input {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 /* Print invoice */
 .invoice-print {
   display: none;

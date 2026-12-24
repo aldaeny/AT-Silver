@@ -32,13 +32,21 @@ import { SearchBox } from './components/SearchBox';
 import AccountView from './components/AccountView';
 import TrackView from './components/TrackView';
 import SizeGuideView from './components/SizeGuideView';
-import { formatStars, type RatingStat } from './components/ProductCard';
+import { formatStars, formatAvg, type RatingStat } from './components/ProductCard';
 import TrustStrip from './components/TrustStrip';
 import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
 
 const WA = '9647804221305';
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
+
+type HomeReview = {
+  id: string;
+  product_id: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+};
 
 function App() {
   const [products, setProducts] = useState<Product[]>(supabase ? [] : demoProducts);
@@ -89,6 +97,7 @@ function App() {
   const [loading, setLoading] = useState(Boolean(supabase));
   const [bestSellerIds, setBestSellerIds] = useState<string[]>([]);
   const [reviews, setReviews] = useState<{ product_id: string; rating: number }[]>([]);
+  const [homeReviews, setHomeReviews] = useState<HomeReview[]>([]);
   const [favAlertHidden, setFavAlertHidden] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
     try {
@@ -231,7 +240,24 @@ function App() {
       .then(({ data }) => {
         if (data) setReviews(data as { product_id: string; rating: number }[]);
       });
+    supabase
+      .from('product_reviews')
+      .select('id, product_id, rating, comment, created_at')
+      .eq('is_visible', true)
+      .order('created_at', { ascending: false })
+      .limit(12)
+      .then(({ data }) => {
+        if (data) setHomeReviews(data as HomeReview[]);
+      });
   }, []);
+
+  useEffect(() => {
+    if (!products.length) return;
+    const slug = new URLSearchParams(window.location.search).get('product');
+    if (!slug) return;
+    const match = products.find((p) => p.slug === slug || p.id === slug);
+    if (match) setSelected((current) => current ?? match);
+  }, [products]);
 
   useEffect(() => startSmoothScroll(), []);
 
@@ -366,6 +392,20 @@ function App() {
     [bestSellerIds, products],
   );
 
+  const homeReviewsShown = useMemo(
+    () =>
+      homeReviews
+        .filter((r) => r.comment && r.comment.trim().length > 0)
+        .map((r) => {
+          const product = products.find((p) => p.id === r.product_id);
+          if (!product) return null;
+          return { ...r, productName: product.name };
+        })
+        .filter((r): r is HomeReview & { productName: string } => Boolean(r))
+        .slice(0, 6),
+    [homeReviews, products],
+  );
+
   const soldOutFavorites = useMemo(
     () =>
       products
@@ -377,11 +417,30 @@ function App() {
   const showFavStockAlert = !loading && favSoldOutKey !== '' && favSoldOutKey !== favAlertHidden;
 
   const [stockAlertFocusId, setStockAlertFocusId] = useState<string | null>(null);
+  const writeProductParam = (slug: string | null) => {
+    try {
+      const url = new URL(window.location.href);
+      if (slug) url.searchParams.set('product', slug);
+      else url.searchParams.delete('product');
+      history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      /* المتصفح لا يدعم history */
+    }
+  };
+  const openProduct = (product: Product) => {
+    setSelected(product);
+    writeProductParam(product.slug);
+  };
+  const closeProduct = () => {
+    setSelected(null);
+    setStockAlertFocusId(null);
+    writeProductParam(null);
+  };
   const openSoldOutAlert = (id: string) => {
     const product = products.find((p) => p.id === id);
     if (!product) return;
     setStockAlertFocusId(id);
-    setSelected(product);
+    openProduct(product);
   };
 
   const count = cart.reduce((n, l) => n + l.qty, 0);
@@ -412,7 +471,7 @@ function App() {
         : [...lines, { product: p, qty: amount }];
     });
     notify('أضيفت القطعة إلى الحقيبة.');
-    setSelected(null);
+    closeProduct();
   };
 
   const reorder = (items: OrderItemRef[]) => {
@@ -819,7 +878,7 @@ function App() {
             compareIds={compareIds}
             ratings={ratingStats}
             onFavoritesReplace={replaceFavorites}
-            onOpen={setSelected}
+            onOpen={openProduct}
             onAdd={add}
             onCompare={toggleCompare}
             onReorder={reorder}
@@ -842,7 +901,7 @@ function App() {
             favorites={favorites}
             loading={loading}
             onFav={toggleFav}
-            onOpen={setSelected}
+            onOpen={openProduct}
             onAdd={add}
             onShop={() => jump('shop')}
             waLink={waLink}
@@ -1018,7 +1077,7 @@ function App() {
                   products={products}
                   query={query}
                   onQueryChange={setQuery}
-                  onSelect={(product) => setSelected(product)}
+                  onSelect={(product) => openProduct(product)}
                 />
               )}
               {showFavStockAlert && (
@@ -1094,7 +1153,7 @@ function App() {
                               rating={ratingStats.get(p.id) || null}
                               onFav={() => toggleFav(p.id)}
                               onCompare={() => toggleCompare(p.id)}
-                              onOpen={() => setSelected(p)}
+                              onOpen={() => openProduct(p)}
                               onAdd={() => add(p)}
                             />
                           ))}
@@ -1114,7 +1173,7 @@ function App() {
                       rating={ratingStats.get(p.id) || null}
                       onFav={() => toggleFav(p.id)}
                       onCompare={() => toggleCompare(p.id)}
-                      onOpen={() => setSelected(p)}
+                      onOpen={() => openProduct(p)}
                       onAdd={() => add(p)}
                     />
                   ))}
@@ -1163,7 +1222,7 @@ function App() {
                   rating={ratingStats.get(p.id) || null}
                   onFav={() => toggleFav(p.id)}
                   onCompare={() => toggleCompare(p.id)}
-                  onOpen={() => setSelected(p)}
+                  onOpen={() => openProduct(p)}
                   onAdd={() => add(p)}
                 />
               ))}
@@ -1174,6 +1233,39 @@ function App() {
             </div>
           )}
         </section>
+
+        {homeReviewsShown.length > 0 && (
+          <section className="section home-reviews" id="reviews">
+            <Reveal className="section-head bestsellers-head">
+              <h2>آراء العميلات</h2>
+              <span className="bestsellers-sub">من تقييمات القطع المنشورة</span>
+            </Reveal>
+            <Reveal className="home-reviews-grid" variant="stagger">
+              {homeReviewsShown.map((review) => {
+                const stat = ratingStats.get(review.product_id);
+                const clean = review.comment.trim();
+                const excerpt = clean.length > 180 ? `${clean.slice(0, 180).trimEnd()}…` : clean;
+                return (
+                  <article className="home-review-card" key={review.id}>
+                    <span
+                      className="stars"
+                      aria-label={`تقييم ${formatCount(review.rating)} من 5`}
+                    >
+                      {formatStars(review.rating)}
+                    </span>
+                    <p>«{excerpt}»</p>
+                    <div className="home-review-meta">
+                      <b>{review.productName}</b>
+                      {stat && stat.count > 0 ? (
+                        <small>متوسط تقييم القطعة {formatAvg(stat.avg)} من 5</small>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </Reveal>
+          </section>
+        )}
 
         <section className="story" id="story">
           <Reveal className="story-media" variant="mask">
@@ -1297,7 +1389,7 @@ function App() {
                         className="cart-image"
                         aria-label={`عرض ${l.product.name}`}
                         onClick={() => {
-                          setSelected(l.product);
+                          openProduct(l.product);
                           setCartOpen(false);
                         }}
                       >
@@ -1307,7 +1399,7 @@ function App() {
                         <button
                           className="cart-name"
                           onClick={() => {
-                            setSelected(l.product);
+                            openProduct(l.product);
                             setCartOpen(false);
                           }}
                         >
@@ -1409,11 +1501,8 @@ function App() {
           key={selected.id}
           product={selected}
           products={products}
-          onSelect={setSelected}
-          onClose={() => {
-            setSelected(null);
-            setStockAlertFocusId(null);
-          }}
+          onSelect={openProduct}
+          onClose={closeProduct}
           onAdd={add}
           favorite={favorites.includes(selected.id)}
           onFav={() => toggleFav(selected.id)}
@@ -1423,8 +1512,7 @@ function App() {
           rating={ratingStats.get(selected.id) || null}
           openAlertBox={stockAlertFocusId === selected.id}
           onSizeGuide={() => {
-            setSelected(null);
-            setStockAlertFocusId(null);
+            closeProduct();
             openSizeGuide();
           }}
         />
@@ -1642,6 +1730,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [productQuery, setProductQuery] = useState('');
   const [login, setLogin] = useState({ email: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -2072,7 +2161,45 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const lowStockProducts = products.filter(
     (p) => p.stock_quantity > 0 && p.stock_quantity <= 2,
   );
-  const shownProducts = lowStockOnly ? lowStockProducts : products;
+  const productQueryClean = productQuery.trim().toLowerCase();
+  const shownProducts = (lowStockOnly ? lowStockProducts : products).filter(
+    (p) =>
+      !productQueryClean ||
+      p.name.toLowerCase().includes(productQueryClean) ||
+      p.sku.toLowerCase().includes(productQueryClean) ||
+      (p.category?.name || categories.find((c) => c.id === p.category_id)?.name || '')
+        .toLowerCase()
+        .includes(productQueryClean),
+  );
+  const exportProductsCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['الاسم', 'رمز SKU', 'التصنيف', 'السعر', 'سعر المقارنة', 'المخزون', 'الوزن', 'المقاس', 'منشور', 'مميز', 'جديد'],
+      ...shownProducts.map((p) => [
+        p.name,
+        p.sku,
+        p.category?.name || categories.find((c) => c.id === p.category_id)?.name || p.category_id,
+        p.price_iqd,
+        p.compare_at_iqd ?? '',
+        p.stock_quantity,
+        p.weight_g ?? '',
+        p.size ?? '',
+        p.is_active === false ? 'لا' : 'نعم',
+        p.is_featured ? 'نعم' : 'لا',
+        p.is_new ? 'نعم' : 'لا',
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-products-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
   const couponValueLabel = (coupon: Coupon) =>
     coupon.discount_type === 'percent'
       ? `${new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 }).format(Number(coupon.discount_value))}%`
@@ -2424,6 +2551,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 <p>تعديل بيانات المنتجات والمخزون.</p>
               </div>
               <div className="admin-page-actions">
+                <button type="button" className="button outline" onClick={exportProductsCsv}>
+                  تصدير المنتجات
+                </button>
                 <button
                   type="button"
                   className={`button outline admin-low-stock-toggle ${lowStockOnly ? 'is-active' : ''}`}
@@ -2458,6 +2588,15 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
               </div>
             </div>
             <div className="admin-panel">
+              <div className="admin-products-tools">
+                <input
+                  type="search"
+                  aria-label="البحث في المنتجات"
+                  placeholder="ابحث بالاسم أو رمز SKU"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                />
+              </div>
               {shownProducts.length ? (
                 <div className="admin-product-list">
                   {shownProducts.map((p) => (
@@ -2478,9 +2617,15 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                     </div>
                   ))}
                 </div>
-              ) : lowStockOnly ? (
-                <p className="admin-empty">لا توجد قطع بمخزون منخفض حالياً.</p>
-              ) : null}
+              ) : (
+                <p className="admin-empty">
+                  {productQueryClean
+                    ? 'لا توجد منتجات مطابقة للبحث.'
+                    : lowStockOnly
+                      ? 'لا توجد قطع بمخزون منخفض حالياً.'
+                      : 'لا توجد منتجات.'}
+                </p>
+              )}
             </div>
           </>
         )}
@@ -2823,10 +2968,25 @@ function OrderTable({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateOrder, setDateOrder] = useState<'newest' | 'oldest'>('newest');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const localDay = (value: string) => {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const matchesDateRange = (value: string) => {
+    const day = localDay(value);
+    if (!day) return true;
+    if (fromDate && day < fromDate) return false;
+    if (toDate && day > toDate) return false;
+    return true;
+  };
   const visible = orders
     .filter(
       (o) =>
         (statusFilter === 'all' || o.status === statusFilter) &&
+        matchesDateRange(o.created_at) &&
         (!query || `${o.order_number} ${o.customer_name} ${o.phone}`.toLowerCase().includes(query.toLowerCase())),
     )
     .sort((a, b) => {
@@ -2881,6 +3041,25 @@ function OrderTable({
           <option value="newest">الأحدث أولاً</option>
           <option value="oldest">الأقدم أولاً</option>
         </select>
+        <label className="order-date-field">
+          من تاريخ
+          <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+        </label>
+        <label className="order-date-field">
+          إلى تاريخ
+          <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+        </label>
+        <button
+          type="button"
+          className="order-view order-date-clear"
+          onClick={() => {
+            setFromDate('');
+            setToDate('');
+          }}
+          disabled={!fromDate && !toDate}
+        >
+          مسح الفترة
+        </button>
         <button type="button" className="button outline order-export" onClick={exportCsv}>
           تصدير الطلبات
         </button>

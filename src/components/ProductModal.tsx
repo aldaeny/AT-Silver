@@ -428,11 +428,12 @@ export default function ProductModal({
             </a>
             <button
               onClick={async () => {
+                const shareUrl = `${window.location.origin}/?product=${encodeURIComponent(p.slug)}`;
                 try {
                   if (navigator.share) {
-                    await navigator.share({ title: p.name, text: p.description, url: window.location.href });
+                    await navigator.share({ title: p.name, text: p.description, url: shareUrl });
                   } else {
-                    await navigator.clipboard.writeText(window.location.href);
+                    await navigator.clipboard.writeText(shareUrl);
                   }
                 } catch {
                   /* closed share sheet */
