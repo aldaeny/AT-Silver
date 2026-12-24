@@ -29,7 +29,7 @@ Never add a Supabase service_role key or database password to Vite variables.
 ## Production deployment checklist (requires owner approval)
 
 1. Confirm Git tree clean and tests/build pass.
-2. If DB migrations are included, apply them first (see `docs/SUPABASE_SETUP.md`); current pending: `202612270000_rate_limits_and_inventory.sql`, `202612270001_place_order_dedupe.sql`, `202612270002_order_lifecycle.sql`, `202612270003_rpc_rate_limits.sql`.
+2. If DB migrations are included, apply them first (see `docs/SUPABASE_SETUP.md`); current pending: `202612260900_categories_coupons_audit.sql`, `202612270000_rate_limits_and_inventory.sql`, `202612270001_place_order_dedupe.sql`, `202612270002_order_lifecycle.sql`, `202612270003_rpc_rate_limits.sql`.
 3. Push the approved commit to `main` (currently blocked by mission rule until approval).
 4. Create/deploy production from `main`; verify deployment state is READY and its commit SHA matches the approved commit.
 5. Smoke check: storefront, product modal, admin login, price visibility toggle, test order + tracking (and clean up test data).

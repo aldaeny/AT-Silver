@@ -4,34 +4,43 @@
 
 | Category | Weight | Score | Evidence / gaps |
 |---|---:|---:|---|
-| Core architecture | 10% | 5.5 / 10 | Shared pure commerce module expanded (order summaries, governorate availability, validation) and unit-tested; no service layer; `App.tsx` remains monolithic (~4.8k lines); no code splitting |
-| Database & security | 20% | 13.0 / 20 | RLS, fixed search_path, restricted grants verified in code; admin role verified live; four forward migrations prepared (rate limits, inventory log, dedupe, lifecycle) but **not applied**; no live isolation/rate-limit tests |
-| Commerce & checkout | 20% | 16.0 / 20 | `place_order` verified live earlier (stock 5→4, restore on cancel, tracking items contract); governorate delivery enable/disable implemented end-to-end (admin + checkout); server-side rates/returns prepared pending DB apply |
-| Admin & inventory | 10% | 9.0 / 10 | Overview, products with quick price/stock edit, inventory tab, orders with transition guards, customers, coupons, reports with verified metrics helper, settings, security; categories manager still missing |
-| Customer experience | 10% | 8.0 / 10 | Account, addresses, cart sync, favorites, compare, reviews, tracking, WhatsApp links implemented earlier; not re-tested end-to-end in this mission; English UI not implemented |
-| UI/UX & responsive | 10% | 8.0 / 10 | Existing AT SILVER visual system preserved; new inventory/report/404/English-free UI not visually verified with screenshots |
+| Core architecture | 10% | 6.0 / 10 | Shared pure commerce module expanded (order summaries, governorate availability, validation) and unit-tested; dynamic live categories; no service layer; `App.tsx` remains monolithic (~5.4k lines); no code splitting |
+| Database & security | 20% | 13.5 / 20 | RLS, fixed search_path, restricted grants verified in code; admin role verified live; five forward migrations prepared (categories/coupons/audit, rate limits/inventory, dedupe, lifecycle, RPC limits) but **not applied/executed**; no live isolation/rate-limit tests |
+| Commerce & checkout | 20% | 16.5 / 20 | `place_order` verified live earlier (stock 5→4, restore on cancel, tracking items contract); governorate delivery enable/disable implemented end-to-end; coupon edit/usage history + extended server rules prepared pending DB apply |
+| Admin & inventory | 10% | 9.5 / 10 | Overview, products (quick price/stock), categories manager, inventory tab, orders, customers, coupons with edit/usage history, reports, settings, security, activity log UI; new admin tabs build-verified only |
+| Customer experience | 10% | 8.0 / 10 | Account, addresses, cart sync, favorites, compare, reviews, tracking, WhatsApp links implemented earlier; not re-tested end-to-end in this mission; full English UI not implemented |
+| UI/UX & responsive | 10% | 8.0 / 10 | Existing AT SILVER visual system preserved; new tabs/404/category UI not visually verified with screenshots |
 | Performance & SEO | 10% | 5.0 / 10 | Canonical/OG/Twitter metadata, Organization/WebSite + Product JSON-LD, sitemap, robots, branded 404; no Lighthouse measurements; single large bundle, no lazy loading; canonical uses vercel.app until domain is live |
-| Testing & production readiness | 10% | 5.5 / 10 | 9 unit tests passed in build; TS + Vite build pass; preview published; no automated integration/E2E, no ESLint, no npm audit, migrations unexecuted, deployment not performed |
+| Testing & production readiness | 10% | 5.5 / 10 | 10 unit tests passed in build; TS + Vite build pass; preview published; no automated integration/E2E, no ESLint, no npm audit, migrations unexecuted, deployment not performed |
 
-**Current score: 70%** (5.5 + 13 + 16 + 9 + 8 + 8 + 5 + 5.5 = 70)
+**Current score: 72%** (6.0 + 13.5 + 16.5 + 9.5 + 8 + 8 + 5 + 5.5 = 72)
 
-- Previous score under this rubric: **66%**
-- Gained in the zero-gap mission: **+4 points**
+- Previous score under this rubric: **70%**
+- Gained in the final gap-closure mission: **+2 points**
 
 ## Verified in this mission
 
 - Repository baseline: clean `main` at `bc885db`, remote `https://github.com/aldaeny/AT-Silver`.
-- Unit tests (`tests/commerce.test.mjs`, 7 cases) passed during the FreeMilk preview build.
+- Unit tests (`tests/commerce.test.mjs`, 10 cases) passed during the FreeMilk preview build.
 - TypeScript (`tsc -b`) and Vite production build passed; preview published successfully.
 - No secrets committed; only public Supabase env names referenced in browser code.
 - Prepared migrations and frontend transition guards are internally consistent (same transition matrix in `src/lib/commerce.js` and `202612270002_order_lifecycle.sql`).
 
 ## Implemented but not verified in this mission
 
+- Admin Categories, Activity log, extended coupon form, and coupon usage history (build only; not exercised in a live browser session; require pending migration).
 - Admin Customers, Reports, Security tabs and password change flow (build only; not exercised in a live browser session).
 - Order transition UI restriction and `returned` status option (requires pending migration before live use).
 - SEO metadata, JSON-LD injection, sitemap, 404 page (build only; not validated with external validators).
 - Shared validation/calculation refactor (covered by unit tests for logic; UI forms not re-tested end-to-end).
+
+## Final gap-closure additions (post-70%)
+
+- **Category management:** dynamic categories loaded from Supabase (`setStoreCategories` live binding); admin **التصنيفات** tab to create/edit (Arabic + English names, descriptions, image URL, order, active) and safely delete categories (blocks deletion while products are assigned); storefront filters/home/search/product details use the live category list.
+- **Coupons:** edit existing coupons, new fields (start date, max discount, per-customer limit, once-per-customer), server-side enforcement updated in the pending `place_order`/`check_coupon` migrations, and a coupon usage history table in admin from real orders.
+- **Administrative audit log:** new `admin_activity_logs` table + triggers + `log_admin_event` RPC (pending migration) and an admin **سجل النشاط** tab with search/entity filter; password change event logged after RPC applies.
+- **Tests:** added `isValidSlug` test (10 unit cases total), preview build passes.
+- Remaining after this pass: full English interface/language switcher, admin lazy loading/code splitting, ESLint + npm audit + Lighthouse, automated integration/E2E tests + isolated DB migration execution, migrations not applied/deployed, domain DNS.
 
 ## Zero-gap mission additions (post-66%)
 

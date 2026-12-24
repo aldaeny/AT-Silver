@@ -14,7 +14,7 @@ import {
   MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket, RotateCcw, Ruler,
 } from 'lucide-react';
 import { createPortal, flushSync } from 'react-dom';
-import { categories, demoProducts, formatCount, formatIQD, governorates, isStoryImage, pieceCount, PRICE_ON_REQUEST, pricesHiddenNow, setPricesHidden, type Product } from './data';
+import { categories, demoProducts, formatCount, formatIQD, governorates, isStoryImage, pieceCount, PRICE_ON_REQUEST, pricesHiddenNow, setPricesHidden, setStoreCategories, type Category, type Product } from './data';
 import { faqItems } from './faqs';
 import { policyTabs } from './policies';
 import { gsap, scrollToSection, scrollToTop, startSmoothScroll, willPlayIntro, withViewTransition, initScrollFx, prefersReducedMotion } from './lib/motion';
@@ -41,6 +41,7 @@ import {
   deliveryFeeFor,
   enabledGovernorates,
   isIraqiPhone,
+  isValidSlug,
   nextOrderStatuses,
   normalizeIraqiPhone,
   normalizeWhatsAppPhone,
@@ -48,6 +49,13 @@ import {
 } from './lib/commerce.js';
 
 const WA = '9647804221305';
+const toDateTimeLocal = (value?: string | null) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+};
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
 
 type HomeReview = {
@@ -71,6 +79,7 @@ function App() {
   const [products, setProducts] = useState<Product[]>(supabase ? [] : demoProducts);
   const [dataError, setDataError] = useState('');
   const [storeSettings, setStoreSettings] = useState<StoreSettings | null>(null);
+  const [, setCategoriesTick] = useState(0);
   setPricesHidden(storeSettings?.show_prices !== true);
   const [cart, setCart] = useState<CartLine[]>(() => JSON.parse(localStorage.getItem('ats-cart') || '[]'));
   const [cartAccountId, setCartAccountId] = useState<string | null>(null);
@@ -370,6 +379,17 @@ function App() {
   useEffect(() => {
     if (!supabase) return;
     loadProducts();
+    supabase
+      .from('categories')
+      .select('*')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .then(({ data }) => {
+        if (data && data.length) {
+          setStoreCategories(data as Category[]);
+          setCategoriesTick((n) => n + 1);
+        }
+      });
     supabase
       .from('store_settings')
       .select('*')
@@ -1998,6 +2018,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
+  const [adminCategories, setAdminCategories] = useState<any[]>([]);
+  const [editingCategory, setEditingCategory] = useState<any | null>(null);
+  const [activityLogs, setActivityLogs] = useState<any[]>([]);
+  const [activityQuery, setActivityQuery] = useState('');
+  const [activityEntity, setActivityEntity] = useState('all');
+  const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const [customerQuery, setCustomerQuery] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -2071,6 +2097,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
         if (data) setStockAlerts(data);
       });
     supabase
+      .from('categories')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .then(({ data }) => {
+        if (data) setAdminCategories(data);
+      });
+    supabase
       .from('inventory_movements')
       .select('id, product_id, delta, reason, created_at, product:products(name, sku)')
       .order('created_at', { ascending: false })
@@ -2135,6 +2168,18 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     } catch {
       /* التخزين غير متاح */
     }
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'activity' || !supabase) return;
+    supabase
+      .from('admin_activity_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(300)
+      .then(({ data, error }) => {
+        if (!error && data) setActivityLogs(data);
+      });
   }, [tab]);
 
   const signIn = async (e: FormEvent) => {
@@ -2302,6 +2347,75 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     notify('تم حذف المنتج.');
   };
 
+  const refreshAdminCategories = async () => {
+    if (!supabase) return;
+    const { data } = await supabase.from('categories').select('*').order('sort_order', { ascending: true });
+    if (data) {
+      setAdminCategories(data);
+      setStoreCategories(data.filter((c) => c.is_active) as Category[]);
+    }
+  };
+
+  const saveCategory = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!supabase) return;
+    const f = new FormData(e.currentTarget);
+    const id = editingCategory?.id || String(f.get('id') || '').trim().toLowerCase();
+    const name = String(f.get('name') || '').trim();
+    if (!isValidSlug(id)) {
+      notify('المعرّف يجب أن يحتوي أحرفاً إنجليزية صغيرة وأرقاماً وشرطات فقط.', 'error');
+      return;
+    }
+    if (name.length < 2) {
+      notify('أدخلي اسم التصنيف.', 'error');
+      return;
+    }
+    const sortValue = Number(String(f.get('sort_order') || '0').trim());
+    if (!Number.isInteger(sortValue) || sortValue < 0 || sortValue > 9999) {
+      notify('ترتيب العرض يجب أن يكون رقماً صحيحاً بين 0 و9999.', 'error');
+      return;
+    }
+    const payload = {
+      id,
+      slug: id,
+      name,
+      name_en: String(f.get('name_en') || '').trim() || null,
+      description_ar: String(f.get('description_ar') || '').trim() || null,
+      description_en: String(f.get('description_en') || '').trim() || null,
+      image_url: String(f.get('image_url') || '').trim() || null,
+      sort_order: sortValue,
+      is_active: f.get('is_active') === 'on',
+      updated_at: new Date().toISOString(),
+    };
+    const req = editingCategory
+      ? supabase.from('categories').update(payload).eq('id', editingCategory.id)
+      : supabase.from('categories').insert(payload);
+    const { error } = await req;
+    if (error) {
+      notify(error.code === '23505' ? 'هذا المعرّف مستخدم لتصنيف آخر.' : error.message, 'error');
+      return;
+    }
+    await refreshAdminCategories();
+    setEditingCategory(null);
+    notify('تم حفظ التصنيف.');
+  };
+
+  const deleteCategory = async (c: any) => {
+    const count = products.filter((p) => p.category_id === c.id).length;
+    if (count > 0) {
+      notify(`لا يمكن حذف التصنيف لوجود ${formatCount(count)} منتج فيه. انقلي المنتجات أولاً.`, 'error');
+      return;
+    }
+    if (!confirm(`حذف التصنيف ${c.name}؟`)) return;
+    const { error } = await supabase!.from('categories').delete().eq('id', c.id);
+    if (error) {
+      notify(error.message, 'error');
+      return;
+    }
+    await refreshAdminCategories();
+    notify('تم حذف التصنيف.');
+  };
+
   const createCoupon = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!supabase) return;
@@ -2314,8 +2428,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     const limitRaw = String(f.get('usage_limit') || '').trim();
     const usageLimit = limitRaw === '' ? null : Number(limitRaw);
     const expiresRaw = String(f.get('expires_at') || '').trim();
+    const startsRaw = String(f.get('starts_at') || '').trim();
     const minOrderRaw = String(f.get('min_order_iqd') || '').trim();
     const minOrder = minOrderRaw === '' ? null : Number(minOrderRaw);
+    const maxRaw = String(f.get('max_discount_iqd') || '').trim();
+    const maxDiscount = maxRaw === '' ? null : Number(maxRaw);
+    const perCustomerRaw = String(f.get('per_customer_limit') || '').trim();
+    const perCustomer = perCustomerRaw === '' ? null : Number(perCustomerRaw);
     const oncePerCustomer = f.get('once_per_customer') === 'on';
     if (code.length < 2 || code.length > 40) {
       notify('أدخلي كوداً بين حرفين و40 حرفاً.', 'error');
@@ -2356,27 +2475,61 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       }
       expiresAt = date.toISOString();
     }
-    const { data, error } = await supabase
-      .from('coupons')
-      .insert({
-        code,
-        discount_type: discountType,
-        discount_value: discountValue,
-        expires_at: expiresAt,
-        usage_limit: usageLimit,
-        min_order_iqd: minOrder,
-        once_per_customer: oncePerCustomer,
-        is_active: true,
-      })
-      .select()
-      .single();
+    let startsAt: string | null = null;
+    if (startsRaw) {
+      const date = new Date(startsRaw);
+      if (Number.isNaN(date.getTime())) {
+        notify('تاريخ البداية غير صالح.', 'error');
+        return;
+      }
+      startsAt = date.toISOString();
+    }
+    if (startsAt && expiresAt && new Date(startsAt).getTime() >= new Date(expiresAt).getTime()) {
+      notify('تاريخ البداية يجب أن يكون قبل تاريخ الانتهاء.', 'error');
+      return;
+    }
+    if (
+      maxDiscount !== null &&
+      (!Number.isFinite(maxDiscount) || !Number.isInteger(maxDiscount) || maxDiscount <= 0)
+    ) {
+      notify('أدخلي حداً أقصى صحيحاً للخصم.', 'error');
+      return;
+    }
+    if (
+      perCustomer !== null &&
+      (!Number.isFinite(perCustomer) || !Number.isInteger(perCustomer) || perCustomer < 1)
+    ) {
+      notify('حد الاستخدام لكل عميلة يجب أن يكون رقماً صحيحاً موجباً.', 'error');
+      return;
+    }
+    const payload = {
+      code,
+      discount_type: discountType,
+      discount_value: discountValue,
+      starts_at: startsAt,
+      expires_at: expiresAt,
+      usage_limit: usageLimit,
+      min_order_iqd: minOrder,
+      max_discount_iqd: maxDiscount,
+      per_customer_limit: perCustomer,
+      once_per_customer: oncePerCustomer,
+      is_active: editingCoupon ? editingCoupon.is_active : true,
+    };
+    const { data, error } = editingCoupon
+      ? await supabase.from('coupons').update(payload).eq('id', editingCoupon.id).select().single()
+      : await supabase.from('coupons').insert(payload).select().single();
     if (error) {
       notify(error.code === '23505' ? 'هذا الكود موجود مسبقاً.' : error.message, 'error');
       return;
     }
-    setCoupons((list) => [data as Coupon, ...list]);
+    setCoupons((list) =>
+      editingCoupon
+        ? list.map((item) => (item.id === editingCoupon.id ? (data as Coupon) : item))
+        : [data as Coupon, ...list],
+    );
+    setEditingCoupon(null);
     form.reset();
-    notify('تم إنشاء كود الخصم.');
+    notify(editingCoupon ? 'تم تحديث كود الخصم.' : 'تم إنشاء كود الخصم.');
   };
 
   const toggleCoupon = async (coupon: Coupon) => {
@@ -2491,6 +2644,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     }
     setNewPassword('');
     setConfirmPassword('');
+    await supabase.rpc('log_admin_event', {
+      p_action: 'security',
+      p_entity: 'admin',
+      p_entity_id: user?.id || null,
+      p_details: { event: 'password_changed' },
+    });
     notify('تم تحديث كلمة مرور الإدارة.');
   };
 
@@ -2728,6 +2887,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       ? 'نظرة عامة'
       : tab === 'products'
         ? 'المنتجات'
+        : tab === 'categories'
+          ? 'التصنيفات'
         : tab === 'orders'
           ? 'الطلبات'
           : tab === 'customers'
@@ -2740,6 +2901,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 ? 'التقارير'
                 : tab === 'security'
                   ? 'الأمان'
+                  : tab === 'activity'
+                    ? 'سجل النشاط'
                   : 'الإعدادات';
   const activeOrderValue = orderSummary.activeOrderValue;
   const totalDiscounts = orderSummary.totalDiscounts;
@@ -2777,6 +2940,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
             onClick={() => setTab('products')}
           >
             <Package size={18} /><span>المنتجات</span>
+          </button>
+          <button
+            className={tab === 'categories' ? 'is-active' : ''}
+            aria-current={tab === 'categories' ? 'page' : undefined}
+            aria-label="التصنيفات"
+            onClick={() => setTab('categories')}
+          >
+            <SlidersHorizontal size={18} /><span>التصنيفات</span>
           </button>
           <button
             className={tab === 'orders' ? 'is-active' : ''}
@@ -2825,6 +2996,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
             onClick={() => setTab('security')}
           >
             <ShieldCheck size={18} /><span>الأمان</span>
+          </button>
+          <button
+            className={tab === 'activity' ? 'is-active' : ''}
+            aria-current={tab === 'activity' ? 'page' : undefined}
+            aria-label="سجل النشاط"
+            onClick={() => setTab('activity')}
+          >
+            <RotateCcw size={18} /><span>سجل النشاط</span>
           </button>
           <button
             className={tab === 'settings' ? 'is-active' : ''}
@@ -3325,25 +3504,37 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 <p>إنشاء أكواد الخصم وإيقافها وحذفها ومتابعة استخدامها.</p>
               </div>
             </div>
-            <form className="admin-panel settings-form coupon-admin-form" onSubmit={createCoupon}>
+            <form
+              key={editingCoupon?.id || 'new-coupon'}
+              className="admin-panel settings-form coupon-admin-form"
+              onSubmit={createCoupon}
+            >
               <div className="admin-panel-head">
-                <div><h2>إنشاء كود خصم</h2><p>حددي قيمة الخصم ومدته والحد الأدنى للطلب عند الحاجة.</p></div>
+                <div>
+                  <h2>{editingCoupon ? 'تعديل كود خصم' : 'إنشاء كود خصم'}</h2>
+                  <p>حددي قيمة الخصم ومدته والحد الأدنى للطلب عند الحاجة.</p>
+                </div>
+                {editingCoupon && (
+                  <button type="button" className="order-view" onClick={() => setEditingCoupon(null)}>
+                    إلغاء التعديل
+                  </button>
+                )}
               </div>
               <div className="form-row">
-                <label>الكود<input name="code" required minLength={2} maxLength={40} placeholder="WELCOME10" dir="ltr" /></label>
+                <label>الكود<input name="code" required minLength={2} maxLength={40} placeholder="WELCOME10" dir="ltr" defaultValue={editingCoupon?.code || ''} /></label>
                 <label>
                   نوع الخصم
-                  <select name="discount_type">
+                  <select name="discount_type" defaultValue={editingCoupon?.discount_type || 'percent'}>
                     <option value="percent">نسبة مئوية</option>
                     <option value="amount">مبلغ ثابت</option>
                   </select>
                 </label>
               </div>
               <div className="form-row">
-                <label>القيمة<input name="discount_value" type="number" min="0.01" step="0.01" required inputMode="decimal" /></label>
+                <label>القيمة<input name="discount_value" type="number" min="0.01" step="0.01" required inputMode="decimal" defaultValue={editingCoupon?.discount_value ?? ''} /></label>
                 <label>
                   حد الاستخدام <span className="optional">اختياري</span>
-                  <input name="usage_limit" type="number" min="1" step="1" inputMode="numeric" placeholder="بلا حد" />
+                  <input name="usage_limit" type="number" min="1" step="1" inputMode="numeric" placeholder="بلا حد" defaultValue={editingCoupon?.usage_limit ?? ''} />
                 </label>
               </div>
               <div className="form-row">
@@ -3356,18 +3547,53 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                     step="1"
                     inputMode="numeric"
                     placeholder="بلا حد"
+                    defaultValue={editingCoupon?.min_order_iqd ?? ''}
                   />
                 </label>
                 <label>
-                  تاريخ الانتهاء <span className="optional">اختياري</span>
-                  <input name="expires_at" type="datetime-local" />
+                  الحد الأقصى للخصم <span className="optional">اختياري</span>
+                  <input
+                    name="max_discount_iqd"
+                    type="number"
+                    min="1"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="بلا حد"
+                    defaultValue={editingCoupon?.max_discount_iqd ?? ''}
+                  />
                 </label>
               </div>
-              <label className="coupon-once-option">
-                <input type="checkbox" name="once_per_customer" />
-                <span>استخدام مرة واحدة لكل عميلة</span>
-              </label>
-              <button className="button dark">إنشاء الكود <Plus size={17} /></button>
+              <div className="form-row">
+                <label>
+                  تاريخ البداية <span className="optional">اختياري</span>
+                  <input name="starts_at" type="datetime-local" defaultValue={toDateTimeLocal(editingCoupon?.starts_at)} />
+                </label>
+                <label>
+                  تاريخ الانتهاء <span className="optional">اختياري</span>
+                  <input name="expires_at" type="datetime-local" defaultValue={toDateTimeLocal(editingCoupon?.expires_at)} />
+                </label>
+              </div>
+              <div className="form-row">
+                <label>
+                  حد الاستخدام لكل عميلة <span className="optional">اختياري</span>
+                  <input
+                    name="per_customer_limit"
+                    type="number"
+                    min="1"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="بلا حد"
+                    defaultValue={editingCoupon?.per_customer_limit ?? ''}
+                  />
+                </label>
+                <label className="coupon-once-option">
+                  <input type="checkbox" name="once_per_customer" defaultChecked={editingCoupon?.once_per_customer === true} />
+                  <span>استخدام مرة واحدة لكل عميلة</span>
+                </label>
+              </div>
+              <button className="button dark">
+                {editingCoupon ? 'حفظ التعديلات' : 'إنشاء الكود'} <Plus size={17} />
+              </button>
             </form>
             <div className="admin-panel">
               <div className="admin-panel-head">
@@ -3389,6 +3615,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                         ) : null}
                         {coupon.once_per_customer ? (
                           <span>مرة واحدة لكل عميلة</span>
+                        ) : coupon.per_customer_limit ? (
+                          <span>حد الاستخدام لكل عميلة: {formatCount(Number(coupon.per_customer_limit))}</span>
+                        ) : null}
+                        {coupon.max_discount_iqd ? (
+                          <span>الحد الأقصى للخصم: {formatIQD(Number(coupon.max_discount_iqd))}</span>
+                        ) : null}
+                        {coupon.starts_at ? (
+                          <span>يبدأ: {new Date(coupon.starts_at).toLocaleString('ar-IQ')}</span>
                         ) : null}
                         {coupon.expires_at ? (
                           <span>ينتهي: {new Date(coupon.expires_at).toLocaleString('ar-IQ')}</span>
@@ -3397,6 +3631,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                       <span className={`coupon-state ${coupon.is_active ? 'is-active' : ''}`}>
                         {coupon.is_active ? 'مفعّل' : 'موقوف'}
                       </span>
+                      <button type="button" className="order-view" onClick={() => setEditingCoupon(coupon)}>
+                        تعديل
+                      </button>
                       <button type="button" className="order-view" onClick={() => toggleCoupon(coupon)}>
                         {coupon.is_active ? 'إيقاف' : 'تفعيل'}
                       </button>
@@ -3413,6 +3650,121 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 </div>
               ) : (
                 <p className="admin-empty">لا توجد أكواد خصم حتى الآن.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>سجل استخدام أكواد الخصم</h2>
+                  <p>الطلبات التي استخدمت كود خصم، مع قيمة الخصم وحالتها.</p>
+                </div>
+              </div>
+              {orders.some((o) => o.coupon_code) ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>رقم الطلب</th>
+                        <th>الكود</th>
+                        <th>الخصم</th>
+                        <th>الحالة</th>
+                        <th>التاريخ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orders
+                        .filter((o) => o.coupon_code)
+                        .map((o) => (
+                          <tr key={o.id}>
+                            <td dir="ltr">{o.order_number}</td>
+                            <td dir="ltr">{o.coupon_code}</td>
+                            <td>{formatIQD(Number(o.discount_iqd))}</td>
+                            <td>{ORDER_STATUS[o.status]?.label || o.status}</td>
+                            <td>{new Date(o.created_at).toLocaleDateString('ar-IQ')}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات استخدمت أكواد خصم بعد.</p>
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'categories' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>التصنيفات</h1>
+                <p>إضافة التصنيفات وتعديل أسمائها وترتيبها وحالتها؛ تظهر التصنيفات المفعّلة في المتجر.</p>
+              </div>
+              <div className="admin-page-actions">
+                <button
+                  type="button"
+                  className="button dark"
+                  onClick={() =>
+                    setEditingCategory({
+                      id: '',
+                      name: '',
+                      name_en: '',
+                      description_ar: '',
+                      description_en: '',
+                      image_url: '',
+                      sort_order: adminCategories.length + 1,
+                      is_active: true,
+                    })
+                  }
+                >
+                  <Plus size={17} /> إضافة تصنيف
+                </button>
+              </div>
+            </div>
+            <div className="admin-panel">
+              {adminCategories.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>الاسم</th>
+                        <th>الاسم الإنجليزي</th>
+                        <th>المعرّف</th>
+                        <th>الترتيب</th>
+                        <th>الحالة</th>
+                        <th>المنتجات</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {adminCategories.map((c) => (
+                        <tr key={c.id}>
+                          <td>{c.name}</td>
+                          <td dir="ltr">{c.name_en || '—'}</td>
+                          <td dir="ltr">{c.id}</td>
+                          <td>{formatCount(Number(c.sort_order) || 0)}</td>
+                          <td>{c.is_active ? 'مفعّل' : 'موقوف'}</td>
+                          <td>{formatCount(products.filter((p) => p.category_id === c.id).length)}</td>
+                          <td>
+                            <button type="button" className="order-view" onClick={() => setEditingCategory(c)}>
+                              تعديل
+                            </button>{' '}
+                            <button
+                              type="button"
+                              className="delete-btn"
+                              aria-label={`حذف ${c.name}`}
+                              onClick={() => void deleteCategory(c)}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد تصنيفات؛ أضيفي أول تصنيف.</p>
               )}
             </div>
           </>
@@ -3636,6 +3988,90 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
           </>
         )}
 
+        {tab === 'activity' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>سجل النشاط</h1>
+                <p>سجل التغييرات الإدارية على المنتجات والطلبات والكوبونات والتصنيفات والإعدادات.</p>
+              </div>
+            </div>
+            <div className="admin-panel">
+              <div className="admin-products-tools">
+                <input
+                  type="search"
+                  aria-label="البحث في سجل النشاط"
+                  placeholder="ابحث في النشاط"
+                  value={activityQuery}
+                  onChange={(e) => setActivityQuery(e.target.value)}
+                />
+                <select
+                  aria-label="تصفية حسب الكيان"
+                  value={activityEntity}
+                  onChange={(e) => setActivityEntity(e.target.value)}
+                >
+                  <option value="all">كل الكيانات</option>
+                  <option value="products">المنتجات</option>
+                  <option value="orders">الطلبات</option>
+                  <option value="coupons">الكوبونات</option>
+                  <option value="categories">التصنيفات</option>
+                  <option value="store_settings">الإعدادات</option>
+                  <option value="admin">أحداث إدارية</option>
+                </select>
+              </div>
+              {activityLogs.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>التاريخ</th>
+                        <th>المستخدم</th>
+                        <th>العملية</th>
+                        <th>الكيان</th>
+                        <th>المعرّف</th>
+                        <th>التفاصيل</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activityLogs
+                        .filter((log) => {
+                          if (activityEntity !== 'all' && log.entity !== activityEntity) return false;
+                          const q = activityQuery.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            String(log.entity || '').toLowerCase().includes(q) ||
+                            String(log.action || '').toLowerCase().includes(q) ||
+                            String(log.entity_id || '').toLowerCase().includes(q) ||
+                            String(log.actor_email || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((log) => {
+                          const changed = log.new_values
+                            ? Object.keys(log.new_values).filter(
+                                (k) => !log.old_values || JSON.stringify(log.old_values[k]) !== JSON.stringify(log.new_values[k]),
+                              )
+                            : [];
+                          return (
+                            <tr key={log.id}>
+                              <td>{new Date(log.created_at).toLocaleString('ar-IQ')}</td>
+                              <td dir="ltr">{log.actor_email || '—'}</td>
+                              <td>{log.action}</td>
+                              <td>{log.entity}</td>
+                              <td dir="ltr">{log.entity_id || '—'}</td>
+                              <td dir="ltr">{changed.slice(0, 6).join(', ') || (log.action === 'delete' ? '—' : '—')}</td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">يظهر سجل النشاط بعد تطبيق ترحيل سجل النشاط وتنفيذ تغييرات إدارية.</p>
+              )}
+            </div>
+          </>
+        )}
+
         {tab === 'security' && (
           <>
             <div className="admin-page-head">
@@ -3750,6 +4186,70 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
               <button className="button dark">حفظ الإعدادات <Check size={17} /></button>
             </form>
           </>
+        )}
+
+        {editingCategory && (
+          <div className="modal-scrim" onMouseDown={() => setEditingCategory(null)} role="presentation">
+            <div
+              className="admin-product-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-category-title"
+              data-lenis-prevent
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <button className="modal-close icon-btn" aria-label="إغلاق" onClick={() => setEditingCategory(null)}>
+                <X size={20} />
+              </button>
+              <h2 id="edit-category-title">{editingCategory.id ? 'تعديل التصنيف' : 'إضافة تصنيف'}</h2>
+              <form onSubmit={saveCategory}>
+                <div className="form-row">
+                  <label>
+                    الاسم بالعربية
+                    <input name="name" required defaultValue={editingCategory.name} />
+                  </label>
+                  <label>
+                    الاسم بالإنجليزية
+                    <input name="name_en" dir="ltr" defaultValue={editingCategory.name_en || ''} />
+                  </label>
+                </div>
+                <label>
+                  المعرّف (أحرف إنجليزية صغيرة وأرقام وشرطات)
+                  <input
+                    name="id"
+                    required
+                    dir="ltr"
+                    pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                    disabled={Boolean(editingCategory.id)}
+                    defaultValue={editingCategory.id}
+                  />
+                </label>
+                <label>
+                  الوصف بالعربية
+                  <textarea name="description_ar" rows={2} defaultValue={editingCategory.description_ar || ''} />
+                </label>
+                <label>
+                  الوصف بالإنجليزية
+                  <textarea name="description_en" rows={2} dir="ltr" defaultValue={editingCategory.description_en || ''} />
+                </label>
+                <div className="form-row">
+                  <label>
+                    رابط الصورة
+                    <input name="image_url" dir="ltr" defaultValue={editingCategory.image_url || ''} placeholder="/products/..." />
+                  </label>
+                  <label>
+                    ترتيب العرض
+                    <input name="sort_order" type="number" min="0" max="9999" step="1" required defaultValue={editingCategory.sort_order ?? 0} />
+                  </label>
+                </div>
+                <label className="settings-check">
+                  <input type="checkbox" name="is_active" defaultChecked={editingCategory.is_active !== false} />
+                  مفعّل في المتجر
+                </label>
+                <button className="button dark full">حفظ التصنيف <Check size={17} /></button>
+              </form>
+            </div>
+          </div>
         )}
 
         {editing && (

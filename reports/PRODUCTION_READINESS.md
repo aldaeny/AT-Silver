@@ -20,6 +20,7 @@
 - Code, tests, migrations, SEO files and documentation are committed locally on `main` (see final report for commit SHA).
 - **Not pushed and not deployed** (mission rule: deployment requires explicit owner approval).
 - **Prepared migrations not applied** to production:
+  - `202612260900_categories_coupons_audit.sql`
   - `202612270000_rate_limits_and_inventory.sql`
   - `202612270001_place_order_dedupe.sql`
   - `202612270002_order_lifecycle.sql`

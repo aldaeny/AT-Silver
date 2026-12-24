@@ -1,15 +1,18 @@
 import { formatIQD } from './lib/commerce.js';
 export { formatIQD };
-export type Category = {id:string;name:string;slug:string;sort_order?:number};
+export type Category = {id:string;name:string;slug:string;sort_order?:number;is_active?:boolean;name_en?:string|null;description_ar?:string|null;description_en?:string|null;image_url?:string|null};
 export type Product = {id:string;name:string;slug:string;description:string;price_iqd:number;compare_at_iqd?:number|null;category_id:string;category?:Category;images:string[];stock_quantity:number;sku:string;weight_g?:number|null;size?:string|null;origin_verified:boolean;is_featured:boolean;is_new:boolean;is_active?:boolean;created_at?:string;img_pos?:string|null;img_zoom?:number|null};
-export const categories:Category[]=[
-  {id:'rings',name:'الخواتم الفضية',slug:'rings'},
-  {id:'necklaces',name:'السلاسل والقلائد',slug:'necklaces'},
-  {id:'bracelets',name:'الأساور',slug:'bracelets'},
-  {id:'earrings',name:'الحلقان',slug:'earrings'},
-  {id:'sets',name:'الأطقم الفضية',slug:'sets'},
-  {id:'men',name:'الإكسسوارات الرجالية',slug:'men'},
+export let categories:Category[]=[
+  {id:'rings',name:'الخواتم الفضية',name_en:'Silver Rings',slug:'rings'},
+  {id:'necklaces',name:'السلاسل والقلائد',name_en:'Necklaces & Pendants',slug:'necklaces'},
+  {id:'bracelets',name:'الأساور',name_en:'Bracelets',slug:'bracelets'},
+  {id:'earrings',name:'الحلقان',name_en:'Earrings',slug:'earrings'},
+  {id:'sets',name:'الأطقم الفضية',name_en:'Silver Sets',slug:'sets'},
+  {id:'men',name:'الإكسسوارات الرجالية',name_en:"Men's Accessories",slug:'men'},
 ];
+export const setStoreCategories=(list:Category[]|null|undefined)=>{
+  if(Array.isArray(list)&&list.length) categories=list;
+};
 // Demonstration catalog. Replace prices, stock and descriptions with verified products from the admin before launch.
 const hero='/at-silver-hero.png';
 export const demoProducts:Product[]=[

@@ -12,6 +12,7 @@ import {
   normalizeWhatsAppPhone,
   enabledGovernorates,
   summarizeOrders,
+  isValidSlug,
 } from '../src/lib/commerce.js';
 
 test('Iraqi mobile validation accepts valid numbers and normalizes separators', () => {
@@ -114,4 +115,13 @@ test('order summaries exclude cancelled and returned orders from revenue and tot
   assert.equal(summary.returnedOrders, 1);
   assert.equal(summary.deliveredOrders, 1);
   assert.deepEqual(summarizeOrders([]).activeOrderValue, 0);
+});
+
+test('category slug validation accepts URL-safe slugs only', () => {
+  assert.equal(isValidSlug('rings'), true);
+  assert.equal(isValidSlug('new-category-2'), true);
+  assert.equal(isValidSlug('New Category'), false);
+  assert.equal(isValidSlug('rings_2'), false);
+  assert.equal(isValidSlug(''), false);
+  assert.equal(isValidSlug(null), false);
 });

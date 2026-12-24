@@ -29,6 +29,7 @@ Migrations inspected in chronological order: 22 files in `supabase/migrations/` 
 
 ## Prepared forward migrations (none applied to production in this mission)
 
+- `202612260900_categories_coupons_audit.sql` — category English/description/image/updated_at fields with English defaults for existing categories; coupon `starts_at`, `max_discount_iqd`, `per_customer_limit`; `admin_activity_logs` table (admin-read RLS only) + change-capture triggers on products/orders/coupons/categories/store_settings (customer PII keys removed from logged JSON) + `log_admin_event` RPC for security events.
 - `202612270000_rate_limits_and_inventory.sql` — `rpc_rate_limits` table, `enforce_rate_limit` function, `inventory_movements` table with admin-only read policy, and `products_inventory_log` trigger logging every stock delta with reason.
 - `202612270001_place_order_dedupe.sql` — aggregates duplicate product lines per product, validates UUID/quantity inputs, locks rows in product-id order, stores one order item per product, applies per-phone order rate limit (10 / 10 min), tags inventory movements with the order number, and excludes `returned` orders from once-per-customer coupon reuse.
 - `202612270002_order_lifecycle.sql` — adds `returned` status, enforces valid transitions with a BEFORE UPDATE trigger, and restocks on `cancelled`/`returned` (with inventory reason tagging).

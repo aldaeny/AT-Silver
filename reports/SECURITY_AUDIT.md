@@ -25,6 +25,7 @@
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
+| 0 | Medium | **Administrative audit trail** was missing. Prepared migration `202612260900` adds `admin_activity_logs` (admin-read RLS only, no update/delete grants) with triggers for products/orders/coupons/categories/store_settings and PII-key scrubbing. **Not applied yet.** | Prepared, not applied |
 | 1 | High | **No server-side rate limiting** on public RPCs originally. Prepared migration `202612270000` adds `enforce_rate_limit` and `202612270003` wraps `check_coupon`/`track_order`; `202612270001` adds a per-phone limit to `place_order`. **Not yet applied to production**, so live endpoints remain unlimited until approval. | Prepared, not applied |
 | 2 | Medium | **Admin password hygiene:** the current admin credential was shared in chat previously and has not been rotated. A Security tab (authenticated password change via Supabase Auth) was added so the owner can rotate it. | Mitigation added; rotation is owner action |
 | 3 | Medium | Order status transitions were not enforced in DB; admin API could set arbitrary status. Prepared migration adds a BEFORE UPDATE trigger. | Prepared, not applied |

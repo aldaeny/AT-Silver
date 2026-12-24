@@ -46,6 +46,8 @@ export const canTransitionOrderStatus = (from, to) =>
   (Object.prototype.hasOwnProperty.call(ORDER_TRANSITIONS, from) &&
     ORDER_TRANSITIONS[from].includes(to));
 
+export const isValidSlug = (value) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(value ?? '').trim());
+
 export const normalizeWhatsAppPhone = (phone, fallback = '') => {
   const digits = String(phone ?? '').replace(/\D/g, '');
   if (!digits) return fallback;

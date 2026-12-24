@@ -58,8 +58,11 @@ export type Coupon = {
   discount_type: 'percent' | 'amount';
   discount_value: number;
   expires_at: string | null;
+  starts_at?: string | null;
   usage_limit: number | null;
   min_order_iqd?: number | null;
+  max_discount_iqd?: number | null;
+  per_customer_limit?: number | null;
   once_per_customer?: boolean;
   used_count: number;
   is_active: boolean;

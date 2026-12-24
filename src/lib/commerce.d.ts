@@ -24,6 +24,7 @@ export const calculateOrderTotal: (subtotal: number, discount: number, deliveryF
 export const ORDER_TRANSITIONS: Record<string, string[]>;
 export const nextOrderStatuses: (status: string) => string[];
 export const canTransitionOrderStatus: (from: string, to: string) => boolean;
+export const isValidSlug: (value: unknown) => boolean;
 export const normalizeWhatsAppPhone: (phone: unknown, fallback?: string) => string;
 export const enabledGovernorates: (
   deliveryFees: Record<string, number | null> | null | undefined,

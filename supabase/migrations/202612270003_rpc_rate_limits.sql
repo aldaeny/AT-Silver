@@ -14,27 +14,31 @@ begin
   if not found then return jsonb_build_object('valid',false,'message','كود الخصم غير صالح'); end if;
   if not v_coupon.is_active then return jsonb_build_object('valid',false,'message','كود الخصم غير مفعّل'); end if;
   if v_coupon.expires_at is not null and v_coupon.expires_at<=now() then return jsonb_build_object('valid',false,'message','انتهت صلاحية كود الخصم'); end if;
+  if v_coupon.starts_at is not null and v_coupon.starts_at>now() then return jsonb_build_object('valid',false,'message','لم يبدأ استخدام كود الخصم بعد'); end if;
   if v_coupon.usage_limit is not null and v_coupon.used_count>=v_coupon.usage_limit then return jsonb_build_object('valid',false,'message','تجاوز كود الخصم حد الاستخدام'); end if;
   if coalesce(v_coupon.min_order_iqd,0)>0 and p_subtotal<v_coupon.min_order_iqd then
     return jsonb_build_object('valid',false,'message','الحد الأدنى لاستخدام كود الخصم هو '||to_char(v_coupon.min_order_iqd,'FM999,999,999,999')||' د.ع');
   end if;
-  if v_coupon.once_per_customer then
+  if (case when v_coupon.once_per_customer then 1 else coalesce(v_coupon.per_customer_limit,0) end) > 0 then
     if v_phone !~ '^07[0-9]{9}$' then
       return jsonb_build_object('valid',false,'message','أدخلي رقم هاتف عراقي صحيح للتحقق من كود الخصم');
     end if;
-    if exists(
-      select 1 from public.orders
+    if (
+      select count(*) from public.orders
       where phone = v_phone
         and upper(trim(coalesce(coupon_code,''))) = upper(trim(v_coupon.code))
         and status not in ('cancelled','returned')
-    ) then
-      return jsonb_build_object('valid',false,'message','استخدمتِ هذا الكود في طلب سابق');
+    ) >= (case when v_coupon.once_per_customer then 1 else coalesce(v_coupon.per_customer_limit,0) end) then
+      return jsonb_build_object('valid',false,'message','تجاوزتِ حد استخدام هذا الكود');
     end if;
   end if;
   if v_coupon.discount_type='percent' then
     v_discount:=least(p_subtotal,round(p_subtotal*v_coupon.discount_value/100)::bigint);
   else
     v_discount:=least(p_subtotal,round(v_coupon.discount_value)::bigint);
+  end if;
+  if v_coupon.max_discount_iqd is not null then
+    v_discount:=least(v_discount, v_coupon.max_discount_iqd);
   end if;
   return jsonb_build_object('valid',true,'coupon_code',upper(trim(v_coupon.code)),'discount_iqd',v_discount);
 end $$;

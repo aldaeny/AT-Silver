@@ -76,22 +76,27 @@ begin
     if not found then raise exception 'كود الخصم غير صالح'; end if;
     if not v_coupon.is_active then raise exception 'كود الخصم غير مفعّل'; end if;
     if v_coupon.expires_at is not null and v_coupon.expires_at<=now() then raise exception 'انتهت صلاحية كود الخصم'; end if;
+    if v_coupon.starts_at is not null and v_coupon.starts_at>now() then raise exception 'لم يبدأ استخدام كود الخصم بعد'; end if;
     if v_coupon.usage_limit is not null and v_coupon.used_count>=v_coupon.usage_limit then raise exception 'تجاوز كود الخصم حد الاستخدام'; end if;
     if coalesce(v_coupon.min_order_iqd,0)>0 and v_subtotal<v_coupon.min_order_iqd then
       raise exception 'الحد الأدنى لاستخدام كود الخصم هو % د.ع', to_char(v_coupon.min_order_iqd,'FM999,999,999,999');
     end if;
-    if v_coupon.once_per_customer and exists(
-      select 1 from public.orders
-      where phone = p_phone
-        and upper(trim(coalesce(coupon_code,''))) = upper(trim(v_coupon.code))
-        and status not in ('cancelled','returned')
-    ) then
-      raise exception 'استخدمتِ هذا الكود في طلب سابق';
+    if (case when v_coupon.once_per_customer then 1 else coalesce(v_coupon.per_customer_limit,0) end) > 0
+      and (
+        select count(*) from public.orders
+        where phone = p_phone
+          and upper(trim(coalesce(coupon_code,''))) = upper(trim(v_coupon.code))
+          and status not in ('cancelled','returned')
+      ) >= (case when v_coupon.once_per_customer then 1 else coalesce(v_coupon.per_customer_limit,0) end) then
+      raise exception 'تجاوزتِ حد استخدام هذا الكود';
     end if;
     if v_coupon.discount_type='percent' then
       v_discount:=least(v_subtotal,round(v_subtotal*v_coupon.discount_value/100)::bigint);
     else
       v_discount:=least(v_subtotal,round(v_coupon.discount_value)::bigint);
+    end if;
+    if v_coupon.max_discount_iqd is not null then
+      v_discount:=least(v_discount, v_coupon.max_discount_iqd);
     end if;
     v_coupon_code:=upper(trim(v_coupon.code));
     update public.coupons set used_count=used_count+1 where id=v_coupon.id;
