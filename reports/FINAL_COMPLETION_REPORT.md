@@ -88,6 +88,8 @@ Test and apply the two prepared migrations on a disposable Supabase project, the
 
 ## Commits
 
+- `2135df0` — `Lazy-load storefront views, add delivery note, and test migration contracts` (main): release-readiness pass.
+- `9273df7` — records the final gap-closure commit.
 - `ee50ce4` — `Add category management, coupon editing, and admin activity log` (main): final gap-closure code, migration `202612260900`, coupon rules updates, expanded tests, docs/reports updates.
 - `d1bd23f` — records the zero-gap mission commit.
 - `03d4a70` — zero-gap mission changes (delivery controls, inventory log, rate limits, order summaries).
