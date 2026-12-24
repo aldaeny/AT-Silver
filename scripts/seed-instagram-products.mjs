@@ -135,6 +135,7 @@ const highlightGroups = [
     folder: 'rings',
     category: 'rings',
     sku: 'AT-HL-RI',
+    skipIndexes: [5], // حُذف hl-rings-06 لأن لقطة الفيديو لا تُظهر القطعة
     names: [
       'خاتم فضة مرصع', 'خاتم فضة كلاسيكي', 'خاتم فضة ناعم', 'خاتم فضة أنيق',
       'خاتم فضة عصري', 'خاتم فضة فاخر', 'خاتم فضة يومي', 'خاتم فضة بفص لامع',
@@ -172,6 +173,7 @@ const highlightGroups = [
 ];
 for (const group of highlightGroups) {
   group.names.forEach((name, i) => {
+    if (group.skipIndexes?.includes(i)) return;
     const num = String(i + 1).padStart(2, '0');
     const slug = `hl-${group.folder}-${num}`;
     products.push({
