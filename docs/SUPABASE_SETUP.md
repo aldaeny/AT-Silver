@@ -8,19 +8,18 @@
 
 ## Migrations
 
-All files in `supabase/migrations/` are ordered chronologically and were applied to production through `202612260001_show_prices_toggle.sql`.
+All files in `supabase/migrations/` are ordered chronologically and are applied to production through `202612280000_return_requests.sql` (the five 2026-12-24 migrations were applied on 2026-12-25 via SQL Editor after an in-database backup `ats_backup_premigration`; `verify-release-schema.sql` returned 50/50 PASS).
 
-### Pending migrations (prepared, NOT applied — require owner approval)
+### Migrations applied 2026-12-25 (production)
 
 1. `202612260900_categories_coupons_audit.sql` — adds `categories.name_en/description_ar/description_en/image_url/updated_at` (with English defaults for the six existing categories), `coupons.starts_at/max_discount_iqd/per_customer_limit`, and `admin_activity_logs` with admin-read RLS, admin-only change-capture triggers on products/orders/coupons/categories/store_settings (non-admin/anonymous triggers are skipped), and `log_admin_event` RPC; plus `store_settings.delivery_note`.
 2. `202612270000_rate_limits_and_inventory.sql` — creates `rpc_rate_limits` table + `enforce_rate_limit` function, `inventory_movements` table with admin-read RLS, and a trigger logging every stock change on `products`.
 3. `202612270001_place_order_dedupe.sql` — aggregates duplicate cart lines per product, validates UUID/quantity inputs, deterministic row locking, one order item per product, per-phone order rate limit, inventory reason tagging, returned orders excluded from once-per-customer coupon reuse.
 4. `202612270002_order_lifecycle.sql` — adds `returned` status, enforces valid status transitions via trigger, restores stock on cancel/return with inventory reason tagging.
 5. `202612270003_rpc_rate_limits.sql` — adds server-side rate limits to public `check_coupon` and `track_order` RPCs (and makes `track_order` volatile so the rate-limit write is allowed); includes starts_at/max_discount_iqd/per_customer_limit rules.
+6. `202612280000_return_requests.sql` — creates `return_requests` (customer return/exchange requests per delivered order) with RLS: customers insert and read their own rows, admins manage all rows; grants select/insert/update to authenticated, revokes anon access, and revokes anon execute on `log_admin_event`.
 
-**Dependency note:** the admin UI for categories, extended coupons and activity logs expects `202612260900_categories_coupons_audit.sql`; the `returned` status and new RPC rules expect `202612270001`–`202612270003`. Apply all five in order before deploying the matching frontend.
-
-**Before applying:** test all five in order on a disposable Supabase project/branch. Confirm the existing status constraint name is `orders_status_check`; if different, adjust the `drop constraint` line. Keep a pre-migration backup/snapshot; no changes have been applied to production in this mission.
+**Dependency note:** the admin UI for categories, extended coupons and activity logs expects `202612260900`; the `returned` status and new RPC rules expect `202612270001`–`202612270003`; the account return-request flow and admin return queue expect `202612280000`.
 
 ## RLS summary
 

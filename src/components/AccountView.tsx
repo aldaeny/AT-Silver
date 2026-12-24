@@ -1,13 +1,39 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart, MapPin, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart, MapPin, RotateCcw, X } from 'lucide-react';
 import { formatIQD, pieceCount, pricesHiddenNow, type Product } from '../data';
 import { ORDER_STATUS, type OrderItemRef } from '../types';
 import { supabase } from '../lib/supabase';
 import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
 import ProductCard, { formatStars, type RatingStat } from './ProductCard';
 import AddressesView from './AddressesView';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const AUTH_DOMAIN = '@customers.atsilver';
+
+const RETURN_STATUS_LABEL: Record<string, string> = {
+  pending: 'قيد المراجعة',
+  approved: 'مقبول',
+  rejected: 'مرفوض',
+};
+
+type ReturnRequestRow = {
+  id: string;
+  order_id?: string | null;
+  order_number: string;
+  request_type: 'return' | 'exchange';
+  items: { product_id?: string | null; product_name: string; quantity: number }[];
+  reason?: string | null;
+  status: string;
+  created_at?: string;
+};
+
+type ReturnDraftItem = {
+  product_id: string | null;
+  product_name: string;
+  max: number;
+  checked: boolean;
+  qty: number;
+};
 
 type CustomerOrder = {
   id: string;
@@ -86,6 +112,17 @@ export default function AccountView({
     kind: 'ok' | 'error';
     text: string;
   } | null>(null);
+  const [returnRequests, setReturnRequests] = useState<ReturnRequestRow[]>([]);
+  const [returnOrder, setReturnOrder] = useState<CustomerOrder | null>(null);
+  const [returnType, setReturnType] = useState<'return' | 'exchange'>('return');
+  const [returnItems, setReturnItems] = useState<ReturnDraftItem[]>([]);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnSubmitting, setReturnSubmitting] = useState(false);
+  const [returnError, setReturnError] = useState('');
+  const [returnFeedback, setReturnFeedback] = useState<{ orderNumber: string; text: string } | null>(null);
+  const returnModalRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(Boolean(returnOrder), returnModalRef, () => setReturnOrder(null), 'button');
 
   const isCustomer = Boolean(sessionEmail?.endsWith(AUTH_DOMAIN));
 
@@ -161,6 +198,16 @@ export default function AccountView({
     }
   };
 
+  const loadReturnRequests = async (userId: string) => {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from('return_requests')
+      .select('id,order_id,order_number,request_type,items,reason,status,created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (!error && data) setReturnRequests(data as ReturnRequestRow[]);
+  };
+
   const loadOrders = async () => {
     if (!supabase) return;
     setLoadingOrders(true);
@@ -234,6 +281,7 @@ export default function AccountView({
         loadOrders();
         loadProfile(userId);
         void mergeFavorites(userId);
+        void loadReturnRequests(userId);
       }
     });
   }, []);
@@ -260,6 +308,7 @@ export default function AccountView({
     if (userId) {
       loadProfile(userId);
       void mergeFavorites(userId);
+      void loadReturnRequests(userId);
     }
     loadOrders();
   };
@@ -288,6 +337,9 @@ export default function AccountView({
     setAddressesOpen(false);
     setCancellingId(null);
     setCancelFeedback(null);
+    setReturnRequests([]);
+    setReturnOrder(null);
+    setReturnFeedback(null);
     resetPhoneChange();
   };
 
@@ -322,6 +374,62 @@ export default function AccountView({
     setProfileName(clean);
     setNameSaved(true);
     setNameEditing(false);
+  };
+
+  const openReturn = (order: CustomerOrder) => {
+    setReturnOrder(order);
+    setReturnType('return');
+    setReturnItems(
+      (order.items || []).map((item) => ({
+        product_id: item.product_id ?? null,
+        product_name: item.product_name,
+        max: Math.max(1, Number(item.quantity) || 1),
+        checked: false,
+        qty: 1,
+      })),
+    );
+    setReturnReason('');
+    setReturnError('');
+  };
+
+  const submitReturn = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !returnOrder || !sessionUserId || returnSubmitting) return;
+    const selected = returnItems.filter((item) => item.checked);
+    if (!selected.length) {
+      setReturnError('اختاري قطعة واحدة على الأقل.');
+      return;
+    }
+    setReturnSubmitting(true);
+    setReturnError('');
+    const { data, error } = await supabase
+      .from('return_requests')
+      .insert({
+        user_id: sessionUserId,
+        order_id: returnOrder.id,
+        order_number: returnOrder.order_number,
+        request_type: returnType,
+        items: selected.map((item) => ({
+          product_id: item.product_id,
+          product_name: item.product_name,
+          quantity: item.qty,
+        })),
+        reason: returnReason.trim() || null,
+      })
+      .select('id,order_id,order_number,request_type,items,reason,status,created_at')
+      .single();
+    setReturnSubmitting(false);
+    if (error) {
+      setReturnError('تعذر إرسال الطلب. حاولي مرة أخرى.');
+      return;
+    }
+    const orderNumber = returnOrder.order_number;
+    setReturnRequests((list) => [data as ReturnRequestRow, ...list]);
+    setReturnOrder(null);
+    setReturnFeedback({
+      orderNumber,
+      text: 'تم إرسال الطلب، وسيظهر قيد المراجعة بجانب الطلب.',
+    });
   };
 
   // الاسم المحفوظ في الملف يظهر في بطاقة البيانات، وإلا اسم آخر طلب.
@@ -630,6 +738,11 @@ export default function AccountView({
               {orders.map((o) => {
                 const status = ORDER_STATUS[o.status];
                 const isOpen = expanded === o.order_number;
+                const returnReq = returnRequests.find(
+                  (r) => (r.order_id && r.order_id === o.id) || r.order_number === o.order_number,
+                );
+                const canRequestReturn =
+                  o.status === 'delivered' && (!returnReq || returnReq.status === 'rejected');
                 return (
                   <article className="account-order" key={o.order_number}>
                     <div className="account-order-main">
@@ -641,6 +754,12 @@ export default function AccountView({
                       <span className={`account-status ${status ? `is-${o.status}` : ''}`}>
                         {status?.label || o.status}
                       </span>
+                      {returnReq && (
+                        <span className={`account-status return-status is-${returnReq.status}`}>
+                          {returnReq.request_type === 'exchange' ? 'استبدال' : 'استرجاع'}:{' '}
+                          {RETURN_STATUS_LABEL[returnReq.status] || returnReq.status}
+                        </span>
+                      )}
                       <div className="account-order-actions">
                         <button
                           type="button"
@@ -677,6 +796,11 @@ export default function AccountView({
                             {cancellingId === o.id ? 'جارٍ الإلغاء…' : 'إلغاء الطلب'}
                           </button>
                         )}
+                        {canRequestReturn && (
+                          <button type="button" className="order-view" onClick={() => openReturn(o)}>
+                            طلب استرجاع أو استبدال
+                          </button>
+                        )}
                       </div>
                     </div>
                     {cancelFeedback?.orderNumber === o.order_number && (
@@ -689,6 +813,11 @@ export default function AccountView({
                         role="status"
                       >
                         {cancelFeedback.text}
+                      </p>
+                    )}
+                    {returnFeedback?.orderNumber === o.order_number && (
+                      <p className="account-name-saved order-feedback" role="status">
+                        {returnFeedback.text}
                       </p>
                     )}
                     {isOpen && (
@@ -772,6 +901,133 @@ export default function AccountView({
           <button className="button outline account-signout" onClick={signOut}>
             <LogOut size={16} /> تسجيل الخروج
           </button>
+
+          {returnOrder && (
+            <div
+              className="modal-scrim"
+              role="presentation"
+              onMouseDown={() => {
+                if (!returnSubmitting) setReturnOrder(null);
+              }}
+            >
+              <div
+                className="return-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="return-modal-title"
+                ref={returnModalRef}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="modal-close icon-btn"
+                  aria-label="إغلاق"
+                  onClick={() => setReturnOrder(null)}
+                >
+                  <X size={20} aria-hidden="true" />
+                </button>
+                <h2 id="return-modal-title">طلب استرجاع أو استبدال</h2>
+                <p className="return-modal-order">
+                  الطلب: <b dir="ltr">{returnOrder.order_number}</b>
+                </p>
+                <form onSubmit={submitReturn}>
+                  <div className="return-type-toggle" role="group" aria-label="نوع الطلب">
+                    <button
+                      type="button"
+                      className={returnType === 'return' ? 'is-active' : ''}
+                      aria-pressed={returnType === 'return'}
+                      onClick={() => setReturnType('return')}
+                    >
+                      استرجاع
+                    </button>
+                    <button
+                      type="button"
+                      className={returnType === 'exchange' ? 'is-active' : ''}
+                      aria-pressed={returnType === 'exchange'}
+                      onClick={() => setReturnType('exchange')}
+                    >
+                      استبدال
+                    </button>
+                  </div>
+                  <fieldset className="return-items">
+                    <legend>اختاري القطع والكميات</legend>
+                    {returnItems.length ? (
+                      returnItems.map((item, index) => (
+                        <div className="return-item-row" key={`${item.product_name}-${index}`}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={item.checked}
+                              onChange={(e) =>
+                                setReturnItems((list) =>
+                                  list.map((row, i) =>
+                                    i === index ? { ...row, checked: e.target.checked } : row,
+                                  ),
+                                )
+                              }
+                            />
+                            <span>{item.product_name}</span>
+                          </label>
+                          <div className="return-qty">
+                            <button
+                              type="button"
+                              aria-label="تقليل الكمية"
+                              disabled={!item.checked || item.qty <= 1}
+                              onClick={() =>
+                                setReturnItems((list) =>
+                                  list.map((row, i) =>
+                                    i === index ? { ...row, qty: Math.max(1, row.qty - 1) } : row,
+                                  ),
+                                )
+                              }
+                            >
+                              −
+                            </button>
+                            <span aria-live="polite">{item.qty}</span>
+                            <button
+                              type="button"
+                              aria-label="زيادة الكمية"
+                              disabled={!item.checked || item.qty >= item.max}
+                              onClick={() =>
+                                setReturnItems((list) =>
+                                  list.map((row, i) =>
+                                    i === index ? { ...row, qty: Math.min(row.max, row.qty + 1) } : row,
+                                  ),
+                                )
+                              }
+                            >
+                              +
+                            </button>
+                            <small>من {item.max}</small>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="account-error">لا توجد قطع في هذا الطلب.</p>
+                    )}
+                  </fieldset>
+                  <label className="return-reason">
+                    سبب الطلب (اختياري)
+                    <textarea
+                      rows={2}
+                      maxLength={400}
+                      value={returnReason}
+                      onChange={(e) => setReturnReason(e.target.value)}
+                      placeholder="اشرحي المشكلة باختصار"
+                    />
+                  </label>
+                  {returnError && (
+                    <p className="account-error" role="alert">
+                      {returnError}
+                    </p>
+                  )}
+                  <button className="button dark full" type="submit" disabled={returnSubmitting}>
+                    {returnSubmitting ? 'جارٍ الإرسال…' : 'إرسال الطلب'}
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>

@@ -12,6 +12,7 @@ const files = [
   '202612270001_place_order_dedupe.sql',
   '202612270002_order_lifecycle.sql',
   '202612270003_rpc_rate_limits.sql',
+  '202612280000_return_requests.sql',
 ];
 
 test('pending migrations stay in a valid dependency order', () => {
@@ -128,6 +129,22 @@ test('security definer functions pin search_path and revoke privileged execution
   assert.ok(rpc.includes('revoke all on function public.check_coupon'));
   assert.ok(rpc.includes('grant execute on function public.check_coupon'));
   assert.ok(rpc.includes('revoke all on function public.track_order'));
+});
+
+test('return requests migration defines private customer table with admin management', () => {
+  const sql = readMigration('202612280000_return_requests.sql');
+  for (const fragment of [
+    'create table if not exists public.return_requests',
+    'enable row level security',
+    'customers create own return requests',
+    'customers read own return requests',
+    'admins manage return requests',
+    'grant select, insert, update on public.return_requests to authenticated',
+    'revoke all on table public.return_requests from anon',
+    'revoke execute on function public.log_admin_event',
+  ]) {
+    assert.ok(sql.includes(fragment), `missing fragment: ${fragment}`);
+  }
 });
 
 test('order lifecycle SQL transition guard matches shared commerce rules', () => {

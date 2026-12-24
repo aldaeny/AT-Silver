@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -67,6 +68,11 @@ import {
 } from './lib/theme.js';
 
 const WA = '9647804221305';
+const RETURN_REQUEST_STATUS: Record<string, string> = {
+  pending: 'قيد المراجعة',
+  approved: 'مقبول',
+  rejected: 'مرفوض',
+};
 const toDateTimeLocal = (value?: string | null) => {
   if (!value) return '';
   const date = new Date(value);
@@ -807,6 +813,67 @@ function App() {
     }
   };
 
+  const addAllFavorites = () => {
+    const saved = products.filter((p) => favorites.includes(p.id));
+    if (!saved.length) {
+      notify('لا توجد قطع في المفضلة.', 'error');
+      return;
+    }
+    let nextLines = cart;
+    const skipped: string[] = [];
+    let added = 0;
+    for (const p of saved) {
+      if (p.stock_quantity < 1) {
+        skipped.push(p.name);
+        continue;
+      }
+      const existing = nextLines.find((l) => l.product.id === p.id);
+      if (existing) {
+        if (existing.qty >= p.stock_quantity) {
+          skipped.push(p.name);
+          continue;
+        }
+        nextLines = nextLines.map((l) =>
+          l.product.id === p.id ? { ...l, qty: Math.min(p.stock_quantity, l.qty + 1) } : l,
+        );
+      } else {
+        nextLines = [...nextLines, { product: p, qty: 1 }];
+      }
+      added++;
+    }
+    if (added > 0) {
+      setCart(nextLines);
+      setCartOpen(true);
+      notify(
+        skipped.length
+          ? `أضيفت القطع المتاحة إلى الحقيبة. لم تتوفر: ${skipped.join('، ')}`
+          : 'أضيفت قطع المفضلة إلى الحقيبة.',
+        skipped.length ? 'error' : 'ok',
+      );
+    } else {
+      notify(
+        skipped.length
+          ? `لم تتوفر القطع التالية: ${skipped.join('، ')}`
+          : 'لا توجد قطع متوفرة في المفضلة.',
+        'error',
+      );
+    }
+  };
+
+  const cartShareMessage = () => {
+    const lines = cart.map((l) =>
+      pricesHiddenNow()
+        ? `• ${l.product.name} × ${formatCount(l.qty)}`
+        : `• ${l.product.name} × ${formatCount(l.qty)} — ${formatIQD(l.product.price_iqd * l.qty)}`,
+    );
+    const intro = 'مرحباً AT SILVER، هذه قطع في حقيبتي:\n';
+    const link = `\n\nرابط المتجر: ${window.location.origin}/`;
+    if (pricesHiddenNow()) {
+      return `${intro}${lines.join('\n')}\n\nسيتم تأكيد السعر عند التواصل.${link}`;
+    }
+    return `${intro}${lines.join('\n')}\n\nالإجمالي التقديري: ${formatIQD(subtotal)}${link}`;
+  };
+
   const changeQty = (id: string, d: number) =>
     setCart((lines) =>
       lines.map((l) =>
@@ -1209,6 +1276,7 @@ function App() {
             onFav={toggleFav}
             onOpen={openProduct}
             onAdd={add}
+            onAddAll={addAllFavorites}
             onShop={() => jump('shop')}
             waLink={waLink}
             compareIds={compareIds}
@@ -1851,6 +1919,14 @@ function App() {
                   >
                     إتمام الطلب <ArrowLeft size={17} />
                   </button>
+                  <a
+                    className="button outline full cart-wa-share"
+                    href={waLink(cartShareMessage())}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <MessageCircle size={16} aria-hidden="true" /> إرسال الحقيبة عبر واتساب
+                  </a>
                   <button className="continue-link" onClick={closeCart}>متابعة التسوق</button>
                 </div>
               </>
@@ -2127,6 +2203,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [activityEntity, setActivityEntity] = useState('all');
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const [customerQuery, setCustomerQuery] = useState('');
+  const [returnRequests, setReturnRequests] = useState<any[]>([]);
+  const [returnBusy, setReturnBusy] = useState<string | null>(null);
+  const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
+  const [customerDetailOrder, setCustomerDetailOrder] = useState<any | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
@@ -2234,6 +2316,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
         if (data) setCoupons(data as Coupon[]);
       });
     supabase
+      .from('return_requests')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!error && data) setReturnRequests(data);
+      });
+    supabase
       .from('product_reviews')
       .select('*,product:products(name)')
       .order('created_at', { ascending: false })
@@ -2336,6 +2425,22 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
 
   const updateOrderNote = (id: string, admin_note: string | null) => {
     setOrders((list) => list.map((x) => (x.id === id ? { ...x, admin_note } : x)));
+  };
+
+  const updateReturnStatus = async (id: string, status: 'pending' | 'approved' | 'rejected') => {
+    if (!supabase || returnBusy === id) return;
+    setReturnBusy(id);
+    const { error } = await supabase
+      .from('return_requests')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', id);
+    setReturnBusy(null);
+    if (error) {
+      notify('تعذر تحديث حالة طلب الاسترجاع.', 'error');
+      return;
+    }
+    setReturnRequests((list) => list.map((r) => (r.id === id ? { ...r, status } : r)));
+    notify('تم تحديث حالة طلب الاسترجاع.');
   };
 
   const markStockAlertSent = async (id: string) => {
@@ -2943,6 +3048,38 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     link.remove();
     URL.revokeObjectURL(url);
   };
+  const allShownSelected =
+    shownProducts.length > 0 && shownProducts.every((p) => selectedProducts.includes(p.id));
+  const toggleProductSelection = (id: string) =>
+    setSelectedProducts((list) =>
+      list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
+    );
+  const toggleSelectAllShown = () =>
+    setSelectedProducts((list) => {
+      if (allShownSelected) {
+        return list.filter((id) => !shownProducts.some((p) => p.id === id));
+      }
+      return Array.from(new Set([...list, ...shownProducts.map((p) => p.id)]));
+    });
+  const applyBulkUpdate = async (patch: Partial<Product>, confirmText: string) => {
+    if (!supabase || bulkBusy) return;
+    const ids = selectedProducts.filter((id) => products.some((p) => p.id === id));
+    if (!ids.length) {
+      notify('اختاري منتجاً واحداً على الأقل.', 'error');
+      return;
+    }
+    if (!window.confirm(confirmText.replace('{n}', formatCount(ids.length)))) return;
+    setBulkBusy(true);
+    const { error } = await supabase.from('products').update(patch).in('id', ids);
+    setBulkBusy(false);
+    if (error) {
+      notify('تعذر تنفيذ الإجراء على المنتجات المحددة.', 'error');
+      return;
+    }
+    setProducts((list) => list.map((p) => (ids.includes(p.id) ? { ...p, ...patch } : p)));
+    setSelectedProducts([]);
+    notify('تم تحديث المنتجات المحددة.');
+  };
   const couponValueLabel = (coupon: Coupon) =>
     coupon.discount_type === 'percent'
       ? `${new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 }).format(Number(coupon.discount_value))}%`
@@ -3547,10 +3684,94 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   onChange={(e) => setProductQuery(e.target.value)}
                 />
               </div>
+              <div className="admin-bulk-bar" role="region" aria-label="إجراءات جماعية على المنتجات">
+                <label className="admin-bulk-select-all">
+                  <input
+                    type="checkbox"
+                    checked={allShownSelected}
+                    onChange={toggleSelectAllShown}
+                    disabled={!shownProducts.length}
+                  />
+                  <span>تحديد الكل</span>
+                </label>
+                {selectedProducts.length > 0 && (
+                  <>
+                    <span className="admin-bulk-count" aria-live="polite">
+                      تم تحديد {formatCount(selectedProducts.length)}
+                    </span>
+                    <div className="admin-bulk-actions">
+                      <button
+                        type="button"
+                        className="order-view"
+                        disabled={bulkBusy}
+                        onClick={() => void applyBulkUpdate({ is_active: true }, 'نشر {n} منتجاً؟')}
+                      >
+                        نشر
+                      </button>
+                      <button
+                        type="button"
+                        className="order-view"
+                        disabled={bulkBusy}
+                        onClick={() => void applyBulkUpdate({ is_active: false }, 'إخفاء {n} منتجاً؟')}
+                      >
+                        إخفاء
+                      </button>
+                      <button
+                        type="button"
+                        className="order-view"
+                        disabled={bulkBusy}
+                        onClick={() => void applyBulkUpdate({ is_featured: true }, 'تمييز {n} منتجاً؟')}
+                      >
+                        تمييز
+                      </button>
+                      <button
+                        type="button"
+                        className="order-view"
+                        disabled={bulkBusy}
+                        onClick={() => void applyBulkUpdate({ is_featured: false }, 'إلغاء تمييز {n} منتجاً؟')}
+                      >
+                        إلغاء التمييز
+                      </button>
+                      <select
+                        aria-label="تغيير تصنيف المنتجات المحددة"
+                        value=""
+                        disabled={bulkBusy}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (!value) return;
+                          void applyBulkUpdate({ category_id: value }, 'تغيير تصنيف {n} منتجاً؟');
+                        }}
+                      >
+                        <option value="">تغيير التصنيف…</option>
+                        {adminCategories.map((c: any) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="order-view"
+                        onClick={() => setSelectedProducts([])}
+                      >
+                        إلغاء التحديد
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
               {shownProducts.length ? (
                 <div className="admin-product-list">
                   {shownProducts.map((p) => (
-                    <div key={p.id} className="admin-product-row">
+                    <div
+                      key={p.id}
+                      className={`admin-product-row ${selectedProducts.includes(p.id) ? 'is-selected' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="admin-select-box"
+                        aria-label={`تحديد ${p.name}`}
+                        checked={selectedProducts.includes(p.id)}
+                        onChange={() => toggleProductSelection(p.id)}
+                      />
                       <img src={imageUrl(p)} alt="" width={900} height={1200} />
                       <div>
                         <b>{p.name}</b>
@@ -3607,6 +3828,87 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             </div>
             <div className="admin-panel">
               <OrderTable orders={orders} onStatus={updateStatus} onOrderUpdated={updateOrderNote} storeSettings={settings} />
+            </div>
+            <div className="admin-panel admin-returns-panel">
+              <div className="admin-panel-head">
+                <h2>طلبات الاسترجاع</h2>
+                <p>طلبات الاسترجاع والاستبدال المرسلة من حسابات العميلات.</p>
+              </div>
+              {returnRequests.length ? (
+                <div className="returns-list">
+                  {returnRequests.map((r) => {
+                    const linkedOrder = orders.find(
+                      (o: any) => o.id === r.order_id || o.order_number === r.order_number,
+                    );
+                    const itemsText = (Array.isArray(r.items) ? r.items : [])
+                      .map((it: any) => `${it.product_name} × ${formatCount(Number(it.quantity) || 1)}`)
+                      .join('، ');
+                    return (
+                      <article key={r.id} className={`return-request-card is-${r.status}`}>
+                        <div className="return-request-main">
+                          <div>
+                            <b dir="ltr">{r.order_number}</b>
+                            <small>
+                              {linkedOrder?.customer_name || '—'}
+                              {linkedOrder?.phone ? ` — ${linkedOrder.phone}` : ''} ·{' '}
+                              {new Date(r.created_at).toLocaleDateString('ar-IQ')}
+                            </small>
+                          </div>
+                          <span className="return-request-type">
+                            {r.request_type === 'exchange' ? 'استبدال' : 'استرجاع'}
+                          </span>
+                          <span className={`account-status return-status is-${r.status}`}>
+                            {RETURN_REQUEST_STATUS[r.status] || r.status}
+                          </span>
+                        </div>
+                        <p className="return-request-items">القطع: {itemsText || '—'}</p>
+                        {r.reason ? (
+                          <p className="return-request-reason">السبب: {r.reason}</p>
+                        ) : null}
+                        <div className="return-request-actions">
+                          <button
+                            type="button"
+                            className="order-view"
+                            disabled={returnBusy === r.id || r.status === 'approved'}
+                            onClick={() => void updateReturnStatus(r.id, 'approved')}
+                          >
+                            قبول
+                          </button>
+                          <button
+                            type="button"
+                            className="order-view"
+                            disabled={returnBusy === r.id || r.status === 'rejected'}
+                            onClick={() => void updateReturnStatus(r.id, 'rejected')}
+                          >
+                            رفض
+                          </button>
+                          {r.status !== 'pending' && (
+                            <button
+                              type="button"
+                              className="order-view"
+                              disabled={returnBusy === r.id}
+                              onClick={() => void updateReturnStatus(r.id, 'pending')}
+                            >
+                              إعادة لقيد المراجعة
+                            </button>
+                          )}
+                          {linkedOrder && (
+                            <button
+                              type="button"
+                              className="order-view"
+                              onClick={() => setCustomerDetailOrder(linkedOrder)}
+                            >
+                              عرض الطلب
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات استرجاع حتى الآن.</p>
+              )}
             </div>
           </>
         )}
@@ -3977,28 +4279,93 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                         <th>الطلبات</th>
                         <th>التسجيل</th>
                         <th>تواصل</th>
+                        <th>التفاصيل</th>
                       </tr>
                     </thead>
                     <tbody>
                       {customerRows.map((c) => {
-                        const orderCount = orders.filter((o) => o.phone === c.phone).length;
+                        const customerOrders = orders.filter((o) => o.phone === c.phone);
+                        const orderCount = customerOrders.length;
                         const wa = normalizeWhatsAppPhone(c.phone);
+                        const isOpen = expandedCustomer === c.id;
+                        const activeOrders = customerOrders.filter((o) => o.status !== 'cancelled');
+                        const spent = activeOrders.reduce((sum, o) => sum + Number(o.total_iqd || 0), 0);
                         return (
-                          <tr key={c.id}>
-                            <td>{c.full_name}</td>
-                            <td dir="ltr">{c.phone}</td>
-                            <td>{formatCount(orderCount)}</td>
-                            <td>{new Date(c.created_at).toLocaleDateString('ar-IQ')}</td>
-                            <td>
-                              {wa ? (
-                                <a className="order-view" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">
-                                  واتساب
-                                </a>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                          </tr>
+                          <Fragment key={c.id}>
+                            <tr>
+                              <td>{c.full_name}</td>
+                              <td dir="ltr">{c.phone}</td>
+                              <td>{formatCount(orderCount)}</td>
+                              <td>{new Date(c.created_at).toLocaleDateString('ar-IQ')}</td>
+                              <td>
+                                {wa ? (
+                                  <a className="order-view" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">
+                                    واتساب
+                                  </a>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="order-view"
+                                  aria-expanded={isOpen}
+                                  onClick={() => setExpandedCustomer(isOpen ? null : c.id)}
+                                >
+                                  {isOpen ? 'إخفاء الطلبات' : 'عرض الطلبات'}
+                                </button>
+                              </td>
+                            </tr>
+                            {isOpen && (
+                              <tr className="customer-orders-row">
+                                <td colSpan={6}>
+                                  {customerOrders.length ? (
+                                    <>
+                                      <p className="customer-orders-summary">
+                                        عدد الطلبات: {formatCount(customerOrders.length)} · مجموع المشتريات
+                                        (غير الملغاة): {formatIQD(spent)}
+                                      </p>
+                                      <div className="table-scroll">
+                                        <table className="orders-table customer-orders-table">
+                                          <thead>
+                                            <tr>
+                                              <th>رقم الطلب</th>
+                                              <th>التاريخ</th>
+                                              <th>الحالة</th>
+                                              <th>الإجمالي</th>
+                                              <th>التفاصيل</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody>
+                                            {customerOrders.map((o) => (
+                                              <tr key={o.id}>
+                                                <td><b dir="ltr">{o.order_number}</b></td>
+                                                <td>{new Date(o.created_at).toLocaleDateString('ar-IQ')}</td>
+                                                <td>{ORDER_STATUS[o.status]?.label || o.status}</td>
+                                                <td>{formatIQD(Number(o.total_iqd))}</td>
+                                                <td>
+                                                  <button
+                                                    type="button"
+                                                    className="order-view"
+                                                    onClick={() => setCustomerDetailOrder(o)}
+                                                  >
+                                                    عرض
+                                                  </button>
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <p className="admin-empty">لا توجد طلبات لهذه العميلة.</p>
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         );
                       })}
                     </tbody>
@@ -4008,6 +4375,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">لا يوجد عملاء بعد؛ يُسجَّل العميل تلقائياً عند أول طلب.</p>
               )}
             </div>
+            {customerDetailOrder && (
+              <OrderDetailModal
+                order={customerDetailOrder}
+                onClose={() => setCustomerDetailOrder(null)}
+                onOrderUpdated={updateOrderNote}
+                storeSettings={settings}
+              />
+            )}
           </>
         )}
 
@@ -4717,63 +5092,8 @@ function OrderTable({
   storeSettings?: StoreSettings | null;
 }) {
   const labels = ORDER_STATUS;
-  const invoiceStoreName = storeSettings?.store_name || 'AT SILVER';
-  const invoiceLogo = storeSettings?.logo_url || '/at-silver-logo.png';
-  const invoicePhone = storeSettings?.phone || '';
-  const waCustomerLink = (order: any, includeUpdates: boolean) => {
-    const digits = String(order.phone || '').replace(/\D/g, '');
-    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
-    const trackLink = `${window.location.origin}/track?order=${encodeURIComponent(order.order_number)}&phone=${encodeURIComponent(order.phone || '')}`;
-    const text = includeUpdates
-      ? `مرحباً ${order.customer_name}،\nتحديث بخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nالحالة الحالية: ${labels[order.status]?.label || order.status}.\nتتبّعي طلبك: ${trackLink}`
-      : `مرحباً ${order.customer_name}،\nبخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nيمكنك متابعة حالته في أي وقت من هذا الرابط: ${trackLink}`;
-    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
-  };
   const [detail, setDetail] = useState<any>(null);
-  const [detailNotify, setDetailNotify] = useState<boolean | null>(null);
-  const [noteDraft, setNoteDraft] = useState('');
-  const [noteSaving, setNoteSaving] = useState(false);
-  const [noteMessage, setNoteMessage] = useState('');
-  const detailRef = useRef<HTMLDivElement>(null);
-
-  useFocusTrap(Boolean(detail), detailRef, () => setDetail(null));
-  const openDetail = (order: any) => {
-    setDetail(order);
-    setNoteDraft(order.admin_note || '');
-    setNoteMessage('');
-  };
-  const saveAdminNote = async () => {
-    if (!detail || !supabase || noteSaving) return;
-    setNoteSaving(true);
-    setNoteMessage('');
-    const note = noteDraft.trim();
-    const { error } = await supabase
-      .from('orders')
-      .update({ admin_note: note || null })
-      .eq('id', detail.id);
-    setNoteSaving(false);
-    if (error) {
-      setNoteMessage('تعذر حفظ الملاحظة. حاولي مرة أخرى.');
-      return;
-    }
-    const saved = note || null;
-    setDetail((current: any) => (current ? { ...current, admin_note: saved } : current));
-    onOrderUpdated?.(detail.id, saved);
-    setNoteMessage('تم حفظ الملاحظة.');
-  };
-  useEffect(() => {
-    setDetailNotify(null);
-    if (!detail?.phone || !supabase) return;
-    supabase
-      .from('profiles')
-      .select('whatsapp_updates')
-      .eq('phone', detail.phone)
-      .maybeSingle()
-      .then(({ data }) => {
-        const row = data as { whatsapp_updates?: boolean } | null;
-        setDetailNotify(row ? row.whatsapp_updates !== false : true);
-      });
-  }, [detail]);
+  const openDetail = (order: any) => setDetail(order);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateOrder, setDateOrder] = useState<'newest' | 'oldest'>('newest');
@@ -4913,178 +5233,253 @@ function OrderTable({
         <p className="admin-empty">{orders.length ? 'لا توجد طلبات تطابق البحث.' : 'لا توجد طلبات مسجلة حتى الآن.'}</p>
       )}
       {detail && (
-        <div className="modal-scrim" onMouseDown={() => setDetail(null)} role="presentation">
-          <div
-            className="admin-product-modal order-detail"
-            ref={detailRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="order-detail-title"
-            data-lenis-prevent
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <button className="modal-close icon-btn" aria-label="إغلاق" onClick={() => setDetail(null)}><X size={20} /></button>
-            <h2 id="order-detail-title">الطلب <span dir="ltr">{detail.order_number}</span></h2>
-            <div className="order-detail-grid">
-              <div><span>العميل</span><b>{detail.customer_name}</b></div>
-              <div><span>الهاتف</span><b dir="ltr">{detail.phone}</b></div>
-              <div className="wide"><span>العنوان</span><b>{detail.governorate}، {detail.city}، {detail.address}</b></div>
-              <div><span>تغليف الهدية</span><b>{detail.gift_wrap ? 'نعم' : 'لا'}</b></div>
-              {detail.gift_wrap && detail.gift_message ? (
-                <div className="wide"><span>رسالة البطاقة</span><b>{detail.gift_message}</b></div>
-              ) : null}
-              <div className="wide"><span>ملاحظات</span><b>{detail.notes || 'لا توجد'}</b></div>
-              <div className="wide order-admin-note">
-                <span>ملاحظة داخلية (للإدارة فقط)</span>
-                <textarea
-                  rows={2}
-                  maxLength={500}
-                  value={noteDraft}
-                  onChange={(e) => {
-                    setNoteDraft(e.target.value);
-                    if (noteMessage) setNoteMessage('');
-                  }}
-                  placeholder="ملاحظة للمتجر لا تظهر للعميلة"
-                />
-                <div className="order-admin-note-actions">
-                  <button
-                    type="button"
-                    className="order-view"
-                    disabled={noteSaving}
-                    onClick={saveAdminNote}
-                  >
-                    {noteSaving ? 'جارٍ الحفظ...' : 'حفظ الملاحظة'}
-                  </button>
-                  {noteMessage ? (
-                    <small className="order-admin-note-feedback" role="status">{noteMessage}</small>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-            <h3>القطع</h3>
-            {(detail.order_items || []).map((item: any) => (
-              <div className="detail-line" key={item.id}>
-                <span>{item.product_name} × {formatCount(Number(item.quantity))}</span>
-                <b>{formatIQD(Number(item.line_total_iqd))}</b>
-              </div>
-            ))}
-            {Number(detail.discount_iqd) > 0 && (
-              <div className="detail-line">
-                <span>الخصم{detail.coupon_code ? ` (${detail.coupon_code})` : ''}</span>
-                <b>-{formatIQD(Number(detail.discount_iqd))}</b>
-              </div>
-            )}
-            {Number(detail.delivery_fee_iqd) > 0 && (
-              <div className="detail-line">
-                <span>رسوم التوصيل</span>
-                <b>{formatIQD(Number(detail.delivery_fee_iqd))}</b>
-              </div>
-            )}
-            <div className="detail-total">
-              <span>الإجمالي، {labels[detail.status]?.label || detail.status}</span>
-              <b>{formatIQD(Number(detail.total_iqd))}</b>
-            </div>
-            <p className="detail-notify" role="status">
-              {detailNotify === false
-                ? 'العميلة فضّلت عدم تلقي تذكير واتساب بالحالة — الرسالة أدناه مختصرة.'
-                : 'تفضيل العميلة: تذكير واتساب بحالة الطلب مفعّل.'}
-            </p>
-            <button
-              type="button"
-              className="button outline full order-print-btn"
-              onClick={() => window.print()}
-            >
-              <Printer size={16} /> طباعة الفاتورة
-            </button>
-            <a
-              className="button outline full order-wa-btn"
-              href={waCustomerLink(detail, detailNotify !== false)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <MessageCircle size={16} /> رسالة واتساب للعميلة
-            </a>
-            <h3>سجل الحالة</h3>
-            <div className="history-list">
-              {(detail.order_status_history || [])
-                .slice()
-                .sort((a: any, b: any) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime())
-                .map((h: any) => (
-                  <div key={h.id}>
-                    <span>{labels[h.new_status]?.label || h.new_status}</span>
-                    <small>{new Date(h.changed_at).toLocaleString('ar-IQ')}</small>
-                  </div>
-                ))}
-            </div>
-          </div>
-        </div>
+        <OrderDetailModal
+          order={detail}
+          onClose={() => setDetail(null)}
+          onOrderUpdated={onOrderUpdated}
+          storeSettings={storeSettings}
+        />
       )}
-      {detail &&
-        createPortal(
-          <div className="invoice-print" dir="rtl">
-            <header className="invoice-header">
-              <div>
-                <img src={invoiceLogo} alt={invoiceStoreName} />
-                <h1>{invoiceStoreName}</h1>
-                {invoicePhone && <p dir="ltr">{invoicePhone}</p>}
-              </div>
-              <div className="invoice-meta">
-                <h2>فاتورة طلب</h2>
-                <p>رقم الطلب: <b dir="ltr">{detail.order_number}</b></p>
-                <p>التاريخ: {new Date(detail.created_at).toLocaleString('ar-IQ')}</p>
-                <p>الحالة: {labels[detail.status]?.label || detail.status}</p>
-              </div>
-            </header>
-            <section className="invoice-customer">
-              <h3>بيانات العميلة</h3>
-              <div className="invoice-customer-grid">
-                <div><span>الاسم</span><b>{detail.customer_name}</b></div>
-                <div><span>الهاتف</span><b dir="ltr">{detail.phone}</b></div>
-                <div className="wide"><span>العنوان</span><b>{detail.governorate}، {detail.city}، {detail.address}</b></div>
-                {detail.notes ? (
-                  <div className="wide"><span>ملاحظات</span><b>{detail.notes}</b></div>
+    </div>
+  );
+}
+
+function OrderDetailModal({
+  order,
+  onClose,
+  onOrderUpdated,
+  storeSettings,
+}: {
+  order: any;
+  onClose: () => void;
+  onOrderUpdated?: (id: string, admin_note: string | null) => void;
+  storeSettings?: StoreSettings | null;
+}) {
+  const labels = ORDER_STATUS;
+  const invoiceStoreName = storeSettings?.store_name || 'AT SILVER';
+  const invoiceLogo = storeSettings?.logo_url || '/at-silver-logo.png';
+  const invoicePhone = storeSettings?.phone || '';
+  const [detailNotify, setDetailNotify] = useState<boolean | null>(null);
+  const [noteDraft, setNoteDraft] = useState(order.admin_note || '');
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteMessage, setNoteMessage] = useState('');
+  const detailRef = useRef<HTMLDivElement>(null);
+  const waCustomerLink = (includeUpdates: boolean) => {
+    const digits = String(order.phone || '').replace(/\D/g, '');
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const trackLink = `${window.location.origin}/track?order=${encodeURIComponent(order.order_number)}&phone=${encodeURIComponent(order.phone || '')}`;
+    const text = includeUpdates
+      ? `مرحباً ${order.customer_name}،\nتحديث بخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nالحالة الحالية: ${labels[order.status]?.label || order.status}.\nتتبّعي طلبك: ${trackLink}`
+      : `مرحباً ${order.customer_name}،\nبخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nيمكنك متابعة حالته في أي وقت من هذا الرابط: ${trackLink}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+
+  useFocusTrap(true, detailRef, onClose);
+
+  useEffect(() => {
+    setDetailNotify(null);
+    if (!order.phone || !supabase) return;
+    supabase
+      .from('profiles')
+      .select('whatsapp_updates')
+      .eq('phone', order.phone)
+      .maybeSingle()
+      .then(({ data }) => {
+        const row = data as { whatsapp_updates?: boolean } | null;
+        setDetailNotify(row ? row.whatsapp_updates !== false : true);
+      });
+  }, [order]);
+
+  const saveAdminNote = async () => {
+    if (!supabase || noteSaving) return;
+    setNoteSaving(true);
+    setNoteMessage('');
+    const note = noteDraft.trim();
+    const { error } = await supabase
+      .from('orders')
+      .update({ admin_note: note || null })
+      .eq('id', order.id);
+    setNoteSaving(false);
+    if (error) {
+      setNoteMessage('تعذر حفظ الملاحظة. حاولي مرة أخرى.');
+      return;
+    }
+    onOrderUpdated?.(order.id, note || null);
+    setNoteMessage('تم حفظ الملاحظة.');
+  };
+
+  return (
+    <>
+      <div className="modal-scrim" onMouseDown={onClose} role="presentation">
+        <div
+          className="admin-product-modal order-detail"
+          ref={detailRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="order-detail-title"
+          data-lenis-prevent
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <button className="modal-close icon-btn" aria-label="إغلاق" onClick={onClose}><X size={20} /></button>
+          <h2 id="order-detail-title">الطلب <span dir="ltr">{order.order_number}</span></h2>
+          <div className="order-detail-grid">
+            <div><span>العميل</span><b>{order.customer_name}</b></div>
+            <div><span>الهاتف</span><b dir="ltr">{order.phone}</b></div>
+            <div className="wide"><span>العنوان</span><b>{order.governorate}، {order.city}، {order.address}</b></div>
+            <div><span>تغليف الهدية</span><b>{order.gift_wrap ? 'نعم' : 'لا'}</b></div>
+            {order.gift_wrap && order.gift_message ? (
+              <div className="wide"><span>رسالة البطاقة</span><b>{order.gift_message}</b></div>
+            ) : null}
+            <div className="wide"><span>ملاحظات</span><b>{order.notes || 'لا توجد'}</b></div>
+            <div className="wide order-admin-note">
+              <span>ملاحظة داخلية (للإدارة فقط)</span>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={noteDraft}
+                onChange={(e) => {
+                  setNoteDraft(e.target.value);
+                  if (noteMessage) setNoteMessage('');
+                }}
+                placeholder="ملاحظة للمتجر لا تظهر للعميلة"
+              />
+              <div className="order-admin-note-actions">
+                <button
+                  type="button"
+                  className="order-view"
+                  disabled={noteSaving}
+                  onClick={saveAdminNote}
+                >
+                  {noteSaving ? 'جارٍ الحفظ...' : 'حفظ الملاحظة'}
+                </button>
+                {noteMessage ? (
+                  <small className="order-admin-note-feedback" role="status">{noteMessage}</small>
                 ) : null}
               </div>
-            </section>
-            <section className="invoice-items">
-              <h3>القطع</h3>
-              <table className="invoice-table">
-                <thead>
-                  <tr>
-                    <th>القطعة</th>
-                    <th>الكمية</th>
-                    <th>سعر الوحدة</th>
-                    <th>الإجمالي</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(detail.order_items || []).map((item: any) => (
-                    <tr key={item.id}>
-                      <td>{item.product_name}</td>
-                      <td>{formatCount(Number(item.quantity))}</td>
-                      <td>{formatIQD(Number(item.unit_price_iqd))}</td>
-                      <td>{formatIQD(Number(item.line_total_iqd))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-            <div className="invoice-totals">
-              <div><span>المجموع الفرعي</span><b>{formatIQD(Number(detail.subtotal_iqd))}</b></div>
-              {Number(detail.discount_iqd) > 0 && (
-                <div>
-                  <span>الخصم{detail.coupon_code ? ` (${detail.coupon_code})` : ''}</span>
-                  <b>-{formatIQD(Number(detail.discount_iqd))}</b>
-                </div>
-              )}
-              <div><span>رسوم التوصيل</span><b>{formatIQD(Number(detail.delivery_fee_iqd))}</b></div>
-              <div className="invoice-total"><span>الإجمالي</span><b>{formatIQD(Number(detail.total_iqd))}</b></div>
             </div>
-            <footer className="invoice-footer">شكراً لتسوقكم من {invoiceStoreName}.</footer>
-          </div>,
-          document.body,
-        )}
-    </div>
+          </div>
+          <h3>القطع</h3>
+          {(order.order_items || []).map((item: any) => (
+            <div className="detail-line" key={item.id}>
+              <span>{item.product_name} × {formatCount(Number(item.quantity))}</span>
+              <b>{formatIQD(Number(item.line_total_iqd))}</b>
+            </div>
+          ))}
+          {Number(order.discount_iqd) > 0 && (
+            <div className="detail-line">
+              <span>الخصم{order.coupon_code ? ` (${order.coupon_code})` : ''}</span>
+              <b>-{formatIQD(Number(order.discount_iqd))}</b>
+            </div>
+          )}
+          {Number(order.delivery_fee_iqd) > 0 && (
+            <div className="detail-line">
+              <span>رسوم التوصيل</span>
+              <b>{formatIQD(Number(order.delivery_fee_iqd))}</b>
+            </div>
+          )}
+          <div className="detail-total">
+            <span>الإجمالي، {labels[order.status]?.label || order.status}</span>
+            <b>{formatIQD(Number(order.total_iqd))}</b>
+          </div>
+          <p className="detail-notify" role="status">
+            {detailNotify === false
+              ? 'العميلة فضّلت عدم تلقي تذكير واتساب بالحالة — الرسالة أدناه مختصرة.'
+              : 'تفضيل العميلة: تذكير واتساب بحالة الطلب مفعّل.'}
+          </p>
+          <button
+            type="button"
+            className="button outline full order-print-btn"
+            onClick={() => window.print()}
+          >
+            <Printer size={16} /> طباعة الفاتورة
+          </button>
+          <a
+            className="button outline full order-wa-btn"
+            href={waCustomerLink(detailNotify !== false)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <MessageCircle size={16} /> رسالة واتساب للعميلة
+          </a>
+          <h3>سجل الحالة</h3>
+          <div className="history-list">
+            {(order.order_status_history || [])
+              .slice()
+              .sort((a: any, b: any) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime())
+              .map((h: any) => (
+                <div key={h.id}>
+                  <span>{labels[h.new_status]?.label || h.new_status}</span>
+                  <small>{new Date(h.changed_at).toLocaleString('ar-IQ')}</small>
+                </div>
+              ))}
+          </div>
+        </div>
+      </div>
+      {createPortal(
+        <div className="invoice-print" dir="rtl">
+          <header className="invoice-header">
+            <div>
+              <img src={invoiceLogo} alt={invoiceStoreName} />
+              <h1>{invoiceStoreName}</h1>
+              {invoicePhone && <p dir="ltr">{invoicePhone}</p>}
+            </div>
+            <div className="invoice-meta">
+              <h2>فاتورة طلب</h2>
+              <p>رقم الطلب: <b dir="ltr">{order.order_number}</b></p>
+              <p>التاريخ: {new Date(order.created_at).toLocaleString('ar-IQ')}</p>
+              <p>الحالة: {labels[order.status]?.label || order.status}</p>
+            </div>
+          </header>
+          <section className="invoice-customer">
+            <h3>بيانات العميلة</h3>
+            <div className="invoice-customer-grid">
+              <div><span>الاسم</span><b>{order.customer_name}</b></div>
+              <div><span>الهاتف</span><b dir="ltr">{order.phone}</b></div>
+              <div className="wide"><span>العنوان</span><b>{order.governorate}، {order.city}، {order.address}</b></div>
+              {order.notes ? (
+                <div className="wide"><span>ملاحظات</span><b>{order.notes}</b></div>
+              ) : null}
+            </div>
+          </section>
+          <section className="invoice-items">
+            <h3>القطع</h3>
+            <table className="invoice-table">
+              <thead>
+                <tr>
+                  <th>القطعة</th>
+                  <th>الكمية</th>
+                  <th>سعر الوحدة</th>
+                  <th>الإجمالي</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(order.order_items || []).map((item: any) => (
+                  <tr key={item.id}>
+                    <td>{item.product_name}</td>
+                    <td>{formatCount(Number(item.quantity))}</td>
+                    <td>{formatIQD(Number(item.unit_price_iqd))}</td>
+                    <td>{formatIQD(Number(item.line_total_iqd))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          <div className="invoice-totals">
+            <div><span>المجموع الفرعي</span><b>{formatIQD(Number(order.subtotal_iqd))}</b></div>
+            {Number(order.discount_iqd) > 0 && (
+              <div>
+                <span>الخصم{order.coupon_code ? ` (${order.coupon_code})` : ''}</span>
+                <b>-{formatIQD(Number(order.discount_iqd))}</b>
+              </div>
+            )}
+            <div><span>رسوم التوصيل</span><b>{formatIQD(Number(order.delivery_fee_iqd))}</b></div>
+            <div className="invoice-total"><span>الإجمالي</span><b>{formatIQD(Number(order.total_iqd))}</b></div>
+          </div>
+          <footer className="invoice-footer">شكراً لتسوقكم من {invoiceStoreName}.</footer>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -5366,6 +5761,7 @@ function FavoritesView({
   onFav,
   onOpen,
   onAdd,
+  onAddAll,
   onShop,
   waLink,
   compareIds,
@@ -5378,6 +5774,7 @@ function FavoritesView({
   onFav: (id: string) => void;
   onOpen: (product: Product) => void;
   onAdd: (product: Product) => void;
+  onAddAll: () => void;
   onShop: () => void;
   waLink: (text: string) => string;
   compareIds: string[];
@@ -5412,14 +5809,19 @@ function FavoritesView({
           </p>
         </div>
         {!isLoading && saved.length > 0 && (
-          <a
-            className="button outline favorites-share"
-            href={waLink(shareMessage)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <MessageCircle size={17} /> مشاركة المفضلة
-          </a>
+          <div className="favorites-head-actions">
+            <button type="button" className="button dark favorites-add-all" onClick={onAddAll}>
+              <ShoppingBag size={17} aria-hidden="true" /> أضيفي المفضلة إلى الحقيبة
+            </button>
+            <a
+              className="button outline favorites-share"
+              href={waLink(shareMessage)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageCircle size={17} /> مشاركة المفضلة
+            </a>
+          </div>
         )}
       </div>
       {!isLoading && saved.length > 0 && (

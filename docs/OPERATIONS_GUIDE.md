@@ -36,7 +36,7 @@
 
 1. Make changes on the repository; unit tests + TypeScript + build run via `npm run build`.
 2. Review `git diff`; commit with a focused message.
-3. Apply any required forward migrations first (currently `202612270001`, `202612270002` are pending owner approval).
+3. Apply any required forward migrations first (production schema is applied through `202612280000_return_requests.sql`).
 4. Deploy from `main` to Vercel after owner approval and verify the deployment commit SHA.
 5. Run smoke checks: storefront load, admin login, price visibility toggle, test order + tracking cleanup.
 
