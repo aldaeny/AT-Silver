@@ -9,16 +9,40 @@
 | Commerce & checkout | 20% | 16.5 / 20 | `place_order` verified live earlier (stock 5→4, restore on cancel, tracking items contract); governorate delivery enable/disable implemented end-to-end; coupon edit/usage history + extended server rules prepared pending DB apply; configurable delivery note added |
 | Admin & inventory | 10% | 9.5 / 10 | Overview, products (quick price/stock), categories manager, inventory tab, orders, customers, coupons with edit/usage history, reports, settings (delivery note added), security, activity log UI; new admin tabs build-verified only |
 | Customer experience | 10% | 8.0 / 10 | Account, addresses, cart sync, favorites, compare, reviews, tracking, WhatsApp links implemented earlier; not re-tested end-to-end; full English UI not implemented |
-| UI/UX & responsive | 10% | 8.0 / 10 | Existing AT SILVER visual system preserved; new tabs/404/category UI not visually verified with screenshots |
+| UI/UX & responsive | 10% | 8.7 / 10 | Light/dark theme system implemented with centralized OKLCH tokens, header Sun/Moon toggle, localStorage persistence, system-preference fallback, pre-paint boot script, theme-color meta, 260 ms transitions, reduced-motion and 404 theming; visually verified across storefront pages, overlays, admin login and 404 in phone/desktop previews; authenticated admin dashboard and real-device motion pass still pending visual verification |
 | Performance & SEO | 10% | 6.0 / 10 | Canonical/OG/Twitter metadata, Organization/WebSite + Product JSON-LD, sitemap, robots, branded 404; lazy-loaded Compare/Checkout/ProductModal/Account/Track/SizeGuide chunks; admin still bundled; no Lighthouse measurements; canonical uses vercel.app until domain is live |
-| Testing & production readiness | 10% | 6.0 / 10 | 16 unit/contract tests passed in build; TS + Vite build pass; preview published; no automated integration/E2E, no ESLint, no npm audit, migrations unexecuted, deployment not performed |
+| Testing & production readiness | 10% | 6.0 / 10 | 23 unit/contract tests passed in build (10 commerce + 6 migration contracts + 7 theme contracts); TS + Vite build pass; preview published; no automated integration/E2E, no ESLint, no npm audit, migrations unexecuted, deployment not performed |
 
-**Current score: 74%** (6.5 + 13.5 + 16.5 + 9.5 + 8 + 8 + 6 + 6 = 74)
+**Current score: 74.7%** (6.5 + 13.5 + 16.5 + 9.5 + 8 + 8.7 + 6 + 6 = 74.7, ≈75% rounded)
 
-- Previous score under this rubric: **72%**
-- Gained in the release-readiness pass: **+2 points**
+- Previous score under this rubric: **74%**
+- Gained in the light/dark mode pass: **+0.7 points** (UI/UX only; no score added for unverified surfaces)
 
-## Verified in this mission
+## Light & dark mode pass (latest mission)
+
+Implemented:
+- Centralized semantic color tokens in `src/styles.css` with an independent dark OKLCH palette (deep charcoal/graphite surfaces, soft off-white ink, muted silver borders, warm sand/silver accents) under `:root[data-theme='dark']`; light mode keeps the warm cream/beige/charcoal identity. No duplicated color definitions in components.
+- `src/lib/theme.js` + `.d.ts`: `ats-theme` localStorage persistence, stored → system preference → light resolution, DOM application (`data-theme`, `color-scheme`, `theme-color` meta) and system-preference watch that stops when a choice is stored.
+- Header theme toggle (`src/components/ThemeToggle.tsx`, lucide `Sun`/`Moon`, Arabic aria-label/aria-pressed) in the storefront header and on the admin login screen/admin top bar; 260 ms color transition class + body transition, disabled under `prefers-reduced-motion`.
+- No-flash boot script in `index.html` (default `data-theme="light"`, `<meta name="theme-color">`, `color-scheme`) and matching themed `public/404.html`.
+- Theme-safe replacements for previously hardcoded colors/overlays (trust strip, glass controls, scrims, photo backdrop, stars, status pills, low-stock pills, discount/quick-add/action buttons, policy/FAQ cards, table stripes, story-fit media frame, hero gradients, intro overlay). Intro overlay now uses light tokens in light theme.
+- Lazy/Suspense route fallback (`.route-loading`) using theme tokens; responsive safeguards for the extra header button at ≤360 px and admin top bar wrapping; plain `height` fallbacks before `svh` modal heights.
+- 7 new automated theme/static contract tests; total unit/contract tests now 23.
+
+Verified in preview (`https://at-silver-krd0--preview.freemilk.app`) via web inspector (phone 394×669, phone 430×932, desktop 1280×800):
+- Toggle, aria labels/icons, `data-theme`, `color-scheme`, `theme-color` meta, `localStorage` persistence in both directions, reload persistence (pre-paint), and system-preference fallback when no stored choice.
+- Dark and light rendering with no stray light panels on: home (announcement, header/nav/mobile menu, hero, trust strip, categories, product grid/cards, bestsellers/empty, story, gift, follow band, footer), product modal, cart drawer, checkout modal, policies, FAQ, track order, account, favorites, compare, size guide, admin login (with its toggle), and 404 in both themes. Product modal measured 1040×660 on desktop and full-height scrollable on phone.
+- `node --test tests/*.test.mjs` (23 tests), `tsc -b`, and `vite build` all passed through the FreeMilk preview build; preview published successfully.
+
+Not verified / remaining gaps from this pass:
+- **Authenticated admin dashboard** (overview, products, categories, orders, customers, inventory, coupons, reports, settings, security, activity) was not visually exercised because the FreeMilk preview build has no Supabase env (`!supabase`), so admin login shows the Supabase setup message. Admin login screen and admin CSS tokens were verified; dashboard visual verification needs an environment with Supabase configured.
+- Checkout was visually verified in dark mode but no order was submitted (no writes); populated account/order/tracking result states were not visually tested.
+- Real-device iOS/Android pass and real-time transition smoothness were not measured (desktop inspector ran partly in static rendering mode where transitions freeze; colors were checked via computed styles).
+- Direct deep links to SPA routes on the FreeMilk preview server render `public/404.html` (preview server does not apply `vercel.json` rewrites); the 404 is now themed. Production Vercel uses the rewrites.
+
+**Light/dark mission status: INCOMPLETE — REMAINING ISSUES DOCUMENTED.** (Implementation is complete; authenticated admin dashboard visual verification and real-device motion pass remain.)
+
+## Earlier mission baseline verification record
 
 - Repository baseline: clean `main` at `bc885db`, remote `https://github.com/aldaeny/AT-Silver`.
 - Unit tests (`tests/commerce.test.mjs`, 10 cases) passed during the FreeMilk preview build.
@@ -84,7 +108,7 @@
 
 ## Next highest-priority task
 
-Test and apply the two prepared migrations on a disposable Supabase project, then (with owner approval) deploy the approved commit and verify the smoke checklist. After that: server-side rate limiting and automated E2E/integration tests.
+Test and apply the two prepared migrations on a disposable Supabase project, then (with owner approval) deploy the approved commit and verify the smoke checklist, including the authenticated admin dashboard in both light and dark themes in an environment with Supabase configured. After that: server-side rate limiting and automated E2E/integration tests.
 
 ## Commits
 

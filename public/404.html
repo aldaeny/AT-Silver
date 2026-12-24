@@ -1,12 +1,49 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f0e6" />
     <meta name="robots" content="noindex,follow" />
     <title>الصفحة غير موجودة | AT SILVER</title>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('ats-theme');
+          var theme =
+            stored === 'dark' || stored === 'light'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme);
+          root.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#1a1816' : '#f6f0e6');
+        } catch (error) {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      })();
+    </script>
     <style>
-      :root { color-scheme: light; }
+      :root {
+        color-scheme: light;
+        --page-bg: #f6f1e8;
+        --ink: #211e1a;
+        --muted: #6f665c;
+        --action-bg: #211e1a;
+        --action-fg: #f6f1e8;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --page-bg: #141210;
+        --ink: #f1ede5;
+        --muted: #b3ada4;
+        --action-bg: #eeeae1;
+        --action-fg: #1a1816;
+      }
       * { box-sizing: border-box; }
       body {
         margin: 0;
@@ -14,23 +51,28 @@
         display: grid;
         place-items: center;
         padding: 24px;
-        background: #f6f1e8;
-        color: #211e1a;
+        background: var(--page-bg);
+        color: var(--ink);
         font-family: "Tajawal", "Segoe UI", Tahoma, sans-serif;
         text-align: center;
+        transition: background-color 260ms ease, color 260ms ease;
       }
       main { max-width: 420px; }
       img { width: 132px; height: auto; margin: 0 auto 22px; display: block; }
       h1 { margin: 0 0 10px; font-size: 26px; font-weight: 700; }
-      p { margin: 0 0 22px; line-height: 1.8; color: #6f665c; }
+      p { margin: 0 0 22px; line-height: 1.8; color: var(--muted); }
       a {
         display: inline-block;
         padding: 12px 26px;
         border-radius: 999px;
-        background: #211e1a;
-        color: #f6f1e8;
+        background: var(--action-bg);
+        color: var(--action-fg);
         text-decoration: none;
         font-weight: 600;
+      }
+      a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+      @media (prefers-reduced-motion: reduce) {
+        body { transition: none; }
       }
     </style>
   </head>

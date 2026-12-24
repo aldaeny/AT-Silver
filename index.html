@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#211e1a" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f0e6" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="AT SILVER" />
@@ -23,6 +24,26 @@
     <meta name="twitter:description" content="إكسسوارات فضة إيطالية عيار 925. توصيل إلى جميع محافظات العراق والدفع عند الاستلام." />
     <meta name="twitter:image" content="https://atsilver.vercel.app/icons/icon-1024.png" />
     <title>AT SILVER | فضة إيطالية عيار 925</title>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('ats-theme');
+          var theme =
+            stored === 'dark' || stored === 'light'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme);
+          root.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#1a1816' : '#f6f0e6');
+        } catch (error) {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      })();
+    </script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",

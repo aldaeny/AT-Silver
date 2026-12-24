@@ -29,6 +29,7 @@ import ProductCard from './components/ProductCard';
 import Reveal from './components/Reveal';
 import { SearchBox } from './components/SearchBox';
 import { formatStars, formatAvg, type RatingStat } from './components/ProductCard';
+import ThemeToggle from './components/ThemeToggle';
 import TrustStrip from './components/TrustStrip';
 
 const CompareView = lazy(() => import('./components/CompareView'));
@@ -50,6 +51,14 @@ import {
   normalizeWhatsAppPhone,
   summarizeOrders,
 } from './lib/commerce.js';
+import {
+  applyTheme,
+  initTheme,
+  persistTheme,
+  THEME_TRANSITION_MS,
+  watchSystemTheme,
+  type Theme,
+} from './lib/theme.js';
 
 const WA = '9647804221305';
 const toDateTimeLocal = (value?: string | null) => {
@@ -60,6 +69,14 @@ const toDateTimeLocal = (value?: string | null) => {
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 };
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
+
+function RouteFallback() {
+  return (
+    <div className="route-loading" role="status" aria-live="polite">
+      جارٍ التحميل...
+    </div>
+  );
+}
 
 type HomeReview = {
   id: string;
@@ -79,6 +96,8 @@ type SavedCart = {
 };
 
 function App() {
+  const [theme, setTheme] = useState<Theme>(() => initTheme());
+  const themeTransitionTimer = useRef<number | null>(null);
   const [products, setProducts] = useState<Product[]>(supabase ? [] : demoProducts);
   const [dataError, setDataError] = useState('');
   const [storeSettings, setStoreSettings] = useState<StoreSettings | null>(null);
@@ -434,6 +453,43 @@ function App() {
   useEffect(() => startSmoothScroll(), []);
 
   useEffect(() => initScrollFx(), []);
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(
+    () =>
+      watchSystemTheme((next) => {
+        setTheme(next);
+      }),
+    [],
+  );
+
+  useEffect(
+    () => () => {
+      if (themeTransitionTimer.current) window.clearTimeout(themeTransitionTimer.current);
+      document.documentElement.classList.remove('theme-transition');
+    },
+    [],
+  );
+
+  const toggleTheme = () => {
+    const root = document.documentElement;
+    if (!prefersReducedMotion()) {
+      root.classList.add('theme-transition');
+      if (themeTransitionTimer.current) window.clearTimeout(themeTransitionTimer.current);
+      themeTransitionTimer.current = window.setTimeout(() => {
+        root.classList.remove('theme-transition');
+        themeTransitionTimer.current = null;
+      }, THEME_TRANSITION_MS + 40);
+    }
+    setTheme((current) => {
+      const next: Theme = current === 'dark' ? 'light' : 'dark';
+      persistTheme(next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -972,6 +1028,8 @@ function App() {
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
 
@@ -1042,6 +1100,7 @@ function App() {
             <button onClick={openAdmin}>لوحة الإدارة</button>
           </nav>
           <div className="header-actions">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <button
               className="icon-btn"
               aria-label="البحث في المتجر"
@@ -1072,13 +1131,13 @@ function App() {
 
       <main id="main">
         {sizeGuidePage ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<RouteFallback />}>
             <SizeGuideView onShop={() => jump('shop')} />
           </Suspense>
         ) : faqPage ? (
           <FaqView waLink={waLink} />
         ) : accountPage ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<RouteFallback />}>
             <AccountView
               products={products}
               favorites={favorites}
@@ -1092,13 +1151,13 @@ function App() {
             />
           </Suspense>
         ) : trackPage ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<RouteFallback />}>
             <TrackView onReorder={reorder} />
           </Suspense>
         ) : policiesPage ? (
           <PoliciesView waLink={waLink} />
         ) : comparePage ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<RouteFallback />}>
             <CompareView
               products={products}
               compareIds={compareIds}
@@ -2011,9 +2070,11 @@ type AdminProps = {
   onBack: () => void;
   onSettingsSaved: (settings: StoreSettings) => void;
   notify: (text: string, kind?: 'ok' | 'error') => void;
+  theme: Theme;
+  onToggleTheme: () => void;
 };
 
-function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: AdminProps) {
+function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, onToggleTheme }: AdminProps) {
   const [user, setUser] = useState<{ id: string } | null>(null);
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState('overview');
@@ -2864,6 +2925,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       <div className="admin-login-shell">
         <div className="admin-login">
           <button className="back-store" onClick={onBack}><ArrowRight size={17} /> العودة إلى المتجر</button>
+          <div className="admin-login-theme">
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          </div>
           <a className="brand admin-logo" href="#" aria-label="AT SILVER" onClick={(e) => e.preventDefault()}>
             <img className="brand-logo" src="/at-silver-logo.png" alt="AT SILVER" width={1241} height={800} />
           </a>
@@ -3052,7 +3116,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       <main className="admin-main">
         <div className="admin-top">
           <span className="admin-breadcrumb">لوحة التحكم / {tabTitle}</span>
-          <span className="admin-account"><ShieldCheck size={16} /> مدير موثق</span>
+          <div className="admin-top-actions">
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <span className="admin-account"><ShieldCheck size={16} /> مدير موثق</span>
+          </div>
         </div>
 
         {tab === 'overview' && (
