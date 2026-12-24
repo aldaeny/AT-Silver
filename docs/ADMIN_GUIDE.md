@@ -14,10 +14,11 @@
 | نظرة عامة | Orders/revenue summary, task list, saved customer carts with WhatsApp links, governorate sales, top-selling products, reviews moderation with store replies, stock alerts, low-stock count |
 | المنتجات | Search by name/SKU, **quick price edit** (saves immediately on blur/Enter), **quick stock edit** with +/- buttons, low-stock filter, add/edit/delete products, image upload, weight/size/origin/featured/new flags, CSV export |
 | الطلبات | Search, status filter, date range filter, sort by date, status dropdown limited to valid next transitions, internal admin note, invoice printing, WhatsApp message links, CSV export |
+| المخزون | Stock totals, low-stock (1-2) and out-of-stock lists, and inventory movement history (after applying the inventory migration) |
 | العملاء | Read-only customer directory from placed orders (name, phone, order count, registration date, WhatsApp link) |
 | أكواد الخصم | Create percent/amount coupons with expiry, usage limit, minimum order, once-per-customer; enable/disable/delete; usage counts |
 | التقارير | Active order value, delivered revenue, discounts total, delivery fees collected, governorate sales table + CSV, latest orders |
-| الإعدادات | Store name/phone, Instagram/Facebook links, logo URL, free-shipping threshold, delivery fee per each of the 18 governorates, **إظهار الأسعار في المتجر**, announcement, homepage banners JSON |
+| الإعدادات | Store name/phone, Instagram/Facebook links, logo URL, free-shipping threshold, delivery fee per each of the 18 governorates (leave a field empty to disable delivery to that governorate), **إظهار الأسعار في المتجر**, announcement, homepage banners JSON |
 | الأمان | Change the signed-in admin password |
 
 ## Prices & price visibility

@@ -51,3 +51,52 @@ export const normalizeWhatsAppPhone = (phone, fallback = '') => {
   if (!digits) return fallback;
   return digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
 };
+
+export const enabledGovernorates = (deliveryFees, allGovernorates) => {
+  if (!deliveryFees || typeof deliveryFees !== 'object') return [...allGovernorates];
+  const keys = Object.keys(deliveryFees);
+  if (!keys.length) return [...allGovernorates];
+  const enabled = allGovernorates.filter((g) => {
+    const value = deliveryFees[g];
+    return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+  });
+  return enabled.length ? enabled : [];
+};
+
+export const summarizeOrders = (orders) => {
+  const result = {
+    totalOrders: 0,
+    activeOrders: 0,
+    activeOrderValue: 0,
+    deliveredRevenue: 0,
+    totalDiscounts: 0,
+    totalDeliveryCollected: 0,
+    pendingOrders: 0,
+    cancelledOrders: 0,
+    returnedOrders: 0,
+    deliveredOrders: 0,
+  };
+  for (const order of orders || []) {
+    result.totalOrders += 1;
+    const status = order?.status;
+    const total = Number(order?.total_iqd) || 0;
+    if (status === 'cancelled') {
+      result.cancelledOrders += 1;
+      continue;
+    }
+    if (status === 'returned') {
+      result.returnedOrders += 1;
+      continue;
+    }
+    result.activeOrders += 1;
+    result.activeOrderValue += total;
+    result.totalDiscounts += Number(order?.discount_iqd) || 0;
+    result.totalDeliveryCollected += Number(order?.delivery_fee_iqd) || 0;
+    if (status === 'delivered') {
+      result.deliveredOrders += 1;
+      result.deliveredRevenue += total;
+    }
+    if (status === 'new' || status === 'confirmed') result.pendingOrders += 1;
+  }
+  return result;
+};

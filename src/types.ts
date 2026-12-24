@@ -15,7 +15,7 @@ export type StoreSettings = {
   phone: string;
   instagram_url: string;
   facebook_url: string;
-  delivery_fees: Record<string, number>;
+  delivery_fees: Record<string, number | null>;
   free_shipping_threshold?: number;
   show_prices?: boolean;
   logo_url: string;

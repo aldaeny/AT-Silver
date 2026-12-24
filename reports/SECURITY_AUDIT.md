@@ -25,7 +25,7 @@
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| 1 | High | **No server-side rate limiting** on public RPCs (`check_coupon`, `track_order`, `place_order`) or public inserts (`stock_alerts`). Coupon codes could be brute-forced; tracking could be enumerated (requires order number + phone). | Not implemented (needs DB migration + approval) |
+| 1 | High | **No server-side rate limiting** on public RPCs originally. Prepared migration `202612270000` adds `enforce_rate_limit` and `202612270003` wraps `check_coupon`/`track_order`; `202612270001` adds a per-phone limit to `place_order`. **Not yet applied to production**, so live endpoints remain unlimited until approval. | Prepared, not applied |
 | 2 | Medium | **Admin password hygiene:** the current admin credential was shared in chat previously and has not been rotated. A Security tab (authenticated password change via Supabase Auth) was added so the owner can rotate it. | Mitigation added; rotation is owner action |
 | 3 | Medium | Order status transitions were not enforced in DB; admin API could set arbitrary status. Prepared migration adds a BEFORE UPDATE trigger. | Prepared, not applied |
 | 4 | Medium | `place_order` accepted duplicate product IDs; fixed via prepared aggregation migration and deterministic locking. | Prepared, not applied |

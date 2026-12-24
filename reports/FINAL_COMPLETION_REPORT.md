@@ -4,19 +4,19 @@
 
 | Category | Weight | Score | Evidence / gaps |
 |---|---:|---:|---|
-| Core architecture | 10% | 5.0 / 10 | Shared pure commerce module extracted and unit-tested; no service layer; `App.tsx` remains monolithic (~4.8k lines); no code splitting |
-| Database & security | 20% | 12.0 / 20 | RLS, functions with fixed search_path and restricted grants verified in code; admin role verified live; two forward migrations prepared (dedupe + lifecycle) but **not applied**; no rate limiting; customer isolation not live-tested per user |
-| Commerce & checkout | 20% | 15.0 / 20 | Server-authoritative `place_order` verified live (stock 5→4, restore on cancel, track RPC contract including items); COD; coupons/min-order/once-per-customer implemented but coupon paths not re-tested live; duplicate-line and returned-status fixes prepared, pending DB apply |
-| Admin & inventory | 10% | 8.0 / 10 | Overview, products with quick price/stock edit, orders with transition guards, customers, coupons, reports, settings, security tabs; categories manager still missing |
-| Customer experience | 10% | 8.0 / 10 | Account, addresses, cart sync, favorites, compare, reviews, tracking, WhatsApp links implemented earlier; not re-tested end-to-end in this mission |
-| UI/UX & responsive | 10% | 8.0 / 10 | Existing AT SILVER visual system preserved; previous visual checks on mobile/desktop; new admin tabs and 404 page not visually verified with screenshots |
-| Performance & SEO | 10% | 5.0 / 10 | Canonical/OG/Twitter metadata, Organization/WebSite JSON-LD, Product JSON-LD, sitemap, robots, branded 404 added; no Lighthouse/Web Vitals measurements; single large bundle, no lazy loading; canonical uses vercel.app until domain is live |
-| Testing & production readiness | 10% | 5.0 / 10 | 7 unit tests executed and passing as part of the build; TS + Vite build pass; preview published; no automated integration/E2E, no ESLint, no npm audit, migrations not applied, deployment not performed |
+| Core architecture | 10% | 5.5 / 10 | Shared pure commerce module expanded (order summaries, governorate availability, validation) and unit-tested; no service layer; `App.tsx` remains monolithic (~4.8k lines); no code splitting |
+| Database & security | 20% | 13.0 / 20 | RLS, fixed search_path, restricted grants verified in code; admin role verified live; four forward migrations prepared (rate limits, inventory log, dedupe, lifecycle) but **not applied**; no live isolation/rate-limit tests |
+| Commerce & checkout | 20% | 16.0 / 20 | `place_order` verified live earlier (stock 5→4, restore on cancel, tracking items contract); governorate delivery enable/disable implemented end-to-end (admin + checkout); server-side rates/returns prepared pending DB apply |
+| Admin & inventory | 10% | 9.0 / 10 | Overview, products with quick price/stock edit, inventory tab, orders with transition guards, customers, coupons, reports with verified metrics helper, settings, security; categories manager still missing |
+| Customer experience | 10% | 8.0 / 10 | Account, addresses, cart sync, favorites, compare, reviews, tracking, WhatsApp links implemented earlier; not re-tested end-to-end in this mission; English UI not implemented |
+| UI/UX & responsive | 10% | 8.0 / 10 | Existing AT SILVER visual system preserved; new inventory/report/404/English-free UI not visually verified with screenshots |
+| Performance & SEO | 10% | 5.0 / 10 | Canonical/OG/Twitter metadata, Organization/WebSite + Product JSON-LD, sitemap, robots, branded 404; no Lighthouse measurements; single large bundle, no lazy loading; canonical uses vercel.app until domain is live |
+| Testing & production readiness | 10% | 5.5 / 10 | 9 unit tests passed in build; TS + Vite build pass; preview published; no automated integration/E2E, no ESLint, no npm audit, migrations unexecuted, deployment not performed |
 
-**Current score: 66%** (5 + 12 + 15 + 8 + 8 + 8 + 5 + 5)
+**Current score: 70%** (5.5 + 13 + 16 + 9 + 8 + 8 + 5 + 5.5 = 70)
 
-- Previous score under this rubric (reconstructed from baseline findings): **61%**
-- Gained this mission: **+5 points**
+- Previous score under this rubric: **66%**
+- Gained in the zero-gap mission: **+4 points**
 
 ## Verified in this mission
 
@@ -32,6 +32,15 @@
 - Order transition UI restriction and `returned` status option (requires pending migration before live use).
 - SEO metadata, JSON-LD injection, sitemap, 404 page (build only; not validated with external validators).
 - Shared validation/calculation refactor (covered by unit tests for logic; UI forms not re-tested end-to-end).
+
+## Zero-gap mission additions (post-66%)
+
+- Governorate delivery enable/disable end-to-end: empty fee in admin settings stores `null`, checkout hides disabled governorates, blocks submit when none enabled; pure helper + tests.
+- Admin **المخزون** tab: stock totals, low/out-of-stock lists, inventory movement history (reads `inventory_movements`; appears after migration applied).
+- Admin Reports metrics now come from tested `summarizeOrders` (cancelled/returned excluded from active value, discounts, delivery fees, delivered revenue).
+- New migrations prepared: `202612270000_rate_limits_and_inventory.sql` (rate-limit table/function + inventory movement log trigger), updated `202612270001`/`202612270002`, and `202612270003_rpc_rate_limits.sql` (rate limits for `check_coupon`/`track_order`).
+- Unit tests expanded to 9 cases (delivery governorate filtering, order summary metrics) and re-run successfully through the preview build.
+- Still missing: categories manager, full English UI/language switcher, admin code splitting, ESLint, automated integration/E2E tests, Lighthouse measurements, ticket-level coupon editing UI, admin activity audit log.
 
 ## Blocked by missing access / approval
 

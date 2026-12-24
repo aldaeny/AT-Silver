@@ -27,11 +27,14 @@ Migrations inspected in chronological order: 22 files in `supabase/migrations/` 
 2. **Order lifecycle enforcement (prepared migration):** added `returned` to the status constraint, a BEFORE UPDATE trigger enforcing valid transitions (`new→confirmed/cancelled`, `confirmed→processing/cancelled`, `processing→shipped/cancelled`, `shipped→delivered/returned`, `delivered→returned`), and restocking on `cancelled`/`returned`. `new` remains the database value for pending orders to avoid renaming existing data/contracts. Prepared migration `202612270002_order_lifecycle.sql`. **Not applied to production.**
 3. **`202612260001_show_prices_toggle.sql`** was applied to production before this mission (column exists, `show_prices = false` currently) using the Supabase SQL editor.
 
-## Migration safety notes
+## Prepared forward migrations (none applied to production in this mission)
 
-- Applied migrations were not edited in place.
-- New migrations are forward-only and use `if not exists`/`create or replace` where practical. `202612270002` drops and recreates the named status check constraint; verify the existing constraint name (`orders_status_check`) in a disposable database before applying.
-- **Recommended before production apply:** create a disposable Supabase branch/project, apply all 24 migrations in order, run the prepared `place_order` dedupe test and transition trigger tests, then apply during a low-traffic window.
+- `202612270000_rate_limits_and_inventory.sql` — `rpc_rate_limits` table, `enforce_rate_limit` function, `inventory_movements` table with admin-only read policy, and `products_inventory_log` trigger logging every stock delta with reason.
+- `202612270001_place_order_dedupe.sql` — aggregates duplicate product lines per product, validates UUID/quantity inputs, locks rows in product-id order, stores one order item per product, applies per-phone order rate limit (10 / 10 min), tags inventory movements with the order number, and excludes `returned` orders from once-per-customer coupon reuse.
+- `202612270002_order_lifecycle.sql` — adds `returned` status, enforces valid transitions with a BEFORE UPDATE trigger, and restocks on `cancelled`/`returned` (with inventory reason tagging).
+- `202612270003_rpc_rate_limits.sql` — adds rate limits to public `check_coupon` (60 / 5 min per phone or `no_phone`) and `track_order` (20 / 5 min per order number), and makes `track_order` volatile so the rate-limit write is permitted.
+
+**Note:** these SQL files are code-reviewed but were not executed against a database in this mission (no disposable DB available; production apply requires owner approval). Validate in order on a disposable project before applying.
 
 ## RLS and grants (summary)
 

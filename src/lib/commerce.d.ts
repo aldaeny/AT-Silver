@@ -25,3 +25,20 @@ export const ORDER_TRANSITIONS: Record<string, string[]>;
 export const nextOrderStatuses: (status: string) => string[];
 export const canTransitionOrderStatus: (from: string, to: string) => boolean;
 export const normalizeWhatsAppPhone: (phone: unknown, fallback?: string) => string;
+export const enabledGovernorates: (
+  deliveryFees: Record<string, number | null> | null | undefined,
+  allGovernorates: string[],
+) => string[];
+export type OrderSummary = {
+  totalOrders: number;
+  activeOrders: number;
+  activeOrderValue: number;
+  deliveredRevenue: number;
+  totalDiscounts: number;
+  totalDeliveryCollected: number;
+  pendingOrders: number;
+  cancelledOrders: number;
+  returnedOrders: number;
+  deliveredOrders: number;
+};
+export const summarizeOrders: (orders: Array<Record<string, unknown>>) => OrderSummary;

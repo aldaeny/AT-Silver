@@ -39,10 +39,12 @@ import { ORDER_STATUS } from './types';
 import {
   canTransitionOrderStatus,
   deliveryFeeFor,
+  enabledGovernorates,
   isIraqiPhone,
   nextOrderStatuses,
   normalizeIraqiPhone,
   normalizeWhatsAppPhone,
+  summarizeOrders,
 } from './lib/commerce.js';
 
 const WA = '9647804221305';
@@ -1995,6 +1997,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
   const [cartProfiles, setCartProfiles] = useState<Record<string, { name: string; phone: string }>>({});
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
+  const [movements, setMovements] = useState<any[]>([]);
   const [customerQuery, setCustomerQuery] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -2066,6 +2069,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       .order('created_at', { ascending: false })
       .then(({ data }) => {
         if (data) setStockAlerts(data);
+      });
+    supabase
+      .from('inventory_movements')
+      .select('id, product_id, delta, reason, created_at, product:products(name, sku)')
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(({ data, error }) => {
+        if (!error && data) setMovements(data);
       });
     supabase
       .from('customers')
@@ -2404,18 +2415,21 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
       notify('صيغة بيانات البانرات يجب أن تكون JSON صحيحة.', 'error');
       return;
     }
-    const deliveryFees: Record<string, number> = {};
+    const deliveryFees: Record<string, number | null> = {};
     for (let index = 0; index < governorates.length; index += 1) {
       const raw = String(f.get(`fee_${index}`) ?? '').trim();
+      if (raw === '') {
+        deliveryFees[governorates[index]] = null;
+        continue;
+      }
       const value = Number(raw);
       if (
-        raw === '' ||
         !Number.isFinite(value) ||
         !Number.isInteger(value) ||
         value < 0 ||
         value > 1000000
       ) {
-        notify('أدخلي أجور توصيل صحيحة لكل محافظة.', 'error');
+        notify('أدخلي أجور توصيل صحيحة لكل محافظة أو اتركي الحقل فارغاً لتعطيلها.', 'error');
         return;
       }
       deliveryFees[governorates[index]] = value;
@@ -2480,11 +2494,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
     notify('تم تحديث كلمة مرور الإدارة.');
   };
 
-  const totalRevenue = orders
-    .filter((o) => o.status === 'delivered')
-    .reduce((n, o) => n + Number(o.total_iqd), 0);
-  const pending = orders.filter((o) => ['new', 'confirmed'].includes(o.status)).length;
-  const completed = orders.filter((o) => o.status === 'delivered').length;
+  const orderSummary = summarizeOrders(orders);
+  const totalRevenue = orderSummary.deliveredRevenue;
+  const pending = orderSummary.pendingOrders;
+  const completed = orderSummary.deliveredOrders;
   const hiddenReviewsCount = adminReviews.filter((r) => !r.is_visible).length;
   const pendingAlertsCount = stockAlerts.filter((a) => !a.sent).length;
   const lowStockCount = products.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= 2).length;
@@ -2719,6 +2732,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
           ? 'الطلبات'
           : tab === 'customers'
             ? 'العملاء'
+            : tab === 'inventory'
+              ? 'المخزون'
             : tab === 'coupons'
               ? 'أكواد الخصم'
               : tab === 'reports'
@@ -2726,15 +2741,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                 : tab === 'security'
                   ? 'الأمان'
                   : 'الإعدادات';
-  const activeOrderValue = orders
-    .filter((o) => !['cancelled', 'returned'].includes(o.status))
-    .reduce((sum, o) => sum + Number(o.total_iqd || 0), 0);
-  const totalDiscounts = orders
-    .filter((o) => !['cancelled', 'returned'].includes(o.status))
-    .reduce((sum, o) => sum + Number(o.discount_iqd || 0), 0);
-  const totalDeliveryCollected = orders
-    .filter((o) => !['cancelled', 'returned'].includes(o.status))
-    .reduce((sum, o) => sum + Number(o.delivery_fee_iqd || 0), 0);
+  const activeOrderValue = orderSummary.activeOrderValue;
+  const totalDiscounts = orderSummary.totalDiscounts;
+  const totalDeliveryCollected = orderSummary.totalDeliveryCollected;
   const customerRows = customers.filter((c) => {
     const q = customerQuery.trim().toLowerCase();
     if (!q) return true;
@@ -2776,6 +2785,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
             onClick={() => setTab('orders')}
           >
             <ShoppingBag size={18} /><span>الطلبات</span>{newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
+          </button>
+          <button
+            className={tab === 'inventory' ? 'is-active' : ''}
+            aria-current={tab === 'inventory' ? 'page' : undefined}
+            aria-label="المخزون"
+            onClick={() => setTab('inventory')}
+          >
+            <Package size={18} /><span>المخزون</span>
           </button>
           <button
             className={tab === 'customers' ? 'is-active' : ''}
@@ -3401,6 +3418,70 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
           </>
         )}
 
+        {tab === 'inventory' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>المخزون</h1>
+                <p>الكميات الحالية، القطع المنخفضة والنافدة، وسجل حركات المخزون.</p>
+              </div>
+            </div>
+            <div className="stats-grid">
+              <div><span>إجمالي الوحدات</span><b>{formatCount(products.reduce((n, p) => n + p.stock_quantity, 0))}</b><Package size={18} /></div>
+              <div><span>مخزون منخفض (1-2)</span><b>{formatCount(products.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= 2).length)}</b><AlertCircle size={18} /></div>
+              <div><span>نفدت الكمية</span><b>{formatCount(products.filter((p) => p.stock_quantity === 0).length)}</b><AlertCircle size={18} /></div>
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div><h2>تحتاج انتباه</h2><p>القطع التي نفدت أو بقي منها 1-2 فقط.</p></div>
+              </div>
+              {products.some((p) => p.stock_quantity <= 2) ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead><tr><th>المنتج</th><th>الرمز</th><th>المخزون</th></tr></thead>
+                    <tbody>
+                      {products.filter((p) => p.stock_quantity <= 2).map((p) => (
+                        <tr key={p.id}>
+                          <td>{p.name}</td>
+                          <td dir="ltr">{p.sku}</td>
+                          <td><b>{formatCount(p.stock_quantity)}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد قطع منخفضة أو نافدة حالياً.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div><h2>سجل حركات المخزون</h2><p>آخر 100 تغيير على كميات المنتجات.</p></div>
+              </div>
+              {movements.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead><tr><th>المنتج</th><th>الرمز</th><th>التغيير</th><th>السبب</th><th>التاريخ</th></tr></thead>
+                    <tbody>
+                      {movements.map((m) => (
+                        <tr key={m.id}>
+                          <td>{m.product?.name || '—'}</td>
+                          <td dir="ltr">{m.product?.sku || '—'}</td>
+                          <td dir="ltr">{Number(m.delta) > 0 ? `+${formatCount(Number(m.delta))}` : formatCount(Number(m.delta))}</td>
+                          <td>{m.reason}</td>
+                          <td>{new Date(m.created_at).toLocaleString('ar-IQ')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">يظهر سجل الحركات بعد تطبيق ترحيل المخزون وتعديل كميات المنتجات.</p>
+              )}
+            </div>
+          </>
+        )}
+
         {tab === 'customers' && (
           <>
             <div className="admin-page-head">
@@ -3631,6 +3712,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
               </label>
               <fieldset className="fee-grid">
                 <legend>أجور التوصيل لكل محافظة (د.ع)</legend>
+                <small className="settings-note">اتركي الحقل فارغاً لتعطيل التوصيل إلى المحافظة.</small>
                 {governorates.map((g, index) => (
                   <label key={g}>
                     {g}
@@ -3641,8 +3723,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify }: Admin
                       max="1000000"
                       step="1"
                       inputMode="numeric"
-                      required
-                      defaultValue={settings.delivery_fees?.[g] ?? settings.delivery_fees?.default ?? 0}
+                      defaultValue={settings.delivery_fees?.[g] === null ? '' : (settings.delivery_fees?.[g] ?? '')}
                     />
                   </label>
                 ))}

@@ -10,6 +10,8 @@ import {
   nextOrderStatuses,
   normalizeIraqiPhone,
   normalizeWhatsAppPhone,
+  enabledGovernorates,
+  summarizeOrders,
 } from '../src/lib/commerce.js';
 
 test('Iraqi mobile validation accepts valid numbers and normalizes separators', () => {
@@ -80,4 +82,36 @@ test('order status transitions follow the commerce lifecycle', () => {
   assert.deepEqual(nextOrderStatuses('new'), ['new', 'confirmed', 'cancelled']);
   assert.deepEqual(nextOrderStatuses('delivered'), ['delivered', 'returned']);
   assert.deepEqual(nextOrderStatuses('unknown'), ['unknown']);
+});
+
+test('enabled governorates skip disabled (null) fees and fall back when unconfigured', () => {
+  const all = ['بغداد', 'البصرة', 'أربيل'];
+  assert.deepEqual(enabledGovernorates({}, all), all);
+  assert.deepEqual(enabledGovernorates(null, all), all);
+  assert.deepEqual(enabledGovernorates({ بغداد: 5000, البصرة: null, أربيل: 7000 }, all), [
+    'بغداد',
+    'أربيل',
+  ]);
+  assert.deepEqual(enabledGovernorates({ بغداد: null, البصرة: null, أربيل: null }, all), []);
+});
+
+test('order summaries exclude cancelled and returned orders from revenue and totals', () => {
+  const summary = summarizeOrders([
+    { status: 'new', total_iqd: 50000, discount_iqd: 0, delivery_fee_iqd: 3000 },
+    { status: 'confirmed', total_iqd: 60000, discount_iqd: 5000, delivery_fee_iqd: 3000 },
+    { status: 'delivered', total_iqd: 85000, discount_iqd: 5000, delivery_fee_iqd: 3000 },
+    { status: 'cancelled', total_iqd: 99999, discount_iqd: 1, delivery_fee_iqd: 1 },
+    { status: 'returned', total_iqd: 88888, discount_iqd: 1, delivery_fee_iqd: 1 },
+  ]);
+  assert.equal(summary.totalOrders, 5);
+  assert.equal(summary.activeOrders, 3);
+  assert.equal(summary.activeOrderValue, 195000);
+  assert.equal(summary.deliveredRevenue, 85000);
+  assert.equal(summary.totalDiscounts, 10000);
+  assert.equal(summary.totalDeliveryCollected, 9000);
+  assert.equal(summary.pendingOrders, 2);
+  assert.equal(summary.cancelledOrders, 1);
+  assert.equal(summary.returnedOrders, 1);
+  assert.equal(summary.deliveredOrders, 1);
+  assert.deepEqual(summarizeOrders([]).activeOrderValue, 0);
 });

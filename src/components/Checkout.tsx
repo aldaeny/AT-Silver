@@ -5,6 +5,7 @@ import { governorates, formatCount, formatIQD, isStoryImage, pricesHiddenNow } f
 import {
   calculateOrderTotal,
   deliveryFeeFor,
+  enabledGovernorates,
   isIraqiPhone,
   normalizeIraqiPhone,
 } from '../lib/commerce.js';
@@ -13,7 +14,7 @@ import type { CartLine, CustomerAddress } from '../types';
 type CheckoutProps = {
   cart: CartLine[];
   subtotal: number;
-  deliveryFees: Record<string, number>;
+  deliveryFees: Record<string, number | null>;
   freeShippingThreshold: number;
   onClose: () => void;
   onOrder: (data: {
@@ -44,6 +45,9 @@ export default function Checkout({
   const [giftWrap, setGiftWrap] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
+  const allowedGovernorates = enabledGovernorates(deliveryFees, governorates);
+  const deliveryDisabled = allowedGovernorates.length === 0;
+  const govOptions = deliveryDisabled ? governorates : allowedGovernorates;
   const baseDeliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
   const deliveryFee = deliveryFeeFor(subtotal, freeShippingThreshold, baseDeliveryFee);
   const [phoneError, setPhoneError] = useState('');
@@ -75,12 +79,20 @@ export default function Checkout({
     };
   }, []);
 
+  useEffect(() => {
+    if (!allowedGovernorates.length) return;
+    setForm((f) =>
+      allowedGovernorates.includes(f.gov) ? f : { ...f, gov: allowedGovernorates[0] },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliveryFees]);
+
   const fillFromAddress = (a: CustomerAddress) => {
     setForm((f) => ({
       ...f,
       name: a.name,
       phone: a.phone,
-      gov: governorates.includes(a.governorate) ? a.governorate : 'بغداد',
+      gov: govOptions.includes(a.governorate) ? a.governorate : (govOptions[0] || 'بغداد'),
       city: a.city,
       address: a.address,
     }));
@@ -228,8 +240,11 @@ export default function Checkout({
               <label>
                 المحافظة
                 <select value={form.gov} onChange={(e) => setForm({ ...form, gov: e.target.value })}>
-                  {governorates.map((g) => <option key={g}>{g}</option>)}
+                  {govOptions.map((g) => <option key={g}>{g}</option>)}
                 </select>
+                {deliveryDisabled && (
+                  <span className="field-error" role="alert">التوصيل غير متاح حالياً لجميع المحافظات.</span>
+                )}
               </label>
               <label>
                 المدينة أو القضاء
@@ -320,7 +335,7 @@ export default function Checkout({
               {couponError && <span className="field-error" id="coupon-error" role="alert">{couponError}</span>}
               {couponMessage && <span className="coupon-ok" role="status">{couponMessage}</span>}
             </div>
-            <button className="button dark full" disabled={loading}>
+            <button className="button dark full" disabled={loading || deliveryDisabled}>
               {loading ? (
                 'جارٍ تسجيل الطلب...'
               ) : (

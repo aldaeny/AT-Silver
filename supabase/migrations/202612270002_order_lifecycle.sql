@@ -35,6 +35,7 @@ begin
  if tg_op='INSERT' then
   insert into public.order_status_history(order_id,new_status,changed_by) values(new.id,new.status,auth.uid());
  elsif new.status is distinct from old.status then
+  perform set_config('app.inventory_reason', 'order:'||new.order_number, true);
   if new.status in ('cancelled','returned') and old.status not in ('cancelled','returned') then
    update public.products p set stock_quantity=p.stock_quantity+oi.quantity,updated_at=now()
    from (select product_id,sum(quantity)::integer as quantity from public.order_items where order_id=new.id and product_id is not null group by product_id) oi

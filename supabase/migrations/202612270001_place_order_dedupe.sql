@@ -20,6 +20,7 @@ begin
   if p_phone !~ '^07[0-9]{9}$' then raise exception 'رقم الهاتف العراقي غير صحيح'; end if;
   if p_governorate not in ('بغداد','البصرة','نينوى','أربيل','النجف','كربلاء','السليمانية','ذي قار','ديالى','الأنبار','بابل','كركوك','واسط','صلاح الدين','القادسية','ميسان','المثنى','دهوك') then raise exception 'المحافظة غير معروفة'; end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items)<1 or jsonb_array_length(p_items)>30 then raise exception 'سلة التسوق غير صالحة'; end if;
+  perform public.enforce_rate_limit('place_order', p_phone, 10, 600);
   -- Validate every line before any write.
   for v_item in select value from jsonb_array_elements(p_items) loop
     if (v_item->>'product_id') is null or (v_item->>'product_id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
@@ -101,6 +102,7 @@ begin
   v_order_number:='AT-'||to_char(now() at time zone 'UTC','YYYYMMDD')||'-'||lpad(nextval('public.order_number_seq')::text,6,'0');
   insert into public.orders(order_number,customer_id,customer_name,phone,governorate,city,address,notes,gift_wrap,gift_message,subtotal_iqd,delivery_fee_iqd,discount_iqd,coupon_code,total_iqd,payment_method)
   values(v_order_number,v_customer_id,v_customer_name,p_phone,p_governorate,trim(p_city),trim(p_address),nullif(trim(coalesce(p_notes,'')),''),v_gift_wrap,v_gift_message,v_subtotal,v_delivery_fee,v_discount,v_coupon_code,v_total,'cod') returning id into v_order_id;
+  perform set_config('app.inventory_reason', 'order:'||v_order_number, true);
   for v_line in
     select (value->>'product_id')::uuid as product_id,
            sum((value->>'quantity')::integer)::integer as qty
