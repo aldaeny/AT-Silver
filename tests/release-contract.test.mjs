@@ -99,8 +99,9 @@ test('brown leather app icon pipeline produces all manifest and browser icon siz
   for (const extra of ['apple-touch-icon.png', 'favicon.png']) {
     assert.ok(script.includes(`'${extra}'`), `icon build missing ${extra}`);
   }
+  assert.ok(script.includes("['', 'favicon.png', 64]"), 'favicon must be written to public root');
   assert.ok(script.includes('favicon.ico'));
   const pkg = JSON.parse(read('package.json'));
-  assert.ok(pkg.scripts.build.startsWith('node scripts/build-icons.mjs'));
-  assert.ok(pkg.scripts.dev.startsWith('node scripts/build-icons.mjs'));
+  assert.ok(pkg.scripts.build.includes('vite build'));
+  assert.ok(read('vite.config.ts').includes("import './scripts/build-icons.mjs'"));
 });

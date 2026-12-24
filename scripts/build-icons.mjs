@@ -7,17 +7,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const sourcePath = resolve(root, 'scripts/assets/at-silver-brown-leather.png');
 const targets = [
-  ['icon-1024.png', 1024],
-  ['pwa-512.png', 512],
-  ['pwa-192.png', 192],
-  ['apple-touch-icon.png', 180],
-  ['favicon.png', 64],
+  ['icons', 'icon-1024.png', 1024],
+  ['icons', 'pwa-512.png', 512],
+  ['icons', 'pwa-192.png', 192],
+  ['icons', 'apple-touch-icon.png', 180],
+  ['', 'favicon.png', 64],
 ];
 
 function failSafe(message) {
   // Never break the production build because of an unexpected source image format.
   const source = readFileSync(sourcePath);
-  for (const [name] of targets) writeFileSync(resolve(root, 'public/icons', name), source);
+  for (const [dir, name] of targets) {
+    writeFileSync(resolve(root, 'public', dir, name), source);
+  }
   console.warn(`[build-icons] ${message}; copied source icon to all sizes.`);
 }
 
@@ -219,10 +221,10 @@ try {
   const startX = Math.floor((width - side) / 2);
   const startY = Math.floor((height - side) / 2);
   let faviconPng = null;
-  for (const [name, size] of targets) {
+  for (const [dir, name, size] of targets) {
     const resized = resizeSquare(rgba, side, startX, startY, size);
     const png = encodePng(resized, size);
-    writeFileSync(resolve(root, 'public/icons', name), png);
+    writeFileSync(resolve(root, 'public', dir, name), png);
     if (name === 'favicon.png') faviconPng = png;
   }
   if (faviconPng) writeFileSync(resolve(root, 'public/favicon.ico'), encodeIco(faviconPng, 64));
