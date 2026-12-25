@@ -44,6 +44,7 @@ const TrackView = lazy(() => import('./components/TrackView'));
 const SizeGuideView = lazy(() => import('./components/SizeGuideView'));
 const OffersView = lazy(() => import('./components/OffersView'));
 const ReviewsView = lazy(() => import('./components/ReviewsView'));
+const BestSellersView = lazy(() => import('./components/BestSellersView'));
 import type { SiteReview } from './components/ReviewsView';
 import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
@@ -150,6 +151,7 @@ function App() {
   const [sizeGuidePage, setSizeGuidePage] = useState(location.pathname === '/size-guide');
   const [offersPage, setOffersPage] = useState(location.pathname === '/offers');
   const [reviewsPage, setReviewsPage] = useState(location.pathname === '/reviews');
+  const [bestSellersPage, setBestSellersPage] = useState(location.pathname === '/best-sellers');
   const [compareIds, setCompareIds] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
@@ -497,7 +499,7 @@ function App() {
         if (data) setStoreSettings(data as StoreSettings);
       });
     supabase
-      .rpc('best_selling_products', { p_limit: 8 })
+      .rpc('best_selling_products', { p_limit: 24 })
       .then(({ data }) => {
         if (data) setBestSellerIds((data as { product_id: string }[]).map((row) => row.product_id));
       });
@@ -611,6 +613,7 @@ function App() {
       setSizeGuidePage(location.pathname === '/size-guide');
       setOffersPage(location.pathname === '/offers');
       setReviewsPage(location.pathname === '/reviews');
+      setBestSellersPage(location.pathname === '/best-sellers');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -621,11 +624,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || !pendingSection) return;
+    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, reviewsPage, pendingSection]);
+  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, reviewsPage, bestSellersPage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -725,13 +728,15 @@ function App() {
       .filter((group) => group.list.length > 0);
   }, [isDefaultView, products, sort, minPriceValue, maxPriceValue, ratingStats]);
 
-  const bestSellers = useMemo(
+  const bestSellerCatalog = useMemo(
     () =>
       bestSellerIds
         .map((id) => products.find((p) => p.id === id))
         .filter((p): p is Product => Boolean(p)),
     [bestSellerIds, products],
   );
+
+  const bestSellers = useMemo(() => bestSellerCatalog.slice(0, 8), [bestSellerCatalog]);
 
   const recentlyViewedProducts = useMemo(
     () =>
@@ -1021,7 +1026,7 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage) {
+    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage) {
       withViewTransition(() => {
         flushSync(() => {
           setFavPage(false);
@@ -1033,6 +1038,7 @@ function App() {
           setSizeGuidePage(false);
           setOffersPage(false);
           setReviewsPage(false);
+          setBestSellersPage(false);
         });
         history.pushState({}, '', '/');
         setPendingSection(id);
@@ -1056,6 +1062,7 @@ function App() {
         setSizeGuidePage(false);
         setOffersPage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
       });
       if (location.pathname !== '/account') history.pushState({}, '', '/account');
       scrollToTop();
@@ -1076,6 +1083,7 @@ function App() {
         setSizeGuidePage(false);
         setOffersPage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
       });
       if (location.pathname !== '/track') history.pushState({}, '', '/track');
       scrollToTop();
@@ -1094,6 +1102,7 @@ function App() {
         setSizeGuidePage(false);
         setOffersPage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
       });
       if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
       scrollToTop();
@@ -1112,6 +1121,7 @@ function App() {
         setSizeGuidePage(false);
         setOffersPage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
       });
       if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
       scrollToTop();
@@ -1130,6 +1140,7 @@ function App() {
         setSizeGuidePage(false);
         setOffersPage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
       });
       if (location.pathname !== '/compare') history.pushState({}, '', '/compare');
       scrollToTop();
@@ -1148,6 +1159,7 @@ function App() {
         setSizeGuidePage(false);
         setOffersPage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
       });
       if (location.pathname !== '/faq') history.pushState({}, '', '/faq');
       scrollToTop();
@@ -1167,6 +1179,7 @@ function App() {
         setTrackPage(false);
         setSizeGuidePage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
         setOffersPage(true);
       });
       if (location.pathname !== '/offers') history.pushState({}, '', '/offers');
@@ -1187,9 +1200,31 @@ function App() {
         setTrackPage(false);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setBestSellersPage(false);
         setReviewsPage(true);
       });
       if (location.pathname !== '/reviews') history.pushState({}, '', '/reviews');
+      scrollToTop();
+    });
+  };
+
+  const openBestSellers = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setOffersPage(false);
+        setReviewsPage(false);
+        setBestSellersPage(true);
+      });
+      if (location.pathname !== '/best-sellers') history.pushState({}, '', '/best-sellers');
       scrollToTop();
     });
   };
@@ -1208,6 +1243,7 @@ function App() {
         setSizeGuidePage(true);
         setOffersPage(false);
         setReviewsPage(false);
+        setBestSellersPage(false);
       });
       if (location.pathname !== '/size-guide') history.pushState({}, '', '/size-guide');
       scrollToTop();
@@ -1227,6 +1263,7 @@ function App() {
     setSizeGuidePage(false);
     setOffersPage(false);
     setReviewsPage(false);
+    setBestSellersPage(false);
     scrollToTop();
   };
 
@@ -1256,6 +1293,7 @@ function App() {
           setSizeGuidePage(false);
           setOffersPage(false);
           setReviewsPage(false);
+          setBestSellersPage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -1372,6 +1410,22 @@ function App() {
               reviews={siteReviews}
               products={products}
               loading={loading || !siteReviewsLoaded}
+              onOpen={openProduct}
+              onShop={() => jump('shop')}
+            />
+          </Suspense>
+        ) : bestSellersPage ? (
+          <Suspense fallback={<RouteFallback />}>
+            <BestSellersView
+              products={bestSellerCatalog}
+              favorites={favorites}
+              compareIds={compareIds}
+              ratings={ratingStats}
+              loading={loading}
+              onFav={toggleFav}
+              onOpen={openProduct}
+              onAdd={add}
+              onCompare={toggleCompare}
               onShop={() => jump('shop')}
             />
           </Suspense>
@@ -1832,9 +1886,14 @@ function App() {
         )}
 
         <section className="section bestsellers" id="bestsellers">
-          <Reveal className="section-head bestsellers-head">
-            <h2>الأكثر مبيعاً</h2>
-            <span className="bestsellers-sub">حسب كميات الطلبات المؤكدة</span>
+          <Reveal className="section-head bestsellers-head offers-head">
+            <div>
+              <h2>الأكثر مبيعاً</h2>
+              <span className="bestsellers-sub">حسب كميات الطلبات المؤكدة</span>
+            </div>
+            <button type="button" className="link-btn" onClick={openBestSellers}>
+              عرض كل الأكثر مبيعاً <ArrowLeft size={16} />
+            </button>
           </Reveal>
           {bestSellers.length ? (
             <Reveal className="product-grid bestseller-grid" variant="stagger">
@@ -1991,6 +2050,8 @@ function App() {
         offersPage={offersPage}
         openReviews={openReviews}
         reviewsPage={reviewsPage}
+        openBestSellers={openBestSellers}
+        bestSellersPage={bestSellersPage}
       />
 
       {cartOpen && (
@@ -2407,6 +2468,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
+  const [movementQuery, setMovementQuery] = useState('');
   const [adminCategories, setAdminCategories] = useState<any[]>([]);
   const [editingCategory, setEditingCategory] = useState<any | null>(null);
   const [activityLogs, setActivityLogs] = useState<any[]>([]);
@@ -3143,6 +3205,64 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     { value: 'hidden', label: 'مخفية' },
     { value: 'no_reply', label: 'بدون رد' },
   ];
+  const movementQueryClean = movementQuery.trim().toLowerCase();
+  const shownMovements = movements.filter((m) => {
+    if (!movementQueryClean) return true;
+    return (
+      String(m.product?.name || '').toLowerCase().includes(movementQueryClean) ||
+      String(m.product?.sku || '').toLowerCase().includes(movementQueryClean) ||
+      String(m.reason || '').toLowerCase().includes(movementQueryClean)
+    );
+  });
+  const topCustomersReport = Object.values(
+    orders
+      .filter((o) => o.status !== 'cancelled' && o.status !== 'returned')
+      .reduce<
+        Record<
+          string,
+          {
+            key: string;
+            name: string;
+            phone: string;
+            orders: number;
+            total: number;
+            lastOrderAt: string;
+          }
+        >
+      >((acc, o) => {
+        const phone = String(o.phone || '').trim();
+        const key = phone || String(o.customer_name || '').trim() || o.order_number || 'غير معروف';
+        const created = String(o.created_at || '');
+        const orderTotal = Number(o.total_iqd) || 0;
+        const current = acc[key];
+        if (!current) {
+          acc[key] = {
+            key,
+            name: o.customer_name || 'عميلة',
+            phone,
+            orders: 1,
+            total: orderTotal,
+            lastOrderAt: created,
+          };
+          return acc;
+        }
+        current.orders += 1;
+        current.total += orderTotal;
+        if (
+          !current.lastOrderAt ||
+          new Date(created).getTime() > new Date(current.lastOrderAt).getTime()
+        ) {
+          current.lastOrderAt = created;
+          if (o.customer_name) current.name = o.customer_name;
+        }
+        return acc;
+      }, {}),
+  ).sort(
+    (a, b) =>
+      b.total - a.total ||
+      b.orders - a.orders ||
+      (b.lastOrderAt || '').localeCompare(a.lastOrderAt || ''),
+  );
   const newUnseen = orders.filter(
     (o) =>
       o.status === 'new' &&
@@ -3327,7 +3447,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
       ['التاريخ', 'المنتج', 'رمز SKU', 'التغيير', 'السبب'],
-      ...movements.map((m) => [
+      ...shownMovements.map((m) => [
         new Date(m.created_at).toLocaleString('ar-IQ'),
         m.product?.name || '',
         m.product?.sku || '',
@@ -3341,6 +3461,53 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     const link = document.createElement('a');
     link.href = url;
     link.download = `at-silver-inventory-movements-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportReviewsCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['المنتج', 'النجوم', 'التعليق', 'رد المتجر', 'الظهور', 'التاريخ'],
+      ...shownAdminReviews.map((review) => [
+        review.product?.name || '',
+        Number(review.rating),
+        review.comment || '',
+        review.admin_reply || '',
+        review.is_visible ? 'ظاهرة' : 'مخفية',
+        new Date(review.created_at).toLocaleDateString('ar-IQ'),
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-reviews-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportTopCustomersCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['العميلة', 'رقم الهاتف', 'عدد الطلبات', 'إجمالي المشتريات', 'آخر طلب'],
+      ...topCustomersReport.map((row) => [
+        row.name,
+        row.phone,
+        row.orders,
+        row.total,
+        row.lastOrderAt ? new Date(row.lastOrderAt).toLocaleDateString('ar-IQ') : '',
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-top-customers-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -3989,6 +4156,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <h2>تقييمات القطع</h2>
                   <p>مراجعات العميلة بعد الاستلام، وتحكمي بإظهار أو إخفاء كل مراجعة.</p>
                 </div>
+                {shownAdminReviews.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportReviewsCsv}>
+                    تصدير الآراء
+                  </button>
+                )}
               </div>
               {adminReviews.length ? (
                 <>
@@ -4750,29 +4922,52 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-panel">
               <div className="admin-panel-head">
                 <div><h2>سجل حركات المخزون</h2><p>آخر 100 تغيير على كميات المنتجات.</p></div>
-                {movements.length > 0 && (
+                {shownMovements.length > 0 && (
                   <button type="button" className="button outline" onClick={exportMovementsCsv}>
                     تصدير حركة المخزون
                   </button>
                 )}
               </div>
-              {movements.length ? (
-                <div className="table-scroll">
-                  <table className="orders-table">
-                    <thead><tr><th>المنتج</th><th>الرمز</th><th>التغيير</th><th>السبب</th><th>التاريخ</th></tr></thead>
-                    <tbody>
-                      {movements.map((m) => (
-                        <tr key={m.id}>
-                          <td>{m.product?.name || '—'}</td>
-                          <td dir="ltr">{m.product?.sku || '—'}</td>
-                          <td dir="ltr">{Number(m.delta) > 0 ? `+${formatCount(Number(m.delta))}` : formatCount(Number(m.delta))}</td>
-                          <td>{m.reason}</td>
-                          <td>{new Date(m.created_at).toLocaleString('ar-IQ')}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              {movements.length > 0 && (
+                <div className="admin-products-tools admin-products-filter">
+                  <input
+                    type="search"
+                    aria-label="البحث في حركات المخزون"
+                    placeholder="ابحث باسم المنتج أو رمز SKU أو السبب"
+                    value={movementQuery}
+                    onChange={(e) => setMovementQuery(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="order-view order-gov-clear"
+                    onClick={() => setMovementQuery('')}
+                    disabled={!movementQuery}
+                  >
+                    مسح البحث
+                  </button>
                 </div>
+              )}
+              {movements.length ? (
+                shownMovements.length ? (
+                  <div className="table-scroll">
+                    <table className="orders-table">
+                      <thead><tr><th>المنتج</th><th>الرمز</th><th>التغيير</th><th>السبب</th><th>التاريخ</th></tr></thead>
+                      <tbody>
+                        {shownMovements.map((m) => (
+                          <tr key={m.id}>
+                            <td>{m.product?.name || '—'}</td>
+                            <td dir="ltr">{m.product?.sku || '—'}</td>
+                            <td dir="ltr">{Number(m.delta) > 0 ? `+${formatCount(Number(m.delta))}` : formatCount(Number(m.delta))}</td>
+                            <td>{m.reason}</td>
+                            <td>{new Date(m.created_at).toLocaleString('ar-IQ')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="admin-empty">لا توجد حركات مخزون مطابقة.</p>
+                )
               ) : (
                 <p className="admin-empty">يظهر سجل الحركات بعد تطبيق ترحيل المخزون وتعديل كميات المنتجات.</p>
               )}
@@ -5009,6 +5204,51 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </div>
               ) : (
                 <p className="admin-empty">لا توجد أكواد خصم حتى الآن.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>العملاء الأكثر شراءً</h2>
+                  <p>إجمالي مشتريات كل عميلة من الطلبات غير الملغاة والمرتجعة.</p>
+                </div>
+                {topCustomersReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportTopCustomersCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {topCustomersReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>العميلة</th>
+                        <th>رقم الهاتف</th>
+                        <th>عدد الطلبات</th>
+                        <th>إجمالي المشتريات</th>
+                        <th>آخر طلب</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {topCustomersReport.map((row) => (
+                        <tr key={row.key}>
+                          <td>{row.name}</td>
+                          <td dir="ltr">{row.phone || '—'}</td>
+                          <td>{formatCount(row.orders)}</td>
+                          <td><b>{formatIQD(row.total)}</b></td>
+                          <td>
+                            {row.lastOrderAt
+                              ? new Date(row.lastOrderAt).toLocaleDateString('ar-IQ')
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">تظهر بيانات العملاء بعد تسجيل الطلبات.</p>
               )}
             </div>
             <div className="admin-panel">

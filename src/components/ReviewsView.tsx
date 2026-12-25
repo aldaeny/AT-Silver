@@ -25,20 +25,27 @@ interface ReviewsViewProps {
   reviews: SiteReview[];
   products: Product[];
   loading: boolean;
+  onOpen: (product: Product) => void;
   onShop: () => void;
 }
 
-export default function ReviewsView({ reviews, products, loading, onShop }: ReviewsViewProps) {
+export default function ReviewsView({
+  reviews,
+  products,
+  loading,
+  onOpen,
+  onShop,
+}: ReviewsViewProps) {
   const [starFilter, setStarFilter] = useState(0);
 
   const published = useMemo(() => {
-    const names = new Map(products.map((p) => [p.id, p.name]));
+    const byId = new Map(products.map((p) => [p.id, p]));
     return reviews
       .map((review) => {
-        const productName = names.get(review.product_id);
-        return productName ? { ...review, productName } : null;
+        const product = byId.get(review.product_id);
+        return product ? { ...review, product } : null;
       })
-      .filter((review): review is SiteReview & { productName: string } => Boolean(review))
+      .filter((review): review is SiteReview & { product: Product } => Boolean(review))
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [reviews, products]);
 
@@ -105,7 +112,13 @@ export default function ReviewsView({ reviews, products, loading, onShop }: Revi
             <div className="reviews-grid">
               {shown.map((review) => (
                 <article className="review-card" key={review.id}>
-                  <b className="review-card-product">{review.productName}</b>
+                  <button
+                    type="button"
+                    className="review-card-product review-card-product-link"
+                    onClick={() => onOpen(review.product)}
+                  >
+                    {review.product.name}
+                  </button>
                   <span
                     className="stars"
                     aria-label={`تقييم ${formatCount(Number(review.rating))} من 5`}

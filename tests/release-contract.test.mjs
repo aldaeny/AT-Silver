@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8');
 test('Vercel configuration preserves SPA rewrites and sets security headers', () => {
   const config = JSON.parse(read('vercel.json'));
   const rewriteSources = new Set(config.rewrites.map((entry) => entry.source));
-  for (const route of ['/admin', '/admin/:path*', '/favorites', '/policies', '/compare', '/faq', '/account', '/track', '/size-guide', '/offers', '/reviews']) {
+  for (const route of ['/admin', '/admin/:path*', '/favorites', '/policies', '/compare', '/faq', '/account', '/track', '/size-guide', '/offers', '/reviews', '/best-sellers']) {
     assert.ok(rewriteSources.has(route), `missing rewrite ${route}`);
   }
   const globalHeaders = config.headers.find((entry) => entry.source === '/(.*)');

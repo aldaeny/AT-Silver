@@ -8691,6 +8691,24 @@ input[type='range'] {
   line-height: 1.6;
 }
 
+.review-card-product-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.review-card-product-link:hover {
+  color: var(--muted);
+}
+
 .review-card .stars {
   color: var(--star);
   font-size: 15px;

@@ -25,6 +25,8 @@ interface FooterProps {
   offersPage: boolean;
   openReviews: () => void;
   reviewsPage: boolean;
+  openBestSellers: () => void;
+  bestSellersPage: boolean;
 }
 
 export default function Footer({
@@ -52,6 +54,8 @@ export default function Footer({
   offersPage,
   openReviews,
   reviewsPage,
+  openBestSellers,
+  bestSellersPage,
 }: FooterProps) {
   return (
     <footer id="contact" className="site-footer">
@@ -91,6 +95,9 @@ export default function Footer({
           <button onClick={() => jump('shop')}>جميع القطع</button>
           <button onClick={openOffers} aria-current={offersPage ? 'page' : undefined}>
             العروض
+          </button>
+          <button onClick={openBestSellers} aria-current={bestSellersPage ? 'page' : undefined}>
+            الأكثر مبيعاً
           </button>
           <button
             onClick={() => {

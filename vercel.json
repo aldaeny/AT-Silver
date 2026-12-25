@@ -10,7 +10,8 @@
     { "source": "/track", "destination": "/index.html" },
     { "source": "/size-guide", "destination": "/index.html" },
     { "source": "/offers", "destination": "/index.html" },
-    { "source": "/reviews", "destination": "/index.html" }
+    { "source": "/reviews", "destination": "/index.html" },
+    { "source": "/best-sellers", "destination": "/index.html" }
   ],
   "headers": [
     {
