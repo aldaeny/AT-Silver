@@ -44,7 +44,10 @@ export const SearchBox = ({
   const suggestions = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return products.filter((p) => p.name.toLowerCase().includes(q));
+    return products.filter((p) => {
+      const categoryName = p.category?.name || categories.find((c) => c.id === p.category_id)?.name || '';
+      return `${p.name} ${p.description} ${p.sku || ''} ${categoryName}`.toLowerCase().includes(q);
+    });
   }, [products, query]);
 
   const hasQuery = Boolean(query.trim());

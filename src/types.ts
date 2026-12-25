@@ -65,6 +65,7 @@ export type Coupon = {
   max_discount_iqd?: number | null;
   per_customer_limit?: number | null;
   once_per_customer?: boolean;
+  first_order_only?: boolean;
   used_count: number;
   is_active: boolean;
   created_at?: string;

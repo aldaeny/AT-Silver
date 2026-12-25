@@ -8388,6 +8388,35 @@ input[type='range'] {
   text-align: center;
 }
 
+.admin-review-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.admin-review-tools input[type='search'] {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.admin-review-tools .account-order-filters {
+  margin: 0;
+}
+
+.stock-alert-row a.order-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
 @media print {
   body[data-print-mode="label"] .invoice-print {
     display: none !important;

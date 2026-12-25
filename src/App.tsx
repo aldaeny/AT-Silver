@@ -637,18 +637,24 @@ function App() {
   }, [reviews]);
 
   const filtered = useMemo(() => {
-    const list = products.filter(
-      (p) =>
+    const queryClean = query.trim().toLowerCase();
+    const list = products.filter((p) => {
+      const categoryName = p.category?.name || categories.find((c) => c.id === p.category_id)?.name || '';
+      const matchesQuery =
+        !queryClean ||
+        `${p.name} ${p.description} ${p.sku || ''} ${categoryName}`.toLowerCase().includes(queryClean);
+      return (
         (category === 'all' || p.category_id === category) &&
-        (!query || `${p.name} ${p.description}`.toLowerCase().includes(query.toLowerCase())) &&
+        matchesQuery &&
         (!onlyStock || p.stock_quantity > 0) &&
         (!onlyNew || p.is_new) &&
         (sizeFilter === 'all' || p.size?.trim() === sizeFilter) &&
         (weightFilter === 'all' || (p.weight_g != null && String(p.weight_g) === weightFilter)) &&
         (!onlyFavs || favorites.includes(p.id)) &&
         p.price_iqd >= minPriceValue &&
-        p.price_iqd <= maxPriceValue,
-    );
+        p.price_iqd <= maxPriceValue
+      );
+    });
     if (sort === 'low') list.sort((a, b) => a.price_iqd - b.price_iqd);
     if (sort === 'high') list.sort((a, b) => b.price_iqd - a.price_iqd);
     if (sort === 'new') list.sort((a, b) => Number(b.is_new) - Number(a.is_new));
@@ -2324,6 +2330,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [adminReviews, setAdminReviews] = useState<any[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replySaving, setReplySaving] = useState<string | null>(null);
+  const [reviewQuery, setReviewQuery] = useState('');
+  const [reviewFilter, setReviewFilter] = useState('all');
   const [savedCartRows, setSavedCartRows] = useState<any[]>([]);
   const [cartProfiles, setCartProfiles] = useState<Record<string, { name: string; phone: string }>>({});
   const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -2414,7 +2422,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       });
     supabase
       .from('stock_alerts')
-      .select('*,product:products(name,sku,images)')
+      .select('*,product:products(name,sku,images,slug)')
       .order('sent', { ascending: true })
       .order('created_at', { ascending: false })
       .then(({ data }) => {
@@ -2611,6 +2619,19 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     notify('تم تعليم الطلب كمرسل.');
   };
 
+  const stockAlertWaLink = (alert: any) => {
+    const digits = String(alert.phone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const productName = alert.product?.name || 'القطعة';
+    const slug = alert.product?.slug;
+    const productUrl = slug
+      ? `${window.location.origin}/?product=${encodeURIComponent(slug)}`
+      : `${window.location.origin}/`;
+    const text = `مرحباً، القطعة «${productName}» متوفرة الآن.\nرابط القطعة: ${productUrl}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+
   const toggleReviewVisibility = async (review: any) => {
     const { error } = await supabase!
       .from('product_reviews')
@@ -2801,6 +2822,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     const perCustomerRaw = String(f.get('per_customer_limit') || '').trim();
     const perCustomer = perCustomerRaw === '' ? null : Number(perCustomerRaw);
     const oncePerCustomer = f.get('once_per_customer') === 'on';
+    const firstOrderOnly = f.get('first_order_only') === 'on';
     if (code.length < 2 || code.length > 40) {
       notify('أدخلي كوداً بين حرفين و40 حرفاً.', 'error');
       return;
@@ -2878,6 +2900,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       max_discount_iqd: maxDiscount,
       per_customer_limit: perCustomer,
       once_per_customer: oncePerCustomer,
+      first_order_only: firstOrderOnly,
       is_active: editingCoupon ? editingCoupon.is_active : true,
     };
     const { data, error } = editingCoupon
@@ -3026,6 +3049,29 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const hiddenReviewsCount = adminReviews.filter((r) => !r.is_visible).length;
   const pendingAlertsCount = stockAlerts.filter((a) => !a.sent).length;
   const lowStockCount = products.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= 2).length;
+  const reviewCounts: Record<string, number> = {
+    all: adminReviews.length,
+    visible: adminReviews.filter((r) => r.is_visible).length,
+    hidden: adminReviews.filter((r) => !r.is_visible).length,
+    no_reply: adminReviews.filter((r) => !String(r.admin_reply || '').trim()).length,
+  };
+  const reviewQueryClean = reviewQuery.trim().toLowerCase();
+  const shownAdminReviews = adminReviews.filter((r) => {
+    if (reviewFilter === 'visible' && !r.is_visible) return false;
+    if (reviewFilter === 'hidden' && r.is_visible) return false;
+    if (reviewFilter === 'no_reply' && String(r.admin_reply || '').trim()) return false;
+    if (!reviewQueryClean) return true;
+    return (
+      String(r.product?.name || '').toLowerCase().includes(reviewQueryClean) ||
+      String(r.comment || '').toLowerCase().includes(reviewQueryClean)
+    );
+  });
+  const reviewFilterOptions = [
+    { value: 'all', label: 'الكل' },
+    { value: 'visible', label: 'ظاهرة' },
+    { value: 'hidden', label: 'مخفية' },
+    { value: 'no_reply', label: 'بدون رد' },
+  ];
   const newUnseen = orders.filter(
     (o) =>
       o.status === 'new' &&
@@ -3741,6 +3787,16 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                         <span dir="ltr">{alert.phone}</span>
                       </div>
                       <span>{new Date(alert.created_at).toLocaleDateString('ar-IQ')}</span>
+                      {alert.phone && (
+                        <a
+                          className="order-view"
+                          href={stockAlertWaLink(alert)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <MessageCircle size={15} /> مراسلة واتساب
+                        </a>
+                      )}
                       {alert.sent ? (
                         <span className="stock-alert-sent">تم الإرسال</span>
                       ) : (
@@ -3767,8 +3823,36 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </div>
               </div>
               {adminReviews.length ? (
-                <div className="admin-review-list">
-                  {adminReviews.map((review) => (
+                <>
+                  <div className="admin-review-tools">
+                    <input
+                      type="search"
+                      value={reviewQuery}
+                      onChange={(e) => setReviewQuery(e.target.value)}
+                      placeholder="ابحثي باسم القطعة أو نص التقييم"
+                      aria-label="البحث في التقييمات"
+                    />
+                    <div
+                      className="account-order-filters returns-filters"
+                      role="group"
+                      aria-label="تصفية التقييمات حسب الحالة"
+                    >
+                      {reviewFilterOptions.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={reviewFilter === option.value ? 'is-active' : ''}
+                          aria-pressed={reviewFilter === option.value}
+                          onClick={() => setReviewFilter(option.value)}
+                        >
+                          {option.label} ({formatCount(reviewCounts[option.value] || 0)})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {shownAdminReviews.length ? (
+                    <div className="admin-review-list">
+                  {shownAdminReviews.map((review) => (
                     <div key={review.id} className="admin-review-row">
                       <div className="admin-review-main">
                         <b>{review.product?.name || 'قطعة'}</b>
@@ -3829,7 +3913,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                       </div>
                     </div>
                   ))}
-                </div>
+                    </div>
+                  ) : (
+                    <p className="admin-empty">لا توجد تقييمات مطابقة.</p>
+                  )}
+                </>
               ) : (
                 <p className="admin-empty">تظهر تقييمات العميلة هنا بعد حفظها.</p>
               )}
@@ -4249,6 +4337,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <span>استخدام مرة واحدة لكل عميلة</span>
                 </label>
               </div>
+              <div className="form-row">
+                <label className="coupon-once-option">
+                  <input type="checkbox" name="first_order_only" defaultChecked={editingCoupon?.first_order_only === true} />
+                  <span>للطلب الأول فقط</span>
+                </label>
+              </div>
               <button className="button dark">
                 {editingCoupon ? 'حفظ التعديلات' : 'إنشاء الكود'} <Plus size={17} />
               </button>
@@ -4276,6 +4370,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                         ) : coupon.per_customer_limit ? (
                           <span>حد الاستخدام لكل عميلة: {formatCount(Number(coupon.per_customer_limit))}</span>
                         ) : null}
+                        {coupon.first_order_only ? <span>للطلب الأول فقط</span> : null}
                         {coupon.max_discount_iqd ? (
                           <span>الحد الأقصى للخصم: {formatIQD(Number(coupon.max_discount_iqd))}</span>
                         ) : null}
@@ -5337,6 +5432,7 @@ function OrderTable({
   const openDetail = (order: any) => setDetail(order);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [govFilter, setGovFilter] = useState('all');
   const [dateOrder, setDateOrder] = useState<'newest' | 'oldest'>('newest');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -5352,10 +5448,14 @@ function OrderTable({
     if (toDate && day > toDate) return false;
     return true;
   };
+  const orderGovernorates = Array.from(
+    new Set(orders.map((o) => String(o.governorate || '').trim()).filter(Boolean)),
+  ).sort((a, b) => a.localeCompare(b, 'ar-IQ'));
   const visible = orders
     .filter(
       (o) =>
         (statusFilter === 'all' || o.status === statusFilter) &&
+        (govFilter === 'all' || String(o.governorate || '').trim() === govFilter) &&
         matchesDateRange(o.created_at) &&
         (!query || `${o.order_number} ${o.customer_name} ${o.phone}`.toLowerCase().includes(query.toLowerCase())),
     )
@@ -5403,6 +5503,24 @@ function OrderTable({
           <option value="all">كل الحالات</option>
           {Object.entries(labels).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
         </select>
+        <select
+          aria-label="تصفية حسب المحافظة"
+          value={govFilter}
+          onChange={(e) => setGovFilter(e.target.value)}
+        >
+          <option value="all">كل المحافظات</option>
+          {orderGovernorates.map((gov) => (
+            <option key={gov} value={gov}>{gov}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="order-view order-gov-clear"
+          onClick={() => setGovFilter('all')}
+          disabled={govFilter === 'all'}
+        >
+          مسح المحافظة
+        </button>
         <select
           aria-label="ترتيب حسب التاريخ"
           value={dateOrder}

@@ -13,6 +13,7 @@ const files = [
   '202612270002_order_lifecycle.sql',
   '202612270003_rpc_rate_limits.sql',
   '202612280000_return_requests.sql',
+  '202612290000_coupon_first_order.sql',
 ];
 
 test('pending migrations stay in a valid dependency order', () => {
@@ -142,6 +143,22 @@ test('return requests migration defines private customer table with admin manage
     'grant select, insert, update on public.return_requests to authenticated',
     'revoke all on table public.return_requests from anon',
     'revoke execute on function public.log_admin_event',
+  ]) {
+    assert.ok(sql.includes(fragment), `missing fragment: ${fragment}`);
+  }
+});
+
+test('first-order coupon migration adds column and enforces the rule on the server', () => {
+  const sql = readMigration('202612290000_coupon_first_order.sql');
+  for (const fragment of [
+    'add column if not exists first_order_only boolean not null default false',
+    'v_coupon.first_order_only',
+    "status <> 'cancelled'",
+    'هذا الكود مخصص للطلب الأول فقط',
+    'revoke all on function public.check_coupon',
+    'grant execute on function public.check_coupon',
+    'revoke all on function public.place_order',
+    'grant execute on function public.place_order',
   ]) {
     assert.ok(sql.includes(fragment), `missing fragment: ${fragment}`);
   }
