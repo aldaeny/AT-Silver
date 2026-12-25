@@ -23,6 +23,8 @@ interface FooterProps {
   trackPage: boolean;
   openOffers: () => void;
   offersPage: boolean;
+  openReviews: () => void;
+  reviewsPage: boolean;
 }
 
 export default function Footer({
@@ -48,6 +50,8 @@ export default function Footer({
   trackPage,
   openOffers,
   offersPage,
+  openReviews,
+  reviewsPage,
 }: FooterProps) {
   return (
     <footer id="contact" className="site-footer">
@@ -109,6 +113,9 @@ export default function Footer({
           </button>
           <button onClick={openFaq} aria-current={faqPage ? 'page' : undefined}>
             الأسئلة الشائعة
+          </button>
+          <button onClick={openReviews} aria-current={reviewsPage ? 'page' : undefined}>
+            آراء العميلات
           </button>
           <button onClick={openAccount} aria-current={accountPage ? 'page' : undefined}>
             حسابي

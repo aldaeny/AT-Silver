@@ -43,6 +43,8 @@ const AccountView = lazy(() => import('./components/AccountView'));
 const TrackView = lazy(() => import('./components/TrackView'));
 const SizeGuideView = lazy(() => import('./components/SizeGuideView'));
 const OffersView = lazy(() => import('./components/OffersView'));
+const ReviewsView = lazy(() => import('./components/ReviewsView'));
+import type { SiteReview } from './components/ReviewsView';
 import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
 import {
@@ -147,6 +149,7 @@ function App() {
   const [trackPage, setTrackPage] = useState(location.pathname === '/track');
   const [sizeGuidePage, setSizeGuidePage] = useState(location.pathname === '/size-guide');
   const [offersPage, setOffersPage] = useState(location.pathname === '/offers');
+  const [reviewsPage, setReviewsPage] = useState(location.pathname === '/reviews');
   const [compareIds, setCompareIds] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
@@ -186,6 +189,8 @@ function App() {
   const [bestSellerIds, setBestSellerIds] = useState<string[]>([]);
   const [reviews, setReviews] = useState<{ product_id: string; rating: number }[]>([]);
   const [homeReviews, setHomeReviews] = useState<HomeReview[]>([]);
+  const [siteReviews, setSiteReviews] = useState<SiteReview[]>([]);
+  const [siteReviewsLoaded, setSiteReviewsLoaded] = useState(!supabase);
   const [favAlertHidden, setFavAlertHidden] = useState('');
   const [favPriceDrops, setFavPriceDrops] = useState<FavPriceDrop[]>([]);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
@@ -511,6 +516,15 @@ function App() {
       .then(({ data }) => {
         if (data) setHomeReviews(data as HomeReview[]);
       });
+    supabase
+      .from('product_reviews')
+      .select('id, product_id, rating, comment, admin_reply, created_at')
+      .eq('is_visible', true)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) setSiteReviews(data as SiteReview[]);
+        setSiteReviewsLoaded(true);
+      });
   }, []);
 
   useEffect(() => {
@@ -596,6 +610,7 @@ function App() {
       setTrackPage(location.pathname === '/track');
       setSizeGuidePage(location.pathname === '/size-guide');
       setOffersPage(location.pathname === '/offers');
+      setReviewsPage(location.pathname === '/reviews');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -606,11 +621,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || !pendingSection) return;
+    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, pendingSection]);
+  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, reviewsPage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -1006,7 +1021,7 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage) {
+    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage) {
       withViewTransition(() => {
         flushSync(() => {
           setFavPage(false);
@@ -1017,6 +1032,7 @@ function App() {
           setTrackPage(false);
           setSizeGuidePage(false);
           setOffersPage(false);
+          setReviewsPage(false);
         });
         history.pushState({}, '', '/');
         setPendingSection(id);
@@ -1039,6 +1055,7 @@ function App() {
         setTrackPage(false);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setReviewsPage(false);
       });
       if (location.pathname !== '/account') history.pushState({}, '', '/account');
       scrollToTop();
@@ -1058,6 +1075,7 @@ function App() {
         setTrackPage(true);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setReviewsPage(false);
       });
       if (location.pathname !== '/track') history.pushState({}, '', '/track');
       scrollToTop();
@@ -1075,6 +1093,7 @@ function App() {
         setFaqPage(false);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setReviewsPage(false);
       });
       if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
       scrollToTop();
@@ -1092,6 +1111,7 @@ function App() {
         setFaqPage(false);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setReviewsPage(false);
       });
       if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
       scrollToTop();
@@ -1109,6 +1129,7 @@ function App() {
         setFaqPage(false);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setReviewsPage(false);
       });
       if (location.pathname !== '/compare') history.pushState({}, '', '/compare');
       scrollToTop();
@@ -1126,6 +1147,7 @@ function App() {
         setFaqPage(true);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setReviewsPage(false);
       });
       if (location.pathname !== '/faq') history.pushState({}, '', '/faq');
       scrollToTop();
@@ -1144,9 +1166,30 @@ function App() {
         setAccountPage(false);
         setTrackPage(false);
         setSizeGuidePage(false);
+        setReviewsPage(false);
         setOffersPage(true);
       });
       if (location.pathname !== '/offers') history.pushState({}, '', '/offers');
+      scrollToTop();
+    });
+  };
+
+  const openReviews = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setOffersPage(false);
+        setReviewsPage(true);
+      });
+      if (location.pathname !== '/reviews') history.pushState({}, '', '/reviews');
       scrollToTop();
     });
   };
@@ -1164,6 +1207,7 @@ function App() {
         setTrackPage(false);
         setSizeGuidePage(true);
         setOffersPage(false);
+        setReviewsPage(false);
       });
       if (location.pathname !== '/size-guide') history.pushState({}, '', '/size-guide');
       scrollToTop();
@@ -1182,6 +1226,7 @@ function App() {
     setTrackPage(false);
     setSizeGuidePage(false);
     setOffersPage(false);
+    setReviewsPage(false);
     scrollToTop();
   };
 
@@ -1210,6 +1255,7 @@ function App() {
           setFaqPage(false);
           setSizeGuidePage(false);
           setOffersPage(false);
+          setReviewsPage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -1319,6 +1365,15 @@ function App() {
         {sizeGuidePage ? (
           <Suspense fallback={<RouteFallback />}>
             <SizeGuideView onShop={() => jump('shop')} />
+          </Suspense>
+        ) : reviewsPage ? (
+          <Suspense fallback={<RouteFallback />}>
+            <ReviewsView
+              reviews={siteReviews}
+              products={products}
+              loading={loading || !siteReviewsLoaded}
+              onShop={() => jump('shop')}
+            />
           </Suspense>
         ) : offersPage ? (
           <Suspense fallback={<RouteFallback />}>
@@ -1586,16 +1641,24 @@ function App() {
                   <div className="fav-stock-alert-body">
                     <span>انخفض سعر هذه القطع من مفضلتك:</span>
                     <ul className="fav-stock-alert-list">
-                      {favPriceDrops.map((item) => (
-                        <li key={item.id}>
-                          <span>
-                            {item.name} — <b>{formatIQD(item.newPrice)}</b>{' '}
-                            <small className="fav-price-drop">
-                              انخفاض {formatCount(item.percent)}%
-                            </small>
-                          </span>
-                        </li>
-                      ))}
+                      {favPriceDrops.map((item) => {
+                        const product = products.find((p) => p.id === item.id);
+                        return (
+                          <li key={item.id}>
+                            <span>
+                              {item.name} — <b>{formatIQD(item.newPrice)}</b>{' '}
+                              <small className="fav-price-drop">
+                                انخفاض {formatCount(item.percent)}%
+                              </small>
+                            </span>
+                            {product && (
+                              <button type="button" onClick={() => openProduct(product)}>
+                                عرض القطعة
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                   <button
@@ -1798,9 +1861,14 @@ function App() {
 
         {homeReviewsShown.length > 0 && (
           <section className="section home-reviews" id="reviews">
-            <Reveal className="section-head bestsellers-head">
-              <h2>آراء العميلات</h2>
-              <span className="bestsellers-sub">من تقييمات القطع المنشورة</span>
+            <Reveal className="section-head bestsellers-head offers-head">
+              <div>
+                <h2>آراء العميلات</h2>
+                <span className="bestsellers-sub">من تقييمات القطع المنشورة</span>
+              </div>
+              <button type="button" className="link-btn" onClick={openReviews}>
+                عرض كل الآراء <ArrowLeft size={16} />
+              </button>
             </Reveal>
             <Reveal className="home-reviews-grid" variant="stagger">
               {homeReviewsShown.map((review) => {
@@ -1921,6 +1989,8 @@ function App() {
         trackPage={trackPage}
         openOffers={openOffers}
         offersPage={offersPage}
+        openReviews={openReviews}
+        reviewsPage={reviewsPage}
       />
 
       {cartOpen && (
@@ -2358,6 +2428,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [editing, setEditing] = useState<Product | null>(null);
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [productQuery, setProductQuery] = useState('');
+  const [productCategoryFilter, setProductCategoryFilter] = useState('all');
   const [login, setLogin] = useState({ email: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -3195,6 +3266,86 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     link.remove();
     URL.revokeObjectURL(url);
   };
+  const couponReport = coupons
+    .map((coupon) => {
+      const code = String(coupon.code || '').trim().toUpperCase();
+      const usedOrders = orders.filter(
+        (o) =>
+          String(o.coupon_code || '').trim().toUpperCase() === code &&
+          o.status !== 'cancelled' &&
+          o.status !== 'returned',
+      );
+      return {
+        id: coupon.id,
+        code: coupon.code,
+        orders: usedOrders.length,
+        discounts: usedOrders.reduce((sum, o) => sum + (Number(o.discount_iqd) || 0), 0),
+        sales: usedOrders.reduce((sum, o) => sum + (Number(o.total_iqd) || 0), 0),
+        usedCount: Number(coupon.used_count) || 0,
+        isActive: coupon.is_active,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.usedCount - a.usedCount ||
+        b.orders - a.orders ||
+        b.sales - a.sales ||
+        a.code.localeCompare(b.code),
+    );
+  const exportCouponReportCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      [
+        'الكود',
+        'عدد الطلبات',
+        'إجمالي الخصومات',
+        'إجمالي المبيعات بعد الخصم',
+        'عدد الاستخدامات المسجل',
+        'الحالة',
+      ],
+      ...couponReport.map((row) => [
+        row.code,
+        row.orders,
+        row.discounts,
+        row.sales,
+        row.usedCount,
+        row.isActive ? 'مفعّل' : 'موقوف',
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-coupons-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportMovementsCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['التاريخ', 'المنتج', 'رمز SKU', 'التغيير', 'السبب'],
+      ...movements.map((m) => [
+        new Date(m.created_at).toLocaleString('ar-IQ'),
+        m.product?.name || '',
+        m.product?.sku || '',
+        Number(m.delta),
+        m.reason || '',
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-inventory-movements-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
   const topProductsReport = Object.values(
     orders
       .filter((o) => o.status === 'confirmed' || o.status === 'delivered')
@@ -3251,15 +3402,31 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const lowStockProducts = products.filter(
     (p) => p.stock_quantity > 0 && p.stock_quantity <= 2,
   );
+  const productFilterCategories = Array.from(
+    new Map(
+      products
+        .filter((p) => Boolean(p.category_id))
+        .map(
+          (p) =>
+            [
+              p.category_id,
+              p.category?.name || categories.find((c) => c.id === p.category_id)?.name || p.category_id,
+            ] as const,
+        ),
+    ),
+  )
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const productQueryClean = productQuery.trim().toLowerCase();
   const shownProducts = (lowStockOnly ? lowStockProducts : products).filter(
     (p) =>
-      !productQueryClean ||
-      p.name.toLowerCase().includes(productQueryClean) ||
-      p.sku.toLowerCase().includes(productQueryClean) ||
-      (p.category?.name || categories.find((c) => c.id === p.category_id)?.name || '')
-        .toLowerCase()
-        .includes(productQueryClean),
+      (productCategoryFilter === 'all' || p.category_id === productCategoryFilter) &&
+      (!productQueryClean ||
+        p.name.toLowerCase().includes(productQueryClean) ||
+        p.sku.toLowerCase().includes(productQueryClean) ||
+        (p.category?.name || categories.find((c) => c.id === p.category_id)?.name || '')
+          .toLowerCase()
+          .includes(productQueryClean)),
   );
   const exportProductsCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
@@ -3305,7 +3472,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     });
   const applyBulkUpdate = async (patch: Partial<Product>, confirmText: string) => {
     if (!supabase || bulkBusy) return;
-    const ids = selectedProducts.filter((id) => products.some((p) => p.id === id));
+    const visibleIds = new Set(shownProducts.map((p) => p.id));
+    const ids = selectedProducts.filter((id) => visibleIds.has(id));
     if (!ids.length) {
       notify('اختاري منتجاً واحداً على الأقل.', 'error');
       return;
@@ -3970,7 +4138,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
               </div>
             </div>
             <div className="admin-panel">
-              <div className="admin-products-tools">
+              <div className="admin-products-tools admin-products-filter">
                 <input
                   type="search"
                   aria-label="البحث في المنتجات"
@@ -3978,6 +4146,26 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   value={productQuery}
                   onChange={(e) => setProductQuery(e.target.value)}
                 />
+                <select
+                  aria-label="تصفية المنتجات حسب التصنيف"
+                  value={productCategoryFilter}
+                  onChange={(e) => setProductCategoryFilter(e.target.value)}
+                >
+                  <option value="all">كل التصنيفات</option>
+                  {productFilterCategories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="order-view order-gov-clear"
+                  onClick={() => setProductCategoryFilter('all')}
+                  disabled={productCategoryFilter === 'all'}
+                >
+                  مسح الفلتر
+                </button>
               </div>
               <div className="admin-bulk-bar" role="region" aria-label="إجراءات جماعية على المنتجات">
                 <label className="admin-bulk-select-all">
@@ -4102,8 +4290,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </div>
               ) : (
                 <p className="admin-empty">
-                  {productQueryClean
-                    ? 'لا توجد منتجات مطابقة للبحث.'
+                  {productQueryClean || productCategoryFilter !== 'all'
+                    ? 'لا توجد منتجات مطابقة.'
                     : lowStockOnly
                       ? 'لا توجد قطع بمخزون منخفض حالياً.'
                       : 'لا توجد منتجات.'}
@@ -4562,6 +4750,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-panel">
               <div className="admin-panel-head">
                 <div><h2>سجل حركات المخزون</h2><p>آخر 100 تغيير على كميات المنتجات.</p></div>
+                {movements.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportMovementsCsv}>
+                    تصدير حركة المخزون
+                  </button>
+                )}
               </div>
               {movements.length ? (
                 <div className="table-scroll">
@@ -4773,6 +4966,49 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </div>
               ) : (
                 <p className="admin-empty">تظهر التقارير بعد تسجيل الطلبات.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>أداء أكواد الخصم</h2>
+                  <p>عدد الطلبات التي استخدمت كل كود وإجمالي الخصومات والمبيعات بعد الخصم.</p>
+                </div>
+                {couponReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportCouponReportCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {couponReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>الكود</th>
+                        <th>عدد الطلبات</th>
+                        <th>إجمالي الخصومات</th>
+                        <th>إجمالي المبيعات بعد الخصم</th>
+                        <th>عدد الاستخدامات المسجل</th>
+                        <th>الحالة</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {couponReport.map((row) => (
+                        <tr key={row.id}>
+                          <td dir="ltr">{row.code}</td>
+                          <td>{formatCount(row.orders)}</td>
+                          <td>{formatIQD(row.discounts)}</td>
+                          <td><b>{formatIQD(row.sales)}</b></td>
+                          <td>{formatCount(row.usedCount)}</td>
+                          <td>{row.isActive ? 'مفعّل' : 'موقوف'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد أكواد خصم حتى الآن.</p>
               )}
             </div>
             <div className="admin-panel">
