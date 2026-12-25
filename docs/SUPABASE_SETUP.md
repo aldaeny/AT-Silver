@@ -8,7 +8,7 @@
 
 ## Migrations
 
-All files in `supabase/migrations/` are ordered chronologically and are applied to production through `202612280000_return_requests.sql` (the five 2026-12-24 migrations were applied on 2026-12-25 via SQL Editor after an in-database backup `ats_backup_premigration`; `verify-release-schema.sql` returned 50/50 PASS).
+All files in `supabase/migrations/` are ordered chronologically and are applied to production through `202612290000_coupon_first_order.sql` (the five 2026-12-24 migrations were applied on 2026-12-25 via SQL Editor after an in-database backup `ats_backup_premigration`; `verify-release-schema.sql` returned 50/50 PASS).
 
 ### Migrations applied 2026-12-25 (production)
 
@@ -18,8 +18,9 @@ All files in `supabase/migrations/` are ordered chronologically and are applied 
 4. `202612270002_order_lifecycle.sql` — adds `returned` status, enforces valid status transitions via trigger, restores stock on cancel/return with inventory reason tagging.
 5. `202612270003_rpc_rate_limits.sql` — adds server-side rate limits to public `check_coupon` and `track_order` RPCs (and makes `track_order` volatile so the rate-limit write is allowed); includes starts_at/max_discount_iqd/per_customer_limit rules.
 6. `202612280000_return_requests.sql` — creates `return_requests` (customer return/exchange requests per delivered order) with RLS: customers insert and read their own rows, admins manage all rows; grants select/insert/update to authenticated, revokes anon access, and revokes anon execute on `log_admin_event`.
+7. `202612290000_coupon_first_order.sql` — adds `coupons.first_order_only` (boolean, default false) and updates `check_coupon` and `place_order` to reject codes marked first-order-only when the phone already has a non-cancelled order.
 
-**Dependency note:** the admin UI for categories, extended coupons and activity logs expects `202612260900`; the `returned` status and new RPC rules expect `202612270001`–`202612270003`; the account return-request flow and admin return queue expect `202612280000`.
+**Dependency note:** the admin UI for categories, extended coupons and activity logs expects `202612260900`; the `returned` status and new RPC rules expect `202612270001`–`202612270003`; the account return-request flow and admin return queue expect `202612280000`; the first-order-only coupon option expects `202612290000`.
 
 ## RLS summary
 
