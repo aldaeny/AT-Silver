@@ -108,6 +108,13 @@ type SavedCart = {
   updatedAt: string;
 };
 
+type FavPriceDrop = {
+  id: string;
+  name: string;
+  newPrice: number;
+  percent: number;
+};
+
 function App() {
   const [theme, setTheme] = useState<Theme>(() => initTheme());
   const themeTransitionTimer = useRef<number | null>(null);
@@ -180,6 +187,7 @@ function App() {
   const [reviews, setReviews] = useState<{ product_id: string; rating: number }[]>([]);
   const [homeReviews, setHomeReviews] = useState<HomeReview[]>([]);
   const [favAlertHidden, setFavAlertHidden] = useState('');
+  const [favPriceDrops, setFavPriceDrops] = useState<FavPriceDrop[]>([]);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem('ats-collapsed-groups') || '[]') as unknown;
@@ -382,6 +390,44 @@ function App() {
   useEffect(() => {
     localStorage.setItem('ats-favs', JSON.stringify(favorites));
   }, [favorites]);
+
+  useEffect(() => {
+    if (!products.length || !storeSettings) return;
+    let stored: Record<string, number> = {};
+    try {
+      const parsed = JSON.parse(localStorage.getItem('ats-fav-prices') || '{}') as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+          if (typeof value === 'number' && Number.isFinite(value) && value > 0) stored[id] = value;
+        }
+      }
+    } catch {
+      stored = {};
+    }
+    const next: Record<string, number> = { ...stored };
+    const drops: FavPriceDrop[] = [];
+    for (const product of products) {
+      if (!favorites.includes(product.id)) continue;
+      const current = Number(product.price_iqd);
+      if (!Number.isFinite(current) || current <= 0) continue;
+      const previous = stored[product.id];
+      if (typeof previous === 'number' && current < previous) {
+        const percent = Math.max(1, Math.round(((previous - current) / previous) * 100));
+        drops.push({ id: product.id, name: product.name, newPrice: current, percent });
+      }
+      next[product.id] = current;
+    }
+    try {
+      if (JSON.stringify(next) !== JSON.stringify(stored)) {
+        localStorage.setItem('ats-fav-prices', JSON.stringify(next));
+      }
+    } catch {
+      /* التخزين غير متاح */
+    }
+    if (drops.length && !pricesHiddenNow()) {
+      setFavPriceDrops(drops);
+    }
+  }, [products, favorites, storeSettings]);
 
   useEffect(() => {
     localStorage.setItem('ats-compare', JSON.stringify(compareIds));
@@ -1529,6 +1575,32 @@ function App() {
                   </button>
                 </div>
               )}
+              {favPriceDrops.length > 0 && !pricesHiddenNow() && (
+                <div className="fav-stock-alert fav-price-alert" role="status">
+                  <div className="fav-stock-alert-body">
+                    <span>انخفض سعر هذه القطع من مفضلتك:</span>
+                    <ul className="fav-stock-alert-list">
+                      {favPriceDrops.map((item) => (
+                        <li key={item.id}>
+                          <span>
+                            {item.name} — <b>{formatIQD(item.newPrice)}</b>{' '}
+                            <small className="fav-price-drop">
+                              انخفاض {formatCount(item.percent)}%
+                            </small>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="إخفاء تنبيه انخفاض السعر"
+                    onClick={() => setFavPriceDrops([])}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
               <p className="result-count" aria-live="polite">
                 {loading ? 'جارٍ تحميل القطع…' : pieceCount(filtered.length)}
               </p>
@@ -2266,6 +2338,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [customerQuery, setCustomerQuery] = useState('');
   const [returnRequests, setReturnRequests] = useState<any[]>([]);
   const [returnBusy, setReturnBusy] = useState<string | null>(null);
+  const [returnFilter, setReturnFilter] = useState('all');
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
@@ -2504,6 +2577,22 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     }
     setReturnRequests((list) => list.map((r) => (r.id === id ? { ...r, status } : r)));
     notify('تم تحديث حالة طلب الاسترجاع.');
+  };
+
+  const returnDecisionWaLink = (request: any, linkedOrder: any) => {
+    const digits = String(linkedOrder?.phone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const storeName = settings?.store_name || 'AT SILVER';
+    const typeLabel = request.request_type === 'exchange' ? 'الاستبدال' : 'الاسترجاع';
+    const decisionLabel = request.status === 'approved' ? 'مقبول' : 'مرفوض';
+    const customerName = linkedOrder?.customer_name || 'العميلة';
+    const text =
+      `مرحباً ${customerName}،\n` +
+      `نود إبلاغك بقرار طلب ${typeLabel} الخاص بالطلب ${request.order_number}:\n` +
+      `القرار: ${decisionLabel}\n` +
+      `مع تحيات ${storeName}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
   };
 
   const markStockAlertSent = async (id: string) => {
@@ -2947,6 +3036,22 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       r.status === 'pending' &&
       (!lastReturnsSeen || new Date(r.created_at).getTime() > new Date(lastReturnsSeen).getTime()),
   ).length;
+  const returnStatusCounts: Record<string, number> = {
+    all: returnRequests.length,
+    pending: returnRequests.filter((r) => r.status === 'pending').length,
+    approved: returnRequests.filter((r) => r.status === 'approved').length,
+    rejected: returnRequests.filter((r) => r.status === 'rejected').length,
+  };
+  const shownReturnRequests =
+    returnFilter === 'all'
+      ? returnRequests
+      : returnRequests.filter((r) => r.status === returnFilter);
+  const returnStatusOptions = [
+    { value: 'all', label: 'الكل' },
+    { value: 'pending', label: 'قيد المراجعة' },
+    { value: 'approved', label: 'مقبول' },
+    { value: 'rejected', label: 'مرفوض' },
+  ];
   const govReport = Object.values(
     orders.reduce<Record<string, { governorate: string; confirmed: number; delivered: number; sales: number }>>(
       (acc, o) => {
@@ -3003,6 +3108,29 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       `المجموع التقديري: ${formatIQD(cart.total)}\n` +
       `أكملي طلبك من هنا: ${window.location.origin}/`;
     return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+  const exportSavedCartsCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['اسم العميلة', 'رقم الهاتف', 'القطع والكميات', 'المجموع التقديري', 'آخر تحديث'],
+      ...savedCarts.map((cart) => [
+        cart.name,
+        cart.phone,
+        cart.items.map((item) => `${item.name} × ${item.qty}`).join('، '),
+        cart.total,
+        cart.updatedAt ? new Date(cart.updatedAt).toLocaleString('ar-IQ') : '',
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-saved-carts-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
   const exportGovCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
@@ -3434,6 +3562,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <h2>سلات التسوق المحفوظة</h2>
                   <p>سلات حسابات العميلات المحفوظة حالياً مع إمكانية مراسلتهن عبر واتساب.</p>
                 </div>
+                {savedCarts.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportSavedCartsCsv}>
+                    تصدير السلات
+                  </button>
+                )}
               </div>
               {savedCarts.length ? (
                 <div className="saved-carts-list">
@@ -3909,8 +4042,27 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p>طلبات الاسترجاع والاستبدال المرسلة من حسابات العميلات.</p>
               </div>
               {returnRequests.length ? (
-                <div className="returns-list">
-                  {returnRequests.map((r) => {
+                <>
+                  <div
+                    className="account-order-filters returns-filters"
+                    role="group"
+                    aria-label="تصفية طلبات الاسترجاع حسب الحالة"
+                  >
+                    {returnStatusOptions.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className={returnFilter === option.value ? 'is-active' : ''}
+                        aria-pressed={returnFilter === option.value}
+                        onClick={() => setReturnFilter(option.value)}
+                      >
+                        {option.label} ({formatCount(returnStatusCounts[option.value] || 0)})
+                      </button>
+                    ))}
+                  </div>
+                  {shownReturnRequests.length ? (
+                    <div className="returns-list">
+                  {shownReturnRequests.map((r) => {
                     const linkedOrder = orders.find(
                       (o: any) => o.id === r.order_id || o.order_number === r.order_number,
                     );
@@ -3975,11 +4127,26 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                               عرض الطلب
                             </button>
                           )}
+                          {linkedOrder?.phone &&
+                            (r.status === 'approved' || r.status === 'rejected') && (
+                              <a
+                                className="order-view"
+                                href={returnDecisionWaLink(r, linkedOrder)}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                إبلاغ العميلة عبر واتساب
+                              </a>
+                            )}
                         </div>
                       </article>
                     );
                   })}
-                </div>
+                    </div>
+                  ) : (
+                    <p className="admin-empty">لا توجد طلبات استرجاع في هذه الحالة.</p>
+                  )}
+                </>
               ) : (
                 <p className="admin-empty">لا توجد طلبات استرجاع حتى الآن.</p>
               )}
@@ -5386,7 +5553,7 @@ function OrderDetailModal({
     !order.payment_method || order.payment_method === 'cod'
       ? 'الدفع عند الاستلام'
       : String(order.payment_method);
-  const printDocument = (mode: 'invoice' | 'label') => {
+  const printDocument = (mode: 'invoice' | 'label' | 'packing') => {
     document.body.dataset.printMode = mode;
     window.print();
   };
@@ -5490,6 +5657,13 @@ function OrderDetailModal({
               onClick={() => printDocument('label')}
             >
               <Printer size={16} /> طباعة ملصق الشحن
+            </button>
+            <button
+              type="button"
+              className="button outline full order-print-btn order-packing-btn"
+              onClick={() => printDocument('packing')}
+            >
+              <Printer size={16} /> طباعة قائمة التجهيز
             </button>
           </div>
           <a
@@ -5602,6 +5776,56 @@ function OrderDetailModal({
                 <div><span>طريقة الدفع</span><b>{paymentLabel}</b></div>
                 <div><span>مبلغ الدفع عند الاستلام</span><b>{formatIQD(Number(order.total_iqd))}</b></div>
               </footer>
+            </div>
+          </div>
+          <div className="packing-slip-print" dir="rtl">
+            <div className="packing-slip-sheet">
+              <header className="packing-slip-head">
+                <div>
+                  <span>قائمة تجهيز الطلب</span>
+                  <h1>{invoiceStoreName}</h1>
+                </div>
+                <div className="packing-slip-meta">
+                  <p>رقم الطلب: <b dir="ltr">{order.order_number}</b></p>
+                  <p>التاريخ: {new Date(order.created_at).toLocaleString('ar-IQ')}</p>
+                </div>
+              </header>
+              <section className="packing-slip-customer">
+                <div><span>العميلة</span><b>{order.customer_name}</b></div>
+                <div><span>الهاتف</span><b dir="ltr">{order.phone}</b></div>
+              </section>
+              <section className="packing-slip-items">
+                <h3>القطع</h3>
+                <table className="packing-slip-table">
+                  <thead>
+                    <tr>
+                      <th>القطعة</th>
+                      <th>الكمية</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(order.order_items || []).map((item: any) => (
+                      <tr key={item.id}>
+                        <td>{item.product_name}</td>
+                        <td>{formatCount(Number(item.quantity))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+              {(order.gift_wrap || order.gift_message || order.notes) && (
+                <section className="packing-slip-notes">
+                  {order.gift_wrap ? (
+                    <div><span>تغليف الهدية</span><b>نعم</b></div>
+                  ) : null}
+                  {order.gift_message ? (
+                    <div><span>رسالة البطاقة</span><b>{order.gift_message}</b></div>
+                  ) : null}
+                  {order.notes ? (
+                    <div><span>ملاحظات العميلة</span><b>{order.notes}</b></div>
+                  ) : null}
+                </section>
+              )}
             </div>
           </div>
         </>,
