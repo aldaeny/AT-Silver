@@ -37,6 +37,7 @@ export default function ReviewsView({
   onShop,
 }: ReviewsViewProps) {
   const [starFilter, setStarFilter] = useState(0);
+  const [search, setSearch] = useState('');
 
   const published = useMemo(() => {
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -56,9 +57,17 @@ export default function ReviewsView({
     );
   }, [published]);
 
-  const shown = starFilter
-    ? published.filter((review) => Number(review.rating) === starFilter)
-    : published;
+  const query = search.trim().toLowerCase();
+  const shown = published
+    .filter((review) => !starFilter || Number(review.rating) === starFilter)
+    .filter((review) => {
+      if (!query) return true;
+      return (
+        review.product.name.toLowerCase().includes(query) ||
+        String(review.comment || '').toLowerCase().includes(query) ||
+        String(review.admin_reply || '').toLowerCase().includes(query)
+      );
+    });
 
   return (
     <section className="favorites-page reviews-page" aria-labelledby="reviews-page-title">
@@ -91,6 +100,23 @@ export default function ReviewsView({
         </div>
       ) : (
         <>
+          <div className="reviews-tools">
+            <input
+              type="search"
+              aria-label="البحث في الآراء"
+              placeholder="ابحث باسم القطعة أو نص التعليق"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button
+              type="button"
+              className="order-view order-gov-clear"
+              onClick={() => setSearch('')}
+              disabled={!search}
+            >
+              مسح البحث
+            </button>
+          </div>
           <div
             className="account-order-filters reviews-filters"
             role="group"
@@ -139,7 +165,9 @@ export default function ReviewsView({
             </div>
           ) : (
             <div className="empty-state">
-              <p role="status">لا توجد آراء بهذا التقييم.</p>
+              <p role="status">
+                {query ? 'لا توجد آراء مطابقة.' : 'لا توجد آراء بهذا التقييم.'}
+              </p>
             </div>
           )}
         </>

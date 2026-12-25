@@ -27,6 +27,8 @@ interface FooterProps {
   reviewsPage: boolean;
   openBestSellers: () => void;
   bestSellersPage: boolean;
+  openCare: () => void;
+  carePage: boolean;
 }
 
 export default function Footer({
@@ -56,6 +58,8 @@ export default function Footer({
   reviewsPage,
   openBestSellers,
   bestSellersPage,
+  openCare,
+  carePage,
 }: FooterProps) {
   return (
     <footer id="contact" className="site-footer">
@@ -120,6 +124,9 @@ export default function Footer({
           </button>
           <button onClick={openFaq} aria-current={faqPage ? 'page' : undefined}>
             الأسئلة الشائعة
+          </button>
+          <button onClick={openCare} aria-current={carePage ? 'page' : undefined}>
+            العناية بالفضة
           </button>
           <button onClick={openReviews} aria-current={reviewsPage ? 'page' : undefined}>
             آراء العميلات

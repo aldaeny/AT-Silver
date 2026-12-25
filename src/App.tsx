@@ -21,6 +21,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { categories, demoProducts, formatCount, formatIQD, governorates, isStoryImage, pieceCount, PRICE_ON_REQUEST, pricesHiddenNow, setPricesHidden, setStoreCategories, type Category, type Product } from './data';
 import { faqItems } from './faqs';
 import { policyTabs } from './policies';
+import { silverCareTips } from './silverCare';
 import { gsap, scrollToSection, scrollToTop, startSmoothScroll, willPlayIntro, withViewTransition, initScrollFx, prefersReducedMotion } from './lib/motion';
 import IntroOverlay from './components/IntroOverlay';
 import { supabase } from './lib/supabase';
@@ -152,6 +153,7 @@ function App() {
   const [offersPage, setOffersPage] = useState(location.pathname === '/offers');
   const [reviewsPage, setReviewsPage] = useState(location.pathname === '/reviews');
   const [bestSellersPage, setBestSellersPage] = useState(location.pathname === '/best-sellers');
+  const [carePage, setCarePage] = useState(location.pathname === '/care');
   const [compareIds, setCompareIds] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
@@ -614,6 +616,7 @@ function App() {
       setOffersPage(location.pathname === '/offers');
       setReviewsPage(location.pathname === '/reviews');
       setBestSellersPage(location.pathname === '/best-sellers');
+      setCarePage(location.pathname === '/care');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -624,11 +627,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || !pendingSection) return;
+    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || carePage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, reviewsPage, bestSellersPage, pendingSection]);
+  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, reviewsPage, bestSellersPage, carePage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -1026,7 +1029,7 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage) {
+    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || carePage) {
       withViewTransition(() => {
         flushSync(() => {
           setFavPage(false);
@@ -1039,6 +1042,7 @@ function App() {
           setOffersPage(false);
           setReviewsPage(false);
           setBestSellersPage(false);
+          setCarePage(false);
         });
         history.pushState({}, '', '/');
         setPendingSection(id);
@@ -1063,6 +1067,7 @@ function App() {
         setOffersPage(false);
         setReviewsPage(false);
         setBestSellersPage(false);
+        setCarePage(false);
       });
       if (location.pathname !== '/account') history.pushState({}, '', '/account');
       scrollToTop();
@@ -1084,6 +1089,7 @@ function App() {
         setOffersPage(false);
         setReviewsPage(false);
         setBestSellersPage(false);
+        setCarePage(false);
       });
       if (location.pathname !== '/track') history.pushState({}, '', '/track');
       scrollToTop();
@@ -1103,6 +1109,7 @@ function App() {
         setOffersPage(false);
         setReviewsPage(false);
         setBestSellersPage(false);
+        setCarePage(false);
       });
       if (location.pathname !== '/favorites') history.pushState({}, '', '/favorites');
       scrollToTop();
@@ -1122,6 +1129,7 @@ function App() {
         setOffersPage(false);
         setReviewsPage(false);
         setBestSellersPage(false);
+        setCarePage(false);
       });
       if (location.pathname !== '/policies') history.pushState({}, '', '/policies');
       scrollToTop();
@@ -1141,6 +1149,7 @@ function App() {
         setOffersPage(false);
         setReviewsPage(false);
         setBestSellersPage(false);
+        setCarePage(false);
       });
       if (location.pathname !== '/compare') history.pushState({}, '', '/compare');
       scrollToTop();
@@ -1160,6 +1169,7 @@ function App() {
         setOffersPage(false);
         setReviewsPage(false);
         setBestSellersPage(false);
+        setCarePage(false);
       });
       if (location.pathname !== '/faq') history.pushState({}, '', '/faq');
       scrollToTop();
@@ -1179,6 +1189,7 @@ function App() {
         setTrackPage(false);
         setSizeGuidePage(false);
         setReviewsPage(false);
+        setCarePage(false);
         setBestSellersPage(false);
         setOffersPage(true);
       });
@@ -1200,6 +1211,7 @@ function App() {
         setTrackPage(false);
         setSizeGuidePage(false);
         setOffersPage(false);
+        setCarePage(false);
         setBestSellersPage(false);
         setReviewsPage(true);
       });
@@ -1222,9 +1234,32 @@ function App() {
         setSizeGuidePage(false);
         setOffersPage(false);
         setReviewsPage(false);
+        setCarePage(false);
         setBestSellersPage(true);
       });
       if (location.pathname !== '/best-sellers') history.pushState({}, '', '/best-sellers');
+      scrollToTop();
+    });
+  };
+
+  const openCare = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setOffersPage(false);
+        setReviewsPage(false);
+        setBestSellersPage(false);
+        setCarePage(true);
+      });
+      if (location.pathname !== '/care') history.pushState({}, '', '/care');
       scrollToTop();
     });
   };
@@ -1244,6 +1279,7 @@ function App() {
         setOffersPage(false);
         setReviewsPage(false);
         setBestSellersPage(false);
+        setCarePage(false);
       });
       if (location.pathname !== '/size-guide') history.pushState({}, '', '/size-guide');
       scrollToTop();
@@ -1264,6 +1300,7 @@ function App() {
     setOffersPage(false);
     setReviewsPage(false);
     setBestSellersPage(false);
+    setCarePage(false);
     scrollToTop();
   };
 
@@ -1294,6 +1331,7 @@ function App() {
           setOffersPage(false);
           setReviewsPage(false);
           setBestSellersPage(false);
+          setCarePage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -1464,6 +1502,8 @@ function App() {
           <Suspense fallback={<RouteFallback />}>
             <TrackView onReorder={reorder} />
           </Suspense>
+        ) : carePage ? (
+          <CareView waLink={waLink} />
         ) : policiesPage ? (
           <PoliciesView waLink={waLink} />
         ) : comparePage ? (
@@ -2052,6 +2092,8 @@ function App() {
         reviewsPage={reviewsPage}
         openBestSellers={openBestSellers}
         bestSellersPage={bestSellersPage}
+        openCare={openCare}
+        carePage={carePage}
       />
 
       {cartOpen && (
@@ -2232,6 +2274,10 @@ function App() {
             onSizeGuide={() => {
               closeProduct();
               openSizeGuide();
+            }}
+            onCare={() => {
+              closeProduct();
+              openCare();
             }}
           />
         </Suspense>
@@ -3263,6 +3309,49 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       b.orders - a.orders ||
       (b.lastOrderAt || '').localeCompare(a.lastOrderAt || ''),
   );
+  const nowMs = Date.now();
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  const expiringCoupons = coupons
+    .filter((coupon) => {
+      if (!coupon.is_active || !coupon.expires_at) return false;
+      const expires = new Date(coupon.expires_at).getTime();
+      return Number.isFinite(expires) && expires >= nowMs && expires <= nowMs + sevenDaysMs;
+    })
+    .sort(
+      (a, b) =>
+        new Date(a.expires_at || 0).getTime() - new Date(b.expires_at || 0).getTime(),
+    );
+  const categorySalesReport = Object.values(
+    orders
+      .filter((o) => o.status === 'confirmed' || o.status === 'delivered')
+      .flatMap((o) => o.order_items || [])
+      .reduce<
+        Record<string, { key: string; name: string; quantity: number; sales: number }>
+      >((acc, it: any) => {
+        const product = products.find((p) => p.id === it.product_id);
+        const category = product
+          ? product.category || categories.find((c) => c.id === product.category_id)
+          : null;
+        const key = category?.id || 'uncategorized';
+        const name = category?.name || 'غير مصنف';
+        const row = acc[key] || { key, name, quantity: 0, sales: 0 };
+        row.quantity += Number(it.quantity) || 0;
+        row.sales += Number(it.line_total_iqd) || 0;
+        acc[key] = row;
+        return acc;
+      }, {}),
+  ).sort((a, b) => b.sales - a.sales || b.quantity - a.quantity);
+  const activityQueryClean = activityQuery.trim().toLowerCase();
+  const shownActivityLogs = activityLogs.filter((log) => {
+    if (activityEntity !== 'all' && log.entity !== activityEntity) return false;
+    if (!activityQueryClean) return true;
+    return (
+      String(log.entity || '').toLowerCase().includes(activityQueryClean) ||
+      String(log.action || '').toLowerCase().includes(activityQueryClean) ||
+      String(log.entity_id || '').toLowerCase().includes(activityQueryClean) ||
+      String(log.actor_email || '').toLowerCase().includes(activityQueryClean)
+    );
+  });
   const newUnseen = orders.filter(
     (o) =>
       o.status === 'new' &&
@@ -3550,6 +3639,56 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     const link = document.createElement('a');
     link.href = url;
     link.download = `at-silver-top-products-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportCategorySalesCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['التصنيف', 'عدد القطع المبيعة', 'إجمالي المبيعات'],
+      ...categorySalesReport.map((row) => [row.name, row.quantity, row.sales]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-category-sales-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportActivityCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['التاريخ', 'المستخدم', 'العملية', 'الكيان', 'المعرّف', 'التفاصيل'],
+      ...shownActivityLogs.map((log) => {
+        const changed = log.new_values
+          ? Object.keys(log.new_values).filter(
+              (k) =>
+                !log.old_values ||
+                JSON.stringify(log.old_values[k]) !== JSON.stringify(log.new_values[k]),
+            )
+          : [];
+        return [
+          new Date(log.created_at).toLocaleString('ar-IQ'),
+          log.actor_email || '',
+          log.action || '',
+          log.entity || '',
+          log.entity_id || '',
+          changed.join(', '),
+        ];
+      }),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-activity-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -3936,6 +4075,30 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   </button>
                 </div>
               </div>
+            </section>
+            <section className="admin-panel" id="admin-expiring-coupons">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>كوبونات قاربت على الانتهاء</h2>
+                  <p>أكواد الخصم المفعّلة التي ينتهي تاريخها خلال الأيام السبعة القادمة.</p>
+                </div>
+                <button type="button" className="button outline" onClick={() => setTab('coupons')}>
+                  فتح الكوبونات
+                </button>
+              </div>
+              {expiringCoupons.length ? (
+                <div className="admin-task-list">
+                  {expiringCoupons.map((coupon) => (
+                    <div className="admin-task-row" key={coupon.id}>
+                      <b dir="ltr">{coupon.code}</b>
+                      <span>ينتهي: {new Date(coupon.expires_at || '').toLocaleString('ar-IQ')}</span>
+                      <span>الاستخدامات: {formatCount(Number(coupon.used_count))}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد كوبونات قريبة الانتهاء خلال الأيام السبعة القادمة.</p>
+              )}
             </section>
             <section className="admin-panel" id="admin-carts-panel">
               <div className="admin-panel-head">
@@ -5166,6 +5329,43 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-panel">
               <div className="admin-panel-head">
                 <div>
+                  <h2>المبيعات حسب التصنيف</h2>
+                  <p>عدد القطع المبيعة وإجمالي المبيعات لكل تصنيف من الطلبات المؤكدة والمكتملة.</p>
+                </div>
+                {categorySalesReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportCategorySalesCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {categorySalesReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>التصنيف</th>
+                        <th>عدد القطع المبيعة</th>
+                        <th>إجمالي المبيعات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {categorySalesReport.map((row) => (
+                        <tr key={row.key}>
+                          <td>{row.name}</td>
+                          <td>{formatCount(row.quantity)}</td>
+                          <td><b>{formatIQD(row.sales)}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">تظهر مبيعات التصنيفات بعد تسجيل الطلبات المؤكدة والمكتملة.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
                   <h2>أداء أكواد الخصم</h2>
                   <p>عدد الطلبات التي استخدمت كل كود وإجمالي الخصومات والمبيعات بعد الخصم.</p>
                 </div>
@@ -5297,6 +5497,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <h1>سجل النشاط</h1>
                 <p>سجل التغييرات الإدارية على المنتجات والطلبات والكوبونات والتصنيفات والإعدادات.</p>
               </div>
+              {shownActivityLogs.length > 0 && (
+                <div className="admin-page-actions">
+                  <button type="button" className="button outline" onClick={exportActivityCsv}>
+                    تصدير السجل
+                  </button>
+                </div>
+              )}
             </div>
             <div className="admin-panel">
               <div className="admin-products-tools">
@@ -5321,7 +5528,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <option value="admin">أحداث إدارية</option>
                 </select>
               </div>
-              {activityLogs.length ? (
+              {shownActivityLogs.length ? (
                 <div className="table-scroll">
                   <table className="orders-table">
                     <thead>
@@ -5335,18 +5542,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                       </tr>
                     </thead>
                     <tbody>
-                      {activityLogs
-                        .filter((log) => {
-                          if (activityEntity !== 'all' && log.entity !== activityEntity) return false;
-                          const q = activityQuery.trim().toLowerCase();
-                          if (!q) return true;
-                          return (
-                            String(log.entity || '').toLowerCase().includes(q) ||
-                            String(log.action || '').toLowerCase().includes(q) ||
-                            String(log.entity_id || '').toLowerCase().includes(q) ||
-                            String(log.actor_email || '').toLowerCase().includes(q)
-                          );
-                        })
+                      {shownActivityLogs
                         .map((log) => {
                           const changed = log.new_values
                             ? Object.keys(log.new_values).filter(
@@ -5367,6 +5563,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                     </tbody>
                   </table>
                 </div>
+              ) : activityLogs.length ? (
+                <p className="admin-empty">لا توجد سجلات مطابقة.</p>
               ) : (
                 <p className="admin-empty">يظهر سجل النشاط بعد تطبيق ترحيل سجل النشاط وتنفيذ تغييرات إدارية.</p>
               )}
@@ -6589,6 +6787,34 @@ function OrderTracking({
         )}
       </div>
     </div>
+  );
+}
+
+function CareView({ waLink }: { waLink: (text: string) => string }) {
+  return (
+    <section className="policies-page care-page" aria-labelledby="care-title">
+      <div className="policies-head">
+        <h1 id="care-title">العناية بالفضة</h1>
+      </div>
+      <div className="care-grid">
+        {silverCareTips.map((tip) => (
+          <article className="policy-card care-card" key={tip.id}>
+            <h2>{tip.title}</h2>
+            <p>{tip.body}</p>
+          </article>
+        ))}
+      </div>
+      <div className="policies-contact">
+        <a
+          className="button dark"
+          href={waLink('مرحباً AT SILVER، لدي سؤال عن العناية بالفضة.')}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MessageCircle size={17} /> تواصلي معنا
+        </a>
+      </div>
+    </section>
   );
 }
 
