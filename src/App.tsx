@@ -28,6 +28,7 @@ import { supabase } from './lib/supabase';
 import Categories from './components/Categories';
 import Footer from './components/Footer';
 import Hero from './components/Hero';
+import InstagramFeed from './components/InstagramFeed';
 import ProductCard from './components/ProductCard';
 import Reveal from './components/Reveal';
 import ScrollProgress from './components/ScrollProgress';
@@ -2049,6 +2050,8 @@ function App() {
             />
           </Reveal>
         </section>
+
+        <InstagramFeed instagramUrl={instagramUrl} />
 
         <section className="follow-band">
           <Reveal className="follow-inner">
