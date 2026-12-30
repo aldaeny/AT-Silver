@@ -25,7 +25,7 @@ type FeedCache = {
 };
 
 const CACHE_KEY = 'ats-instagram-feed-v1';
-const CACHE_TTL = 12 * 60 * 60 * 1000;
+const CACHE_TTL = 5 * 60 * 1000;
 
 function postImageUrl(post: InstagramPost) {
   const sized = post.sizes?.medium?.mediaUrl || post.sizes?.large?.mediaUrl || post.sizes?.small?.mediaUrl;
@@ -57,7 +57,7 @@ export default function InstagramFeed({ instagramUrl }: { instagramUrl: string }
       if (Date.now() - cached.fetchedAt < CACHE_TTL) return;
     }
     const controller = new AbortController();
-    fetch(INSTAGRAM_FEED_URL, { signal: controller.signal })
+    fetch(INSTAGRAM_FEED_URL, { signal: controller.signal, cache: 'no-store' })
       .then((response) => {
         if (!response.ok) throw new Error('instagram feed request failed');
         return response.json();
