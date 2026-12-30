@@ -12,7 +12,11 @@
     { "source": "/offers", "destination": "/index.html" },
     { "source": "/reviews", "destination": "/index.html" },
     { "source": "/best-sellers", "destination": "/index.html" },
-    { "source": "/care", "destination": "/index.html" }
+    { "source": "/care", "destination": "/index.html" },
+    { "source": "/new-arrivals", "destination": "/index.html" },
+    { "source": "/gift-finder", "destination": "/index.html" },
+    { "source": "/custom-order", "destination": "/index.html" },
+    { "source": "/collections", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -20,7 +24,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' https://*.supabase.co data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://feeds.behold.so; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' https://*.supabase.co data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src https://snapwidget.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
         },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
