@@ -1,4 +1,7 @@
-import { Facebook, Instagram, Mail, MapPin, Phone } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Facebook, Eye, Instagram, Mail, MapPin, Phone } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { formatCount } from '../data';
 
 interface FooterProps {
   instagramUrl: string;
@@ -23,6 +26,14 @@ interface FooterProps {
   trackPage: boolean;
   openOffers: () => void;
   offersPage: boolean;
+  openNewArrivals: () => void;
+  newArrivalsPage: boolean;
+  openGiftFinder: () => void;
+  giftFinderPage: boolean;
+  openCustomOrder: () => void;
+  customOrderPage: boolean;
+  openCollections: () => void;
+  collectionsPage: boolean;
   openReviews: () => void;
   reviewsPage: boolean;
   openBestSellers: () => void;
@@ -54,6 +65,14 @@ export default function Footer({
   trackPage,
   openOffers,
   offersPage,
+  openNewArrivals,
+  newArrivalsPage,
+  openGiftFinder,
+  giftFinderPage,
+  openCustomOrder,
+  customOrderPage,
+  openCollections,
+  collectionsPage,
   openReviews,
   reviewsPage,
   openBestSellers,
@@ -61,6 +80,26 @@ export default function Footer({
   openCare,
   carePage,
 }: FooterProps) {
+  const [visits, setVisits] = useState<{ views: number; visitors: number } | null>(null);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let alive = true;
+    client
+      .rpc('store_visits_stats')
+      .then(({ data, error }) => {
+        if (!alive || error || !data) return;
+        setVisits({
+          views: Math.max(0, Number(data.views) || 0),
+          visitors: Math.max(0, Number(data.visitors) || 0),
+        });
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   return (
     <footer id="contact" className="site-footer">
       <div className="footer-main">
@@ -97,39 +136,46 @@ export default function Footer({
         <div className="footer-col">
           <h3>تسوقي</h3>
           <button onClick={() => jump('shop')}>جميع القطع</button>
+          <button onClick={() => jump('categories')}>التصنيفات</button>
           <button onClick={openOffers} aria-current={offersPage ? 'page' : undefined}>
             العروض
+          </button>
+          <button onClick={openNewArrivals} aria-current={newArrivalsPage ? 'page' : undefined}>
+            وصل حديثاً
           </button>
           <button onClick={openBestSellers} aria-current={bestSellersPage ? 'page' : undefined}>
             الأكثر مبيعاً
           </button>
-          <button
-            onClick={() => {
-              setOnlyNew(true);
-              jump('shop');
-            }}
-          >
-            وصل حديثاً
-          </button>
-          <button onClick={() => jump('categories')}>التصنيفات</button>
-          <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>
-            المفضلة
+          <button onClick={openCollections} aria-current={collectionsPage ? 'page' : undefined}>
+            مجموعات مختارة
           </button>
         </div>
         <div className="footer-col">
-          <h3>معلومات</h3>
-          <button onClick={() => jump('story')}>قصتنا</button>
-          <button onClick={openPolicies} aria-current={policiesPage ? 'page' : undefined}>
-            السياسات
+          <h3>اكتشفي</h3>
+          <button onClick={openGiftFinder} aria-current={giftFinderPage ? 'page' : undefined}>
+            هدية بمناسبة
           </button>
-          <button onClick={openFaq} aria-current={faqPage ? 'page' : undefined}>
-            الأسئلة الشائعة
+          <button onClick={openCustomOrder} aria-current={customOrderPage ? 'page' : undefined}>
+            تصميم خاص
+          </button>
+          <button onClick={() => jump('story')}>قصتنا</button>
+          <button onClick={openReviews} aria-current={reviewsPage ? 'page' : undefined}>
+            آراء العميلات
           </button>
           <button onClick={openCare} aria-current={carePage ? 'page' : undefined}>
             العناية بالفضة
           </button>
-          <button onClick={openReviews} aria-current={reviewsPage ? 'page' : undefined}>
-            آراء العميلات
+          <button onClick={openFaq} aria-current={faqPage ? 'page' : undefined}>
+            الأسئلة الشائعة
+          </button>
+          <button onClick={openPolicies} aria-current={policiesPage ? 'page' : undefined}>
+            السياسات
+          </button>
+        </div>
+        <div className="footer-col">
+          <h3>حسابي</h3>
+          <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>
+            المفضلة
           </button>
           <button onClick={openAccount} aria-current={accountPage ? 'page' : undefined}>
             حسابي
@@ -153,6 +199,12 @@ export default function Footer({
       </div>
       <div className="footer-bottom">
         <span>© 2026 AT SILVER. جميع الحقوق محفوظة.</span>
+        {visits && (visits.views > 0 || visits.visitors > 0) && (
+          <span className="footer-visits" title="خلال آخر 30 يوماً">
+            <Eye size={14} aria-hidden="true" /> المشاهدات: {formatCount(visits.views)} · الزوار:{' '}
+            {formatCount(visits.visitors)}
+          </span>
+        )}
         <button
           onClick={() => {
             history.pushState({}, '', '/admin');

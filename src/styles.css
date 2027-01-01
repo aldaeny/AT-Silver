@@ -2063,6 +2063,13 @@ input[type='range'] {
   line-height: 1.6;
 }
 
+.footer-visits {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
 .footer-bottom button {
   min-height: 40px;
   padding: 8px 0;
@@ -4720,43 +4727,10 @@ input[type='range'] {
   margin: 0;
 }
 
-.coupon-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.coupon-field > label {
-  color: var(--ink-2);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.checkout-form .coupon-control {
-  display: flex;
-  gap: 8px;
-}
-
-.checkout-form .coupon-field .coupon-control input {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-}
-
-.coupon-control .button {
-  flex: none;
-  min-height: 46px;
-  padding: 0 18px;
-}
-
 .coupon-ok {
   color: var(--ok);
   font-size: 13px;
   line-height: 1.6;
-}
-
-.discount-line b {
-  color: var(--ok);
 }
 
 .tracking-modal {
@@ -5393,74 +5367,6 @@ input[type='range'] {
   font-weight: 500;
 }
 
-.coupon-admin-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.coupon-admin-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto 44px;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.coupon-admin-row:last-child {
-  border-bottom: 0;
-}
-
-.coupon-admin-row > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.coupon-admin-row > div b {
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.coupon-admin-row > div span {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.coupon-state {
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.coupon-state.is-active {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
-
-.coupon-delete-btn {
-  width: 44px;
-  min-height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--danger);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background-color 0.2s var(--ease);
-}
-
 .inventory-list > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 96px;
@@ -5672,20 +5578,6 @@ input[type='range'] {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.5;
-}
-
-.coupon-once-option {
-  flex-direction: row !important;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.coupon-once-option input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
-  min-height: 0;
-  margin-top: 3px;
-  flex: 0 0 auto;
 }
 
 .saved-carts-list {
@@ -6288,11 +6180,6 @@ input[type='range'] {
   }
 
   .admin-product-row .delete-btn:hover {
-    background: var(--danger-bg);
-    color: var(--danger);
-  }
-
-  .coupon-delete-btn:hover {
     background: var(--danger-bg);
     color: var(--danger);
   }

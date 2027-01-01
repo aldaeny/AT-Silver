@@ -1,6 +1,7 @@
 import { ArrowLeft, Trophy } from 'lucide-react';
 import ProductCard, { type RatingStat } from './ProductCard';
 import { formatCount, type Product } from '../data';
+import type { ProductVariant } from '../lib/variants';
 
 interface BestSellersViewProps {
   products: Product[];
@@ -10,7 +11,7 @@ interface BestSellersViewProps {
   loading: boolean;
   onFav: (id: string) => void;
   onOpen: (product: Product) => void;
-  onAdd: (product: Product) => void;
+  onAdd: (product: Product, qty?: number, variant?: ProductVariant | null) => void;
   onCompare: (id: string) => void;
   onShop: () => void;
 }
@@ -60,7 +61,7 @@ export default function BestSellersView({
               onFav={() => onFav(p.id)}
               onCompare={() => onCompare(p.id)}
               onOpen={() => onOpen(p)}
-              onAdd={() => onAdd(p)}
+              onAdd={(variant) => onAdd(p, 1, variant)}
             />
           ))}
         </div>

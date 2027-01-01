@@ -14,8 +14,9 @@ import {
 import {
   Menu, Search, ShoppingBag, Heart, ArrowLeft, Plus, Minus, X, SlidersHorizontal,
   Instagram, Facebook, Phone, MapPin, Check, ChevronDown, ArrowRight, Share2,
-  ShieldCheck, Truck, Banknote, LogOut, Package, LayoutDashboard, Trash2,
-  MessageCircle, CheckCircle2, AlertCircle, Printer, Ticket, RotateCcw, Ruler,
+  ShieldCheck, Truck, Banknote, Bell, LogOut, Package, LayoutDashboard, Trash2,
+  MessageCircle, CheckCircle2, AlertCircle, Printer, RotateCcw, Ruler,
+  ArrowUp, ArrowDown, Eye,
 } from 'lucide-react';
 import { createPortal, flushSync } from 'react-dom';
 import { categories, demoProducts, formatCount, formatIQD, governorates, isStoryImage, pieceCount, PRICE_ON_REQUEST, pricesHiddenNow, setPricesHidden, setStoreCategories, type Category, type Product } from './data';
@@ -25,11 +26,16 @@ import { silverCareTips } from './silverCare';
 import { gsap, scrollToSection, scrollToTop, startSmoothScroll, willPlayIntro, withViewTransition, initScrollFx, prefersReducedMotion } from './lib/motion';
 import IntroOverlay from './components/IntroOverlay';
 import { supabase } from './lib/supabase';
+import { initStoreVisitTracking, trackStoreEvent } from './lib/analytics';
+import { compressImageFile } from './lib/images';
+import { activeVariants, lineKeyFor, lineStockLimit, lineUnitPrice, type ProductVariant } from './lib/variants';
 import Categories from './components/Categories';
 import Footer from './components/Footer';
 import Hero from './components/Hero';
+import HomeBanners from './components/HomeBanners';
 import InstagramFeed from './components/InstagramFeed';
 import ProductCard from './components/ProductCard';
+import OrderReceipt from './components/OrderReceipt';
 import Reveal from './components/Reveal';
 import ScrollProgress from './components/ScrollProgress';
 import { SearchBox } from './components/SearchBox';
@@ -47,8 +53,13 @@ const SizeGuideView = lazy(() => import('./components/SizeGuideView'));
 const OffersView = lazy(() => import('./components/OffersView'));
 const ReviewsView = lazy(() => import('./components/ReviewsView'));
 const BestSellersView = lazy(() => import('./components/BestSellersView'));
+const NewArrivalsView = lazy(() => import('./components/NewArrivalsView'));
+const GiftFinderView = lazy(() => import('./components/GiftFinderView'));
+const CustomOrderView = lazy(() => import('./components/CustomOrderView'));
+const CollectionsView = lazy(() => import('./components/CollectionsView'));
+import type { CollectionProductLink, StoreCollection } from './components/CollectionsView';
 import type { SiteReview } from './components/ReviewsView';
-import type { CartLine, Coupon, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
+import type { CartLine, CartVariant, Toast, StoreSettings, TrackResult, OrderItemRef } from './types';
 import { ORDER_STATUS } from './types';
 import {
   canTransitionOrderStatus,
@@ -79,14 +90,93 @@ const RETURN_REQUEST_STATUS: Record<string, string> = {
   approved: 'مقبول',
   rejected: 'مرفوض',
 };
-const toDateTimeLocal = (value?: string | null) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+const CUSTOM_REQUEST_STATUS: Record<string, string> = {
+  new: 'جديد',
+  contacted: 'تم التواصل',
+  done: 'منجز',
+};
+type FaqEditorRow = { id: string; question: string; answer: string };
+type BannerEditorRow = { id: string; image_url: string; title: string; link: string; is_active: boolean };
+const bannerRowsFromSettings = (value: unknown): BannerEditorRow[] => {
+  if (!Array.isArray(value)) return [];
+  return value.map((raw, index) => {
+    const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const image =
+      typeof item.image_url === 'string'
+        ? item.image_url
+        : typeof item.image === 'string'
+          ? item.image
+          : typeof item.url === 'string'
+            ? item.url
+            : '';
+    const title =
+      typeof item.title === 'string'
+        ? item.title
+        : typeof item.caption === 'string'
+          ? item.caption
+          : typeof item.subtitle === 'string'
+            ? item.subtitle
+            : '';
+    const link = typeof item.link === 'string' ? item.link : typeof item.href === 'string' ? item.href : '';
+    const active = item.is_active !== false && item.active !== false;
+    return {
+      id: `banner-${index}`,
+      image_url: image.trim(),
+      title: title.trim(),
+      link: link.trim(),
+      is_active: active,
+    };
+  });
+};
+const defaultFaqEditorRows = (): FaqEditorRow[] =>
+  faqItems.map((item) => ({ id: item.id, question: item.question, answer: item.answer }));
+const faqRowsFromSettings = (value: unknown): FaqEditorRow[] => {
+  if (Array.isArray(value)) {
+    const rows = value
+      .map((row) => {
+        const entry = row && typeof row === 'object' ? (row as { question?: unknown; answer?: unknown }) : null;
+        return {
+          question: typeof entry?.question === 'string' ? entry.question : '',
+          answer: typeof entry?.answer === 'string' ? entry.answer : '',
+        };
+      })
+      .filter((row) => row.question.trim() && row.answer.trim())
+      .map((row, index) => ({ id: `faq-${index}`, question: row.question, answer: row.answer }));
+    if (rows.length) return rows;
+  }
+  return defaultFaqEditorRows();
 };
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
+
+/** نغمة قصيرة مولّدة في المتصفح لتنبيه الطلبات الجديدة في لوحة الإدارة. */
+function playNewOrderSound() {
+  try {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = new Ctor();
+    const start = ctx.currentTime;
+    [880, 1175].forEach((freq, index) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const at = start + index * 0.18;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.22, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.17);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.18);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 900);
+  } catch {
+    /* الصوت غير متاح */
+  }
+}
 
 function RouteFallback() {
   return (
@@ -132,17 +222,28 @@ function App() {
   setPricesHidden(storeSettings?.show_prices !== true);
   const [cart, setCart] = useState<CartLine[]>(() => JSON.parse(localStorage.getItem('ats-cart') || '[]'));
   const [cartAccountId, setCartAccountId] = useState<string | null>(null);
+  const [guestCartPhone, setGuestCartPhone] = useState('');
+  const [guestCartSaving, setGuestCartSaving] = useState(false);
+  const [guestCartToken, setGuestCartToken] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ats-guest-cart-token') || '';
+    } catch {
+      return '';
+    }
+  });
   const [cartSyncedUser, setCartSyncedUser] = useState<string | null>(null);
   const cartMergingRef = useRef(false);
   const cartRef = useRef(cart);
   const [favorites, setFavorites] = useState<string[]>(() => JSON.parse(localStorage.getItem('ats-favs') || '[]'));
   const [cartOpen, setCartOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [navMoreOpen, setNavMoreOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [orderConfirmation, setOrderConfirmation] = useState('');
   const [whatsAppConfirmation, setWhatsAppConfirmation] = useState('');
   const [orderPhone, setOrderPhone] = useState('');
   const [orderDeliveryFee, setOrderDeliveryFee] = useState<number | null>(null);
+  const [orderReceipt, setOrderReceipt] = useState<TrackResult | null>(null);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [favPage, setFavPage] = useState(location.pathname === '/favorites');
   const [policiesPage, setPoliciesPage] = useState(location.pathname === '/policies');
@@ -155,6 +256,12 @@ function App() {
   const [reviewsPage, setReviewsPage] = useState(location.pathname === '/reviews');
   const [bestSellersPage, setBestSellersPage] = useState(location.pathname === '/best-sellers');
   const [carePage, setCarePage] = useState(location.pathname === '/care');
+  const [newArrivalsPage, setNewArrivalsPage] = useState(location.pathname === '/new-arrivals');
+  const [giftFinderPage, setGiftFinderPage] = useState(location.pathname === '/gift-finder');
+  const [customOrderPage, setCustomOrderPage] = useState(location.pathname === '/custom-order');
+  const [collectionsPage, setCollectionsPage] = useState(location.pathname === '/collections');
+  const [storeCollections, setStoreCollections] = useState<StoreCollection[]>([]);
+  const [storeCollectionProducts, setStoreCollectionProducts] = useState<CollectionProductLink[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('ats-compare') || '[]');
@@ -223,15 +330,30 @@ function App() {
     setOrderConfirmation('');
     setWhatsAppConfirmation('');
     setOrderDeliveryFee(null);
+    setOrderReceipt(null);
   };
 
   useFocusTrap(cartOpen && !cartClosing, cartDrawerRef, closeCart);
   useFocusTrap(Boolean(orderConfirmation) && !trackingOpen, orderSuccessRef, closeOrderSuccess);
 
+  useEffect(() => {
+    setOrderReceipt(null);
+    if (!orderConfirmation || !orderPhone || !supabase) return;
+    let alive = true;
+    supabase
+      .rpc('track_order', { p_order_number: orderConfirmation, p_phone: orderPhone })
+      .then(({ data }) => {
+        if (alive && data) setOrderReceipt(data as TrackResult);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [orderConfirmation, orderPhone]);
+
   const removeLine = (id: string) => {
     setRemovingLineId(id);
     window.setTimeout(() => {
-      setCart((lines) => lines.filter((l) => l.product.id !== id));
+      setCart((lines) => lines.filter((l) => lineKeyFor(l.product.id, l.variant?.id) !== id));
       setRemovingLineId(null);
     }, prefersReducedMotion() ? 0 : 230);
   };
@@ -248,17 +370,17 @@ function App() {
     });
   };
   const [admin, setAdmin] = useState(location.pathname.startsWith('/admin'));
-  const availableSizes = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          products
-            .map((p) => p.size?.trim())
-            .filter((value): value is string => Boolean(value)),
-        ),
-      ).sort((a, b) => a.localeCompare(b, 'ar-IQ', { numeric: true })),
-    [products],
-  );
+  const availableSizes = useMemo(() => {
+    const sizes = new Set<string>();
+    for (const p of products) {
+      if (p.size?.trim()) sizes.add(p.size.trim());
+      for (const variant of activeVariants(p)) {
+        const label = variant.label.trim();
+        if (label && label !== 'افتراضي') sizes.add(label);
+      }
+    }
+    return Array.from(sizes).sort((a, b) => a.localeCompare(b, 'ar-IQ', { numeric: true }));
+  }, [products]);
   const availableWeights = useMemo(
     () =>
       Array.from(
@@ -339,17 +461,24 @@ function App() {
         const byId = new Map<string, CartLine>();
         for (const line of cartRef.current) {
           const qty = Math.max(1, Math.floor(Number(line.qty) || 1));
-          byId.set(line.product.id, { product: line.product, qty });
+          byId.set(lineKeyFor(line.product.id, line.variant?.id), { product: line.product, qty, variant: line.variant || null });
         }
         for (const row of dbRows) {
           const product = products.find((p) => p.id === row.product_id);
           if (!product) continue;
-          const existing = byId.get(product.id);
+          const options = activeVariants(product);
+          const variant = options.length ? options.find((v) => v.stock_quantity > 0) || options[0] : null;
+          const key = lineKeyFor(product.id, variant?.id);
+          const existing = byId.get(key);
           const dbQty = Math.max(1, Math.floor(Number(row.qty) || 1));
           const nextQty = existing ? Math.max(existing.qty, dbQty) : dbQty;
-          const qty =
-            product.stock_quantity > 0 ? Math.min(nextQty, product.stock_quantity) : nextQty;
-          byId.set(product.id, { product: existing?.product || product, qty });
+          const stock = variant ? variant.stock_quantity : product.stock_quantity;
+          const qty = stock > 0 ? Math.min(nextQty, stock) : nextQty;
+          byId.set(key, {
+            product: existing?.product || product,
+            qty,
+            variant: variant ? toCartVariant(variant) : null,
+          });
         }
         setCart(Array.from(byId.values()));
         setCartSyncedUser(cartAccountId);
@@ -371,14 +500,20 @@ function App() {
     const userId = cartAccountId;
     const timer = window.setTimeout(async () => {
       if (cartMergingRef.current) return;
-      const rows = cart
-        .filter((line) => Boolean(line.product?.id))
-        .map((line) => ({
-          user_id: userId,
-          product_id: line.product.id,
-          qty: Math.max(1, Math.floor(Number(line.qty) || 1)),
-          updated_at: new Date().toISOString(),
-        }));
+      const qtyByProduct = new Map<string, number>();
+      for (const line of cart) {
+        if (!line.product?.id) continue;
+        qtyByProduct.set(
+          line.product.id,
+          (qtyByProduct.get(line.product.id) || 0) + Math.max(1, Math.floor(Number(line.qty) || 1)),
+        );
+      }
+      const rows = Array.from(qtyByProduct.entries()).map(([product_id, qty]) => ({
+        user_id: userId,
+        product_id,
+        qty,
+        updated_at: new Date().toISOString(),
+      }));
       try {
         if (rows.length) {
           const { error } = await supabase!
@@ -468,7 +603,7 @@ function App() {
     setLoading(true);
     const { data, error } = await supabase
       .from('products')
-      .select('*,category:categories(*)')
+      .select('*,category:categories(*),variants:product_variants(id,label,price_iqd,stock_quantity,sort_order,is_active)')
       .eq('is_active', true)
       .order('created_at', { ascending: false });
     if (error) setDataError('تعذر تحميل كتالوج المتجر. حاولي مرة أخرى.');
@@ -500,6 +635,21 @@ function App() {
       .maybeSingle()
       .then(({ data }) => {
         if (data) setStoreSettings(data as StoreSettings);
+      });
+    supabase
+      .from('collections')
+      .select('id,title,description,slug,cover_image_url,sort_order')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .then(({ data }) => {
+        if (Array.isArray(data)) setStoreCollections(data as StoreCollection[]);
+      });
+    supabase
+      .from('collection_products')
+      .select('collection_id,product_id,sort_order')
+      .order('sort_order', { ascending: true })
+      .then(({ data }) => {
+        if (Array.isArray(data)) setStoreCollectionProducts(data as CollectionProductLink[]);
       });
     supabase
       .rpc('best_selling_products', { p_limit: 24 })
@@ -537,10 +687,75 @@ function App() {
     const slug = new URLSearchParams(window.location.search).get('product');
     if (!slug) return;
     const match = products.find((p) => p.slug === slug || p.id === slug);
-    if (match) setSelected((current) => current ?? match);
+    if (match) {
+      setSelected((current) => current ?? match);
+      trackStoreEvent('open_product', { productId: match.id });
+    }
+  }, [products]);
+
+  // استرجاع سلّة زائرة من رابط ?cart=<token> أرسلته الإدارة عبر واتساب.
+  useEffect(() => {
+    if (!supabase || !products.length) return;
+    const token = new URLSearchParams(window.location.search).get('cart');
+    if (!token) return;
+    let alive = true;
+    const restore = async () => {
+      try {
+        const { data, error } = await supabase!.rpc('load_guest_cart', { p_token: token });
+        if (!alive || error || !data) return;
+        const items = Array.isArray(data.items) ? (data.items as { product_id?: string; quantity?: number }[]) : [];
+        if (!items.length) return;
+        setCart((lines) => {
+          const byId = new Map<string, CartLine>();
+          for (const line of lines) byId.set(lineKeyFor(line.product.id, line.variant?.id), line);
+          for (const item of items) {
+            const product = products.find((p) => p.id === item.product_id);
+            if (!product || product.stock_quantity < 1) continue;
+            const options = activeVariants(product);
+            const variant = options.length ? options.find((v) => v.stock_quantity > 0) || options[0] : null;
+            const key = lineKeyFor(product.id, variant?.id);
+            const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+            const existing = byId.get(key);
+            const stock = variant ? variant.stock_quantity : product.stock_quantity;
+            const nextQty = Math.min(stock, (existing?.qty || 0) + qty);
+            byId.set(key, {
+              product: existing?.product || product,
+              qty: nextQty,
+              variant: variant ? toCartVariant(variant) : null,
+            });
+          }
+          return Array.from(byId.values());
+        });
+        setGuestCartToken(token);
+        try {
+          localStorage.setItem('ats-guest-cart-token', token);
+        } catch {
+          /* التخزين غير متاح */
+        }
+        setToast({ text: 'تم استرجاع سلّتك المحفوظة.' });
+      } catch {
+        /* تجاهل صامت: تبقى الحقيبة المحلية كما هي */
+      }
+    };
+    void restore();
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('cart');
+      history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      /* المتصفح لا يدعم history */
+    }
+    return () => {
+      alive = false;
+    };
   }, [products]);
 
   useEffect(() => startSmoothScroll(), []);
+
+  useEffect(() => {
+    if (admin) return;
+    initStoreVisitTracking();
+  }, [admin]);
 
   useEffect(() => initScrollFx(), []);
 
@@ -618,6 +833,10 @@ function App() {
       setReviewsPage(location.pathname === '/reviews');
       setBestSellersPage(location.pathname === '/best-sellers');
       setCarePage(location.pathname === '/care');
+      setNewArrivalsPage(location.pathname === '/new-arrivals');
+      setGiftFinderPage(location.pathname === '/gift-finder');
+      setCustomOrderPage(location.pathname === '/custom-order');
+      setCollectionsPage(location.pathname === '/collections');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -628,11 +847,11 @@ function App() {
   }, [admin]);
 
   useEffect(() => {
-    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || carePage || !pendingSection) return;
+    if (admin || favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || carePage || newArrivalsPage || giftFinderPage || customOrderPage || collectionsPage || !pendingSection) return;
     const id = pendingSection;
     setPendingSection('');
     scrollToSection(id);
-  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, reviewsPage, bestSellersPage, carePage, pendingSection]);
+  }, [admin, favPage, policiesPage, comparePage, faqPage, accountPage, trackPage, sizeGuidePage, offersPage, reviewsPage, bestSellersPage, carePage, newArrivalsPage, giftFinderPage, customOrderPage, collectionsPage, pendingSection]);
 
   const overlayOpen =
     cartOpen || checkout || Boolean(selected) || Boolean(orderConfirmation) || trackingOpen;
@@ -670,7 +889,9 @@ function App() {
         matchesQuery &&
         (!onlyStock || p.stock_quantity > 0) &&
         (!onlyNew || p.is_new) &&
-        (sizeFilter === 'all' || p.size?.trim() === sizeFilter) &&
+        (sizeFilter === 'all' ||
+          p.size?.trim() === sizeFilter ||
+          activeVariants(p).some((variant) => variant.label.trim() === sizeFilter)) &&
         (weightFilter === 'all' || (p.weight_g != null && String(p.weight_g) === weightFilter)) &&
         (!onlyFavs || favorites.includes(p.id)) &&
         p.price_iqd >= minPriceValue &&
@@ -796,6 +1017,7 @@ function App() {
   const openProduct = (product: Product) => {
     setSelected(product);
     writeProductParam(product.slug);
+    trackStoreEvent('open_product', { productId: product.id });
   };
   const closeProduct = () => {
     setSelected(null);
@@ -810,7 +1032,7 @@ function App() {
   };
 
   const count = cart.reduce((n, l) => n + l.qty, 0);
-  const subtotal = cart.reduce((n, l) => n + l.product.price_iqd * l.qty, 0);
+  const subtotal = cart.reduce((n, l) => n + lineUnitPrice(l) * l.qty, 0);
   const deliveryFees = storeSettings?.delivery_fees || {};
   const freeShippingThreshold = Math.max(0, Number(storeSettings?.free_shipping_threshold) || 0);
   const freeShippingRemaining = Math.max(0, freeShippingThreshold - subtotal);
@@ -824,18 +1046,51 @@ function App() {
 
   const notify = (text: string, kind: 'ok' | 'error' = 'ok') => setToast({ text, kind });
 
-  const add = (p: Product, qty = 1) => {
-    if (p.stock_quantity < 1) {
+  const toCartVariant = (variant: ProductVariant): CartVariant => ({
+    id: variant.id,
+    label: variant.label,
+    price_iqd: variant.price_iqd ?? null,
+    stock_quantity: variant.stock_quantity,
+  });
+
+  const add = (p: Product, qty = 1, variant?: ProductVariant | null) => {
+    if (storeSettings?.store_closed === true) {
+      notify(
+        storeSettings.store_closed_message?.trim() || 'المتجر مغلق مؤقتاً، نعود قريباً.',
+        'error',
+      );
+      return;
+    }
+    const options = activeVariants(p);
+    let chosen: ProductVariant | null = variant || null;
+    if (options.length && !chosen) {
+      const inStock = options.filter((v) => v.stock_quantity > 0);
+      if (!inStock.length) {
+        notify('هذه القطعة غير متوفرة حالياً.', 'error');
+        return;
+      }
+      if (inStock.length > 1) {
+        openProduct(p);
+        notify('اختاري المقاس أو الخيار أولاً.');
+        return;
+      }
+      chosen = inStock[0];
+    }
+    const stock = chosen ? chosen.stock_quantity : p.stock_quantity;
+    if (stock < 1) {
       notify('هذه القطعة غير متوفرة حالياً.', 'error');
       return;
     }
+    const cartVariant = chosen ? toCartVariant(chosen) : null;
+    const key = lineKeyFor(p.id, cartVariant?.id);
     setCart((lines) => {
-      const old = lines.find((l) => l.product.id === p.id);
-      const amount = Math.min(p.stock_quantity, (old?.qty || 0) + qty);
+      const old = lines.find((l) => lineKeyFor(l.product.id, l.variant?.id) === key);
+      const amount = Math.min(stock, (old?.qty || 0) + qty);
       return old
-        ? lines.map((l) => (l.product.id === p.id ? { ...l, qty: amount } : l))
-        : [...lines, { product: p, qty: amount }];
+        ? lines.map((l) => (lineKeyFor(l.product.id, l.variant?.id) === key ? { ...l, qty: amount } : l))
+        : [...lines, { product: p, qty: amount, variant: cartVariant }];
     });
+    trackStoreEvent('add_to_cart', { productId: p.id });
     notify('أضيفت القطعة إلى الحقيبة.');
     closeProduct();
   };
@@ -853,23 +1108,42 @@ function App() {
         ? products.find((p) => p.id === item.product_id)
         : undefined;
       const requestedQty = Math.max(1, Math.floor(Number(item.quantity) || 1));
-      const name = product?.name || item.product_name || 'قطعة';
+      const variantLabel = item.variant_label ? ` (${item.variant_label})` : '';
+      const name = `${product?.name || item.product_name || 'قطعة'}${variantLabel}`;
       if (!product || product.stock_quantity < 1) {
         skipped.push(name);
         continue;
       }
-      const existing = nextLines.find((l) => l.product.id === product.id);
-      const available = Math.min(product.stock_quantity, (existing?.qty || 0) + requestedQty);
+      const options = activeVariants(product);
+      let match: ProductVariant | null = null;
+      if (options.length) {
+        const wanted = item.variant_label
+          ? options.find((v) => v.label === item.variant_label && v.stock_quantity > 0)
+          : undefined;
+        const inStock = options.filter((v) => v.stock_quantity > 0);
+        match = wanted || (inStock.length === 1 ? inStock[0] : null);
+        if (!match) {
+          skipped.push(name);
+          continue;
+        }
+      }
+      const stock = match ? match.stock_quantity : product.stock_quantity;
+      const key = lineKeyFor(product.id, match?.id);
+      const existing = nextLines.find((l) => lineKeyFor(l.product.id, l.variant?.id) === key);
+      const available = Math.min(stock, (existing?.qty || 0) + requestedQty);
       if (existing) {
         if (available <= existing.qty) {
           skipped.push(name);
           continue;
         }
         nextLines = nextLines.map((l) =>
-          l.product.id === product.id ? { ...l, qty: available } : l,
+          lineKeyFor(l.product.id, l.variant?.id) === key ? { ...l, qty: available } : l,
         );
       } else {
-        nextLines = [...nextLines, { product, qty: available }];
+        nextLines = [
+          ...nextLines,
+          { product, qty: available, variant: match ? toCartVariant(match) : null },
+        ];
       }
       added++;
     }
@@ -906,17 +1180,29 @@ function App() {
         skipped.push(p.name);
         continue;
       }
-      const existing = nextLines.find((l) => l.product.id === p.id);
+      const options = activeVariants(p);
+      const match = options.length
+        ? options.find((v) => v.stock_quantity > 0) || null
+        : null;
+      if (options.length && !match) {
+        skipped.push(p.name);
+        continue;
+      }
+      const stock = match ? match.stock_quantity : p.stock_quantity;
+      const key = lineKeyFor(p.id, match?.id);
+      const existing = nextLines.find((l) => lineKeyFor(l.product.id, l.variant?.id) === key);
       if (existing) {
-        if (existing.qty >= p.stock_quantity) {
+        if (existing.qty >= stock) {
           skipped.push(p.name);
           continue;
         }
         nextLines = nextLines.map((l) =>
-          l.product.id === p.id ? { ...l, qty: Math.min(p.stock_quantity, l.qty + 1) } : l,
+          lineKeyFor(l.product.id, l.variant?.id) === key
+            ? { ...l, qty: Math.min(stock, l.qty + 1) }
+            : l,
         );
       } else {
-        nextLines = [...nextLines, { product: p, qty: 1 }];
+        nextLines = [...nextLines, { product: p, qty: 1, variant: match ? toCartVariant(match) : null }];
       }
       added++;
     }
@@ -942,8 +1228,8 @@ function App() {
   const cartShareMessage = () => {
     const lines = cart.map((l) =>
       pricesHiddenNow()
-        ? `• ${l.product.name} × ${formatCount(l.qty)}`
-        : `• ${l.product.name} × ${formatCount(l.qty)} — ${formatIQD(l.product.price_iqd * l.qty)}`,
+        ? `• ${l.product.name}${l.variant ? ` (${l.variant.label})` : ''} × ${formatCount(l.qty)}`
+        : `• ${l.product.name}${l.variant ? ` (${l.variant.label})` : ''} × ${formatCount(l.qty)} — ${formatIQD(lineUnitPrice(l) * l.qty)}`,
     );
     const intro = 'مرحباً AT SILVER، هذه قطع في حقيبتي:\n';
     const link = `\n\nرابط المتجر: ${window.location.origin}/`;
@@ -953,16 +1239,49 @@ function App() {
     return `${intro}${lines.join('\n')}\n\nالإجمالي التقديري: ${formatIQD(subtotal)}${link}`;
   };
 
+  const saveGuestCart = async () => {
+    if (!supabase || guestCartSaving || !cart.length) return;
+    const phone = normalizeIraqiPhone(guestCartPhone);
+    if (!isIraqiPhone(phone)) {
+      notify('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.', 'error');
+      return;
+    }
+    setGuestCartSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('save_guest_cart', {
+        p_phone: phone,
+        p_token: guestCartToken || null,
+        p_items: cart.map((l) => ({ product_id: l.product.id, quantity: l.qty })),
+      });
+      if (error) throw error;
+      const token = data && data.token ? String(data.token) : '';
+      if (token) {
+        setGuestCartToken(token);
+        try {
+          localStorage.setItem('ats-guest-cart-token', token);
+        } catch {
+          /* التخزين غير متاح */
+        }
+      }
+      notify('تم حفظ سلّتك، ويمكننا تذكيرك لإكمال الطلب.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'تعذر حفظ السلّة. حاولي مرة أخرى.', 'error');
+    } finally {
+      setGuestCartSaving(false);
+    }
+  };
+
   const changeQty = (id: string, d: number) =>
     setCart((lines) =>
       lines.map((l) =>
-        l.product.id === id
-          ? { ...l, qty: Math.max(1, Math.min(l.product.stock_quantity, l.qty + d)) }
+        lineKeyFor(l.product.id, l.variant?.id) === id
+          ? { ...l, qty: Math.max(1, Math.min(lineStockLimit(l), l.qty + d)) }
           : l,
       ),
     );
 
-  const remove = (id: string) => setCart((lines) => lines.filter((l) => l.product.id !== id));
+  const remove = (id: string) =>
+    setCart((lines) => lines.filter((l) => lineKeyFor(l.product.id, l.variant?.id) !== id));
 
   const replaceFavorites = (ids: string[]) => {
     setFavorites(ids);
@@ -1030,7 +1349,7 @@ function App() {
   const jump = (id: string) => {
     setAdmin(false);
     setNavOpen(false);
-    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || carePage) {
+    if (favPage || policiesPage || comparePage || faqPage || accountPage || trackPage || sizeGuidePage || offersPage || reviewsPage || bestSellersPage || carePage || newArrivalsPage || giftFinderPage || customOrderPage || collectionsPage) {
       withViewTransition(() => {
         flushSync(() => {
           setFavPage(false);
@@ -1044,6 +1363,10 @@ function App() {
           setReviewsPage(false);
           setBestSellersPage(false);
           setCarePage(false);
+          setNewArrivalsPage(false);
+          setGiftFinderPage(false);
+          setCustomOrderPage(false);
+          setCollectionsPage(false);
         });
         history.pushState({}, '', '/');
         setPendingSection(id);
@@ -1199,6 +1522,104 @@ function App() {
     });
   };
 
+  const openNewArrivals = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setReviewsPage(false);
+        setCarePage(false);
+        setBestSellersPage(false);
+        setOffersPage(false);
+        setNewArrivalsPage(true);
+      });
+      if (location.pathname !== '/new-arrivals') history.pushState({}, '', '/new-arrivals');
+      scrollToTop();
+    });
+  };
+
+  const openGiftFinder = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setOffersPage(false);
+        setReviewsPage(false);
+        setCarePage(false);
+        setBestSellersPage(false);
+        setNewArrivalsPage(false);
+        setGiftFinderPage(true);
+      });
+      if (location.pathname !== '/gift-finder') history.pushState({}, '', '/gift-finder');
+      scrollToTop();
+    });
+  };
+
+  const openCustomOrder = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setOffersPage(false);
+        setReviewsPage(false);
+        setCarePage(false);
+        setBestSellersPage(false);
+        setNewArrivalsPage(false);
+        setGiftFinderPage(false);
+        setCustomOrderPage(true);
+      });
+      if (location.pathname !== '/custom-order') history.pushState({}, '', '/custom-order');
+      scrollToTop();
+    });
+  };
+
+  const openCollections = () => {
+    setAdmin(false);
+    setNavOpen(false);
+    withViewTransition(() => {
+      flushSync(() => {
+        setFavPage(false);
+        setPoliciesPage(false);
+        setComparePage(false);
+        setFaqPage(false);
+        setAccountPage(false);
+        setTrackPage(false);
+        setSizeGuidePage(false);
+        setOffersPage(false);
+        setReviewsPage(false);
+        setCarePage(false);
+        setBestSellersPage(false);
+        setNewArrivalsPage(false);
+        setGiftFinderPage(false);
+        setCustomOrderPage(false);
+        setCollectionsPage(true);
+      });
+      if (location.pathname !== '/collections') history.pushState({}, '', '/collections');
+      scrollToTop();
+    });
+  };
+
   const openReviews = () => {
     setAdmin(false);
     setNavOpen(false);
@@ -1302,6 +1723,8 @@ function App() {
     setReviewsPage(false);
     setBestSellersPage(false);
     setCarePage(false);
+    setCustomOrderPage(false);
+    setCollectionsPage(false);
     scrollToTop();
   };
 
@@ -1333,6 +1756,8 @@ function App() {
           setReviewsPage(false);
           setBestSellersPage(false);
           setCarePage(false);
+          setCustomOrderPage(false);
+          setCollectionsPage(false);
         }}
         onSettingsSaved={(next) => setStoreSettings(next)}
         notify={notify}
@@ -1346,6 +1771,24 @@ function App() {
   const instagramUrl = storeSettings?.instagram_url || 'https://www.instagram.com/a.t.silver/';
   const facebookUrl = storeSettings?.facebook_url || 'https://www.facebook.com/';
   const phone = storeSettings?.phone || '07804221305';
+  const storeClosed = storeSettings?.store_closed === true;
+  const storeClosedMessage =
+    storeSettings?.store_closed_message?.trim() || 'المتجر مغلق مؤقتاً، نعود قريباً.';
+  const storyImageCustom = storeSettings?.story_image_url?.trim() || '';
+  const storyImage = storyImageCustom || '/products/necklace-24.jpg';
+  const storyTitle = storeSettings?.story_title?.trim() || '';
+  const storyParagraphs = (storeSettings?.story_text || '')
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const heroTitle = storeSettings?.hero_title?.trim() || '';
+  const heroLead = storeSettings?.hero_lead?.trim() || '';
+  const heroImage = storeSettings?.hero_image_url?.trim() || '';
+  const navGo = (action: () => void) => () => {
+    setNavMoreOpen(false);
+    setNavOpen(false);
+    action();
+  };
 
   return (
     <>
@@ -1364,6 +1807,11 @@ function App() {
         </div>
       )}
 
+      {storeClosed && (
+        <div className="store-closed-bar" role="status">
+          <p>{storeClosedMessage}</p>
+        </div>
+      )}
       <div className="announcement"><p>{announcement}</p></div>
 
       <header className="site-header">
@@ -1389,24 +1837,51 @@ function App() {
             <img className="brand-logo" src="/at-silver-logo.png" alt="AT SILVER" width={1241} height={800} />
           </a>
           <nav id="site-nav" className={`site-nav ${navOpen ? 'is-open' : ''}`} aria-label="التنقل الرئيسي">
-            <button onClick={() => jump('home')}>الرئيسية</button>
-            <button onClick={() => jump('categories')}>التصنيفات</button>
-            <button onClick={() => jump('shop')}>القطع</button>
-            <button onClick={openFavorites} aria-current={favPage ? 'page' : undefined}>المفضلة</button>
-            <button onClick={openCompare} aria-current={comparePage ? 'page' : undefined}>المقارنة</button>
-            <button onClick={openAccount} aria-current={accountPage ? 'page' : undefined}>حسابي</button>
+            <button onClick={navGo(() => jump('home'))}>الرئيسية</button>
+            <button onClick={navGo(() => jump('categories'))}>التصنيفات</button>
+            <button onClick={navGo(() => jump('shop'))}>القطع</button>
+            <button onClick={navGo(openOffers)} aria-current={offersPage ? 'page' : undefined}>العروض</button>
             <button
-              onClick={() => {
+              onClick={navGo(() => {
                 setOnlyNew(true);
                 setCategory('all');
                 jump('shop');
-              }}
+              })}
             >
               وصل حديثاً
             </button>
-            <button onClick={() => jump('story')}>قصتنا</button>
-            <button onClick={() => jump('contact')}>تواصلي معنا</button>
-            <button onClick={openAdmin}>لوحة الإدارة</button>
+            <button
+              type="button"
+              className="nav-more-toggle"
+              aria-expanded={navMoreOpen}
+              aria-controls="nav-more-menu"
+              onClick={() => setNavMoreOpen((value) => !value)}
+            >
+              المزيد <ChevronDown size={14} aria-hidden="true" />
+            </button>
+            <div id="nav-more-menu" className={`nav-more-menu ${navMoreOpen ? 'is-open' : ''}`}>
+              <button onClick={navGo(openCollections)} aria-current={collectionsPage ? 'page' : undefined}>
+                مجموعات مختارة
+              </button>
+              <button onClick={navGo(openGiftFinder)} aria-current={giftFinderPage ? 'page' : undefined}>
+                هدية بمناسبة
+              </button>
+              <button onClick={navGo(openCustomOrder)} aria-current={customOrderPage ? 'page' : undefined}>
+                تصميم خاص
+              </button>
+              <button onClick={navGo(openFavorites)} aria-current={favPage ? 'page' : undefined}>
+                المفضلة
+              </button>
+              <button onClick={navGo(openCompare)} aria-current={comparePage ? 'page' : undefined}>
+                المقارنة
+              </button>
+              <button onClick={navGo(openAccount)} aria-current={accountPage ? 'page' : undefined}>
+                حسابي
+              </button>
+              <button onClick={navGo(() => jump('story'))}>قصتنا</button>
+              <button onClick={navGo(() => jump('contact'))}>تواصلي معنا</button>
+              <button onClick={navGo(openAdmin)}>لوحة الإدارة</button>
+            </div>
           </nav>
           <div className="header-actions">
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -1484,7 +1959,7 @@ function App() {
             />
           </Suspense>
         ) : faqPage ? (
-          <FaqView waLink={waLink} />
+          <FaqView waLink={waLink} custom={storeSettings?.faq || null} />
         ) : accountPage ? (
           <Suspense fallback={<RouteFallback />}>
             <AccountView
@@ -1501,12 +1976,16 @@ function App() {
           </Suspense>
         ) : trackPage ? (
           <Suspense fallback={<RouteFallback />}>
-            <TrackView onReorder={reorder} />
+            <TrackView
+              onReorder={reorder}
+              storeName={storeSettings?.store_name || 'AT SILVER'}
+              storePhone={storeSettings?.phone || ''}
+            />
           </Suspense>
         ) : carePage ? (
           <CareView waLink={waLink} />
         ) : policiesPage ? (
-          <PoliciesView waLink={waLink} />
+          <PoliciesView waLink={waLink} custom={storeSettings?.policies || null} />
         ) : comparePage ? (
           <Suspense fallback={<RouteFallback />}>
             <CompareView
@@ -1515,6 +1994,7 @@ function App() {
               loading={loading}
               onRemove={removeCompare}
               onShop={() => jump('shop')}
+              waLink={waLink}
             />
           </Suspense>
         ) : favPage ? (
@@ -1532,9 +2012,71 @@ function App() {
             onCompare={toggleCompare}
             ratings={ratingStats}
           />
+        ) : newArrivalsPage ? (
+          <Suspense fallback={<RouteFallback />}>
+            <NewArrivalsView
+              products={products}
+              favorites={favorites}
+              compareIds={compareIds}
+              ratings={ratingStats}
+              loading={loading}
+              onFav={toggleFav}
+              onOpen={openProduct}
+              onAdd={add}
+              onCompare={toggleCompare}
+              onShop={() => jump('shop')}
+            />
+          </Suspense>
+        ) : giftFinderPage ? (
+          <Suspense fallback={<RouteFallback />}>
+            <GiftFinderView
+              products={products}
+              favorites={favorites}
+              compareIds={compareIds}
+              ratings={ratingStats}
+              loading={loading}
+              onFav={toggleFav}
+              onOpen={openProduct}
+              onAdd={add}
+              onCompare={toggleCompare}
+              onShop={() => jump('shop')}
+            />
+          </Suspense>
+        ) : customOrderPage ? (
+          <Suspense fallback={<RouteFallback />}>
+            <CustomOrderView
+              waLink={waLink}
+              storeName={storeSettings?.store_name || 'AT SILVER'}
+              onShop={() => jump('shop')}
+            />
+          </Suspense>
+        ) : collectionsPage ? (
+          <Suspense fallback={<RouteFallback />}>
+            <CollectionsView
+              collections={storeCollections}
+              links={storeCollectionProducts}
+              products={products}
+              favorites={favorites}
+              compareIds={compareIds}
+              ratings={ratingStats}
+              loading={loading}
+              onFav={toggleFav}
+              onOpen={openProduct}
+              onAdd={add}
+              onCompare={toggleCompare}
+              onShop={() => jump('shop')}
+            />
+          </Suspense>
         ) : (
           <>
-            <Hero onShop={() => jump('shop')} onCategories={() => jump('categories')} />
+            <Hero
+              onShop={() => jump('shop')}
+              onCategories={() => jump('categories')}
+              title={heroTitle}
+              lead={heroLead}
+              image={heroImage}
+            />
+            <HomeBanners banners={storeSettings?.homepage_banners || []} />
 
         <TrustStrip />
 
@@ -1548,9 +2090,42 @@ function App() {
           }}
         />
 
+        {!pricesHiddenNow() && saleProducts.length > 0 && (
+          <section className="section offers" id="offers">
+            <Reveal className="section-head bestsellers-head offers-head">
+              <div>
+                <h2>العروض</h2>
+                <span className="bestsellers-sub">قطع مختارة بأسعار مخفضة</span>
+              </div>
+              <button type="button" className="link-btn" onClick={openOffers}>
+                عرض كل العروض <ArrowLeft size={16} />
+              </button>
+            </Reveal>
+            <Reveal className="product-grid" variant="stagger">
+              {saleProducts.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  favorite={favorites.includes(p.id)}
+                  compared={compareIds.includes(p.id)}
+                  rating={ratingStats.get(p.id) || null}
+                  onFav={() => toggleFav(p.id)}
+                  onCompare={() => toggleCompare(p.id)}
+                  onOpen={() => openProduct(p)}
+                  onAdd={(variant) => add(p, 1, variant)}
+                  showDiscount
+                />
+              ))}
+            </Reveal>
+          </section>
+        )}
+
         <section className="section shop" id="shop">
           <Reveal className="section-head shop-head">
-            <h2>القطع</h2>
+            <div>
+              <h2>القطع</h2>
+              <span className="bestsellers-sub">تصفّحي التشكيلة كاملة أو اختاري تصنيفاً ومقاساً وميزانية من الفلاتر.</span>
+            </div>
             <div className="shop-tools">
               <button
                 className="filter-toggle"
@@ -1577,6 +2152,23 @@ function App() {
               </label>
             </div>
           </Reveal>
+          <div className="shop-quicklinks" role="group" aria-label="اختصارات التسوق">
+            <button type="button" className="shop-quicklink" onClick={openNewArrivals}>
+              وصل حديثاً
+            </button>
+            <button type="button" className="shop-quicklink" onClick={openOffers}>
+              العروض
+            </button>
+            <button type="button" className="shop-quicklink" onClick={openCollections}>
+              مجموعات مختارة
+            </button>
+            <button type="button" className="shop-quicklink" onClick={openGiftFinder}>
+              هدية بمناسبة
+            </button>
+            <button type="button" className="shop-quicklink" onClick={openCustomOrder}>
+              تصميم خاص
+            </button>
+          </div>
 
           <div className="catalog-layout">
             <aside id="filters" className={`filters ${filtersOpen ? 'is-open' : ''}`} aria-label="تصفية القطع">
@@ -1815,7 +2407,7 @@ function App() {
                               onFav={() => toggleFav(p.id)}
                               onCompare={() => toggleCompare(p.id)}
                               onOpen={() => openProduct(p)}
-                              onAdd={() => add(p)}
+                              onAdd={(variant) => add(p, 1, variant)}
                             />
                           ))}
                         </Reveal>
@@ -1825,17 +2417,18 @@ function App() {
                 })
               ) : filtered.length ? (
                 <Reveal className="product-grid" variant="stagger">
-                  {filtered.map((p) => (
+                  {filtered.map((p, index) => (
                     <ProductCard
                       key={p.id}
                       product={p}
+                      priority={index === 0}
                       favorite={favorites.includes(p.id)}
                       compared={compareIds.includes(p.id)}
                       rating={ratingStats.get(p.id) || null}
                       onFav={() => toggleFav(p.id)}
                       onCompare={() => toggleCompare(p.id)}
                       onOpen={() => openProduct(p)}
-                      onAdd={() => add(p)}
+                      onAdd={(variant) => add(p, 1, variant)}
                     />
                   ))}
                 </Reveal>
@@ -1889,37 +2482,7 @@ function App() {
                   onFav={() => toggleFav(p.id)}
                   onCompare={() => toggleCompare(p.id)}
                   onOpen={() => openProduct(p)}
-                  onAdd={() => add(p)}
-                />
-              ))}
-            </Reveal>
-          </section>
-        )}
-
-        {!pricesHiddenNow() && saleProducts.length > 0 && (
-          <section className="section offers" id="offers">
-            <Reveal className="section-head bestsellers-head offers-head">
-              <div>
-                <h2>العروض</h2>
-                <span className="bestsellers-sub">قطع مختارة بأسعار مخفضة</span>
-              </div>
-              <button type="button" className="link-btn" onClick={openOffers}>
-                عرض كل العروض <ArrowLeft size={16} />
-              </button>
-            </Reveal>
-            <Reveal className="product-grid" variant="stagger">
-              {saleProducts.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  favorite={favorites.includes(p.id)}
-                  compared={compareIds.includes(p.id)}
-                  rating={ratingStats.get(p.id) || null}
-                  onFav={() => toggleFav(p.id)}
-                  onCompare={() => toggleCompare(p.id)}
-                  onOpen={() => openProduct(p)}
-                  onAdd={() => add(p)}
-                  showDiscount
+                  onAdd={(variant) => add(p, 1, variant)}
                 />
               ))}
             </Reveal>
@@ -1948,7 +2511,7 @@ function App() {
                   onFav={() => toggleFav(p.id)}
                   onCompare={() => toggleCompare(p.id)}
                   onOpen={() => openProduct(p)}
-                  onAdd={() => add(p)}
+                  onAdd={(variant) => add(p, 1, variant)}
                 />
               ))}
             </Reveal>
@@ -2000,22 +2563,30 @@ function App() {
         <section className="story" id="story">
           <Reveal className="story-media" variant="mask">
             <img
-              src="/products/necklace-24.jpg"
-              alt="لقطة قريبة لقلادة فضية مرصعة"
+              src={storyImage}
+              alt={storyImageCustom ? 'صورة قسم قصتنا' : 'لقطة قريبة لقلادة فضية مرصعة'}
               loading="lazy"
               width={928}
               height={1152}
               data-parallax
             />
-            <span className="media-note">من صور مجموعة القلادات</span>
+            {!storyImageCustom && <span className="media-note">من صور مجموعة القلادات</span>}
           </Reveal>
           <Reveal className="story-copy">
-            <h2>فضة إسترلينية<br />عيار 925</h2>
-            <p>
-              {pricesHiddenNow()
-                ? 'AT SILVER متجر عراقي للإكسسوارات الفضية بتصاميم إيطالية. نعرض لكل قطعة صورتها ووصفها وتفاصيلها، ويسعدنا إخبارك بالسعر عبر واتساب قبل الطلب.'
-                : 'AT SILVER متجر عراقي للإكسسوارات الفضية بتصاميم إيطالية. نعرض لكل قطعة صورتها ووصفها وسعرها بالدينار العراقي، ويمكنك سؤالنا عن أي تفصيل قبل الطلب.'}
-            </p>
+            {storyTitle ? (
+              <h2>{storyTitle}</h2>
+            ) : (
+              <h2>فضة إسترلينية<br />عيار 925</h2>
+            )}
+            {storyParagraphs.length ? (
+              storyParagraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)
+            ) : (
+              <p>
+                {pricesHiddenNow()
+                  ? 'AT SILVER متجر عراقي للإكسسوارات الفضية بتصاميم إيطالية. نعرض لكل قطعة صورتها ووصفها وتفاصيلها، ويسعدنا إخبارك بالسعر عبر واتساب قبل الطلب.'
+                  : 'AT SILVER متجر عراقي للإكسسوارات الفضية بتصاميم إيطالية. نعرض لكل قطعة صورتها ووصفها وسعرها بالدينار العراقي، ويمكنك سؤالنا عن أي تفصيل قبل الطلب.'}
+              </p>
+            )}
             <dl className="story-facts">
               <div><dt>التوصيل</dt><dd>جميع محافظات العراق</dd></div>
               <div><dt>الدفع</dt><dd>نقداً عند الاستلام</dd></div>
@@ -2091,6 +2662,14 @@ function App() {
         trackPage={trackPage}
         openOffers={openOffers}
         offersPage={offersPage}
+        openNewArrivals={openNewArrivals}
+        newArrivalsPage={newArrivalsPage}
+        openGiftFinder={openGiftFinder}
+        giftFinderPage={giftFinderPage}
+        openCustomOrder={openCustomOrder}
+        customOrderPage={customOrderPage}
+        openCollections={openCollections}
+        collectionsPage={collectionsPage}
         openReviews={openReviews}
         reviewsPage={reviewsPage}
         openBestSellers={openBestSellers}
@@ -2098,6 +2677,18 @@ function App() {
         openCare={openCare}
         carePage={carePage}
       />
+
+      {!overlayOpen && !introPlaying && (
+        <a
+          className="wa-float"
+          href={waLink('مرحباً AT SILVER، أود الاستفسار عن منتجاتكم.')}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="تواصلي معنا عبر واتساب"
+        >
+          <MessageCircle size={24} aria-hidden="true" />
+        </a>
+      )}
 
       {cartOpen && (
         <>
@@ -2122,10 +2713,13 @@ function App() {
             {cart.length ? (
               <>
                 <div className="cart-lines" data-lenis-prevent>
-                  {cart.map((l) => (
+                  {cart.map((l) => {
+                    const key = lineKeyFor(l.product.id, l.variant?.id);
+                    const stockLimit = lineStockLimit(l);
+                    return (
                     <div
-                      className={`cart-line ${removingLineId === l.product.id ? 'is-removing' : ''}`}
-                      key={l.product.id}
+                      className={`cart-line ${removingLineId === key ? 'is-removing' : ''}`}
+                      key={key}
                     >
                       <button
                         className="cart-image"
@@ -2141,6 +2735,8 @@ function App() {
                           alt=""
                           width={900}
                           height={1200}
+                          loading="lazy"
+                          decoding="async"
                         />
                       </button>
                       <div className="cart-info">
@@ -2153,19 +2749,20 @@ function App() {
                         >
                           {l.product.name}
                         </button>
-                        <span className="cart-price">{pricesHiddenNow() ? PRICE_ON_REQUEST : formatIQD(l.product.price_iqd)}</span>
+                        {l.variant && <span className="cart-variant">{l.variant.label}</span>}
+                        <span className="cart-price">{pricesHiddenNow() ? PRICE_ON_REQUEST : formatIQD(lineUnitPrice(l))}</span>
                         <div className="qty-control">
                           <button
                             aria-label="تقليل الكمية"
-                            onClick={() => (l.qty === 1 ? removeLine(l.product.id) : changeQty(l.product.id, -1))}
+                            onClick={() => (l.qty === 1 ? removeLine(key) : changeQty(key, -1))}
                           >
                             <Minus size={14} />
                           </button>
                           <span key={l.qty} className="qty-pop">{formatCount(l.qty)}</span>
                           <button
                             aria-label="زيادة الكمية"
-                            onClick={() => changeQty(l.product.id, 1)}
-                            disabled={l.qty >= l.product.stock_quantity}
+                            onClick={() => changeQty(key, 1)}
+                            disabled={l.qty >= stockLimit}
                           >
                             <Plus size={14} />
                           </button>
@@ -2174,12 +2771,13 @@ function App() {
                       <button
                         className="remove-btn"
                         aria-label={`حذف ${l.product.name} من الحقيبة`}
-                        onClick={() => removeLine(l.product.id)}
+                        onClick={() => removeLine(key)}
                       >
                         <Trash2 size={17} />
                       </button>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="drawer-foot">
                   {!pricesHiddenNow() && freeShippingThreshold > 0 && (
@@ -2218,9 +2816,15 @@ function App() {
                       <p className="drawer-note">تُحسب رسوم التوصيل حسب المحافظة عند إتمام الطلب.</p>
                     </>
                   )}
+                  {storeClosed && (
+                    <p className="drawer-note store-closed-note">{storeClosedMessage}</p>
+                  )}
                   <button
                     className="button dark full"
+                    disabled={storeClosed}
                     onClick={() => {
+                      if (storeClosed) return;
+                      trackStoreEvent('start_checkout');
                       setCheckout(true);
                       closeCart();
                     }}
@@ -2235,6 +2839,31 @@ function App() {
                   >
                     <MessageCircle size={16} aria-hidden="true" /> إرسال الحقيبة عبر واتساب
                   </a>
+                  {!cartAccountId && (
+                    <div className="guest-cart-save">
+                      <label htmlFor="guest-cart-phone">احفظي سلّتك برقم هاتفك لمتابعة الطلب لاحقاً</label>
+                      <div className="guest-cart-row">
+                        <input
+                          id="guest-cart-phone"
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          dir="ltr"
+                          placeholder="07xxxxxxxxx"
+                          value={guestCartPhone}
+                          onChange={(e) => setGuestCartPhone(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="button outline"
+                          disabled={guestCartSaving}
+                          onClick={saveGuestCart}
+                        >
+                          {guestCartSaving ? 'جارٍ الحفظ...' : 'احفظي سلّتي'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <button className="continue-link" onClick={closeCart}>متابعة التسوق</button>
                 </div>
               </>
@@ -2307,13 +2936,12 @@ function App() {
                 `مرحباً AT SILVER، أود إرسال طلب عبر واتساب.\n` +
                 `الاسم: ${data.name}\nالهاتف: ${data.phone}\n` +
                 `العنوان: ${data.gov}، ${data.city}، ${data.address}\n` +
-                (data.coupon ? `كود الخصم: ${data.coupon}\n` : '') +
                 giftLine +
                 `\n` +
                 (pricesHiddenNow()
-                  ? cart.map((l) => `• ${l.product.name} × ${l.qty}`).join('\n') +
+                  ? cart.map((l) => `• ${l.product.name}${l.variant ? ` (${l.variant.label})` : ''} × ${l.qty}`).join('\n') +
                     `\n\nسيتم تأكيد السعر عند التواصل.\nالدفع: نقداً عند الاستلام`
-                  : cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
+                  : cart.map((l) => `• ${l.product.name}${l.variant ? ` (${l.variant.label})` : ''} × ${l.qty} بسعر ${formatIQD(lineUnitPrice(l) * l.qty)}`).join('\n') +
                     `\n\nالإجمالي التقديري: ${formatIQD(subtotal + demoFee)}\nالدفع: نقداً عند الاستلام`);
               window.open(waLink(message), '_blank', 'noopener,noreferrer');
               notify('فُتح واتساب لإرسال الطلب. الطلب غير مسجل لعدم إعداد قاعدة البيانات.', 'error');
@@ -2326,14 +2954,22 @@ function App() {
                 p_governorate: data.gov,
                 p_city: data.city,
                 p_address: data.address,
-                p_notes: data.notes || null,
-                p_items: cart.map((l) => ({ product_id: l.product.id, quantity: l.qty })),
-                p_coupon_code: data.coupon || null,
+                p_notes: null,
+                p_items: cart.map((l) => ({
+                  product_id: l.product.id,
+                  quantity: l.qty,
+                  variant_id: l.variant?.id || null,
+                })),
+                p_coupon_code: null,
                 p_gift_wrap: data.giftWrap,
                 p_gift_message: data.giftWrap ? data.giftMessage || null : null,
+                p_payment_method: 'cod',
+                p_payment_receipt_url: null,
               });
               if (error) throw error;
               const orderNumber = order?.order_number || order;
+              const savedPaymentStatus =
+                typeof order?.payment_status === 'string' ? order.payment_status : 'unpaid';
               const savedDiscount = Number(order?.discount_iqd) || 0;
               const fallbackDeliveryFee = Number(deliveryFees[data.gov] ?? deliveryFees.default) || 0;
               const savedFee =
@@ -2359,21 +2995,29 @@ function App() {
                 `الاسم: ${data.name}\nالهاتف: ${data.phone}\n` +
                 `العنوان: ${data.gov}، ${data.city}، ${data.address}\n\n` +
                 (pricesHiddenNow()
-                  ? cart.map((l) => `• ${l.product.name} × ${l.qty}`).join('\n')
-                  : cart.map((l) => `• ${l.product.name} × ${l.qty} بسعر ${formatIQD(l.product.price_iqd * l.qty)}`).join('\n') +
+                  ? cart.map((l) => `• ${l.product.name}${l.variant ? ` (${l.variant.label})` : ''} × ${l.qty}`).join('\n')
+                  : cart.map((l) => `• ${l.product.name}${l.variant ? ` (${l.variant.label})` : ''} × ${l.qty} بسعر ${formatIQD(lineUnitPrice(l) * l.qty)}`).join('\n') +
                     (savedDiscount > 0 ? `\n\nالخصم: -${formatIQD(savedDiscount)}` : '')) +
                 (savedGiftWrap
                   ? `\n\nتغليف الهدية: نعم` +
                     (savedGiftMessage ? `\nرسالة البطاقة: ${savedGiftMessage}` : '')
                   : '') +
                 (pricesHiddenNow()
-                  ? `\n\nسيتم تأكيد السعر النهائي معك عبر واتساب.\nالدفع: نقداً عند الاستلام`
-                  : `\n\nالإجمالي: ${formatIQD(orderTotal)}\nالدفع: نقداً عند الاستلام`);
+                  ? `\n\nسيتم تأكيد السعر النهائي معك عبر واتساب.\nالدفع: ${
+                      savedPaymentStatus === 'pending_transfer'
+                        ? 'تحويل مسبق — بانتظار تأكيد الإيصال'
+                        : 'نقداً عند الاستلام'
+                    }`
+                  : `\n\nالإجمالي: ${formatIQD(orderTotal)}\nالدفع: ${
+                      savedPaymentStatus === 'pending_transfer'
+                        ? 'تحويل مسبق — بانتظار تأكيد الإيصال'
+                        : 'نقداً عند الاستلام'
+                    }`);
               setCart([]);
               setCheckout(false);
               supabase
                 .from('products')
-                .select('*,category:categories(*)')
+                .select('*,category:categories(*),variants:product_variants(id,label,price_iqd,stock_quantity,sort_order,is_active)')
                 .eq('is_active', true)
                 .order('created_at', { ascending: false })
                 .then(({ data: fresh }) => {
@@ -2383,6 +3027,7 @@ function App() {
               setOrderDeliveryFee(savedFee);
               setOrderConfirmation(String(orderNumber));
               setWhatsAppConfirmation(message);
+              trackStoreEvent('place_order');
               notify(`تم تسجيل طلبك. رقم الطلب: ${orderNumber}`);
             } catch (e) {
               let apiMessage = '';
@@ -2448,6 +3093,13 @@ function App() {
             <button className="track-link" onClick={() => setTrackingOpen(true)}>
               <Package size={17} /> تتبّع الطلب
             </button>
+            {orderReceipt && (
+              <OrderReceipt
+                data={orderReceipt}
+                storeName={storeSettings?.store_name || 'AT SILVER'}
+                storePhone={storeSettings?.phone || ''}
+              />
+            )}
             <a className="button outline full" href={waLink(whatsAppConfirmation)} target="_blank" rel="noreferrer">
               <MessageCircle size={17} /> إرسال التفاصيل عبر واتساب
             </a>
@@ -2465,6 +3117,8 @@ function App() {
         <OrderTracking
           initialNumber={orderConfirmation}
           initialPhone={orderPhone}
+          storeName={storeSettings?.store_name || 'AT SILVER'}
+          storePhone={storeSettings?.phone || ''}
           onClose={() => setTrackingOpen(false)}
           onReorder={(items) => {
             setTrackingOpen(false);
@@ -2506,6 +3160,13 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       return '';
     }
   });
+  const [lastReviewsSeen, setLastReviewsSeen] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ats-reviews-last-seen') || '';
+    } catch {
+      return '';
+    }
+  });
   const [stockAlerts, setStockAlerts] = useState<any[]>([]);
   const [adminReviews, setAdminReviews] = useState<any[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -2513,8 +3174,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [reviewQuery, setReviewQuery] = useState('');
   const [reviewFilter, setReviewFilter] = useState('all');
   const [savedCartRows, setSavedCartRows] = useState<any[]>([]);
+  const [guestCarts, setGuestCarts] = useState<any[]>([]);
+  const [storeEvents, setStoreEvents] = useState<any[]>([]);
   const [cartProfiles, setCartProfiles] = useState<Record<string, { name: string; phone: string }>>({});
-  const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
   const [movementQuery, setMovementQuery] = useState('');
@@ -2523,20 +3185,64 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [activityLogs, setActivityLogs] = useState<any[]>([]);
   const [activityQuery, setActivityQuery] = useState('');
   const [activityEntity, setActivityEntity] = useState('all');
-  const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const [customerQuery, setCustomerQuery] = useState('');
   const [returnRequests, setReturnRequests] = useState<any[]>([]);
   const [returnBusy, setReturnBusy] = useState<string | null>(null);
   const [returnFilter, setReturnFilter] = useState('all');
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [priceDialogOpen, setPriceDialogOpen] = useState(false);
+  const [priceDirection, setPriceDirection] = useState<'increase' | 'decrease'>('increase');
+  const [pricePercent, setPricePercent] = useState('10');
+  const [priceBusy, setPriceBusy] = useState(false);
   const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
   const [customerDetailOrder, setCustomerDetailOrder] = useState<any | null>(null);
+  const [transferOrder, setTransferOrder] = useState<any | null>(null);
+  const [followUpOrder, setFollowUpOrder] = useState<any | null>(null);
+  const [customerNoteDrafts, setCustomerNoteDrafts] = useState<Record<string, string>>({});
+  const [customerNoteBusy, setCustomerNoteBusy] = useState<string | null>(null);
+  const [duplicateBusy, setDuplicateBusy] = useState<string | null>(null);
+  const [funnelRange, setFunnelRange] = useState<7 | 30>(30);
+  const [stagnantRange, setStagnantRange] = useState<30 | 60>(30);
+  const [compareRange, setCompareRange] = useState<7 | 30>(30);
+  const [customRequests, setCustomRequests] = useState<any[]>([]);
+  const [customRequestNoteDrafts, setCustomRequestNoteDrafts] = useState<Record<string, string>>({});
+  const [customRequestBusy, setCustomRequestBusy] = useState<string | null>(null);
+  const [heroImageDraft, setHeroImageDraft] = useState('');
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [heroUploadError, setHeroUploadError] = useState('');
+  const [faqDraft, setFaqDraft] = useState<FaqEditorRow[]>(() => defaultFaqEditorRows());
+  const [bannersDraft, setBannersDraft] = useState<BannerEditorRow[]>([]);
+  const [bannerUploading, setBannerUploading] = useState<string | null>(null);
+  const [bannerUploadError, setBannerUploadError] = useState('');
+  const [adminCollections, setAdminCollections] = useState<any[]>([]);
+  const [adminCollectionProducts, setAdminCollectionProducts] = useState<CollectionProductLink[]>([]);
+  const [editingCollection, setEditingCollection] = useState<any | null>(null);
+  const [collectionItemsDraft, setCollectionItemsDraft] = useState<string[]>([]);
+  const [collectionCoverDraft, setCollectionCoverDraft] = useState('');
+  const [collectionCoverUploading, setCollectionCoverUploading] = useState(false);
+  const [collectionCoverError, setCollectionCoverError] = useState('');
+  const [collectionBusy, setCollectionBusy] = useState(false);
+  const [collectionProductPick, setCollectionProductPick] = useState('');
+  const [funnelEvents, setFunnelEvents] = useState<any[]>([]);
   const [newPassword, setNewPassword] = useState('');
+  const [orderAlertsOn, setOrderAlertsOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ats-admin-alerts') === 'on';
+    } catch {
+      return false;
+    }
+  });
+  const ordersSeenRef = useRef<Set<string> | null>(null);
+  const adminTitleRef = useRef<string | null>(null);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [editing, setEditing] = useState<Product | null>(null);
+  const [productVariants, setProductVariants] = useState<any[]>([]);
+  const [editingVariants, setEditingVariants] = useState<
+    { id?: string; label: string; price: string; stock: string }[]
+  >([]);
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [productQuery, setProductQuery] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('all');
@@ -2554,14 +3260,54 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     show_prices: false,
     delivery_note: '',
     announcement: '',
+    store_closed: false,
+    store_closed_message: '',
+    story_title: '',
+    story_text: '',
+    story_image_url: '',
+    faq: [],
+    hero_title: '',
+    hero_lead: '',
+    hero_image_url: '',
     logo_url: '',
     homepage_banners: [],
   });
   const editingCategoryRef = useRef<HTMLDivElement>(null);
   const editingProductRef = useRef<HTMLDivElement>(null);
+  const priceDialogRef = useRef<HTMLDivElement>(null);
+  const editingCollectionRef = useRef<HTMLDivElement>(null);
 
   useFocusTrap(Boolean(editingCategory), editingCategoryRef, () => setEditingCategory(null), 'input:not([disabled])');
+  useFocusTrap(Boolean(editingCollection), editingCollectionRef, () => setEditingCollection(null), 'input:not([disabled])');
   useFocusTrap(Boolean(editing), editingProductRef, () => setEditing(null), 'input:not([disabled])');
+  useFocusTrap(Boolean(priceDialogOpen), priceDialogRef, () => setPriceDialogOpen(false), 'input:not([disabled])');
+
+  const editingProductId = editing?.id || '';
+  useEffect(() => {
+    if (!editing) return;
+    setEditingVariants(
+      productVariants
+        .filter((variant) => variant.product_id === editingProductId && variant.is_active !== false)
+        .map((variant) => ({
+          id: String(variant.id),
+          label: String(variant.label || ''),
+          price: variant.price_iqd != null ? String(variant.price_iqd) : '',
+          stock: String(Math.max(0, Number(variant.stock_quantity) || 0)),
+        })),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingProductId, productVariants]);
+
+  const updateVariantRow = (
+    index: number,
+    patch: Partial<{ label: string; price: string; stock: string }>,
+  ) => {
+    setEditingVariants((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  };
+
+  const removeVariantRow = (index: number) => {
+    setEditingVariants((rows) => rows.filter((_, i) => i !== index));
+  };
 
   useEffect(() => {
     const client = supabase;
@@ -2589,7 +3335,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     if (!user || !supabase) return;
     supabase
       .from('orders')
-      .select('*,order_items(*,products(name)),order_status_history(*)')
+      .select('*,order_items(*,products(name,slug)),order_status_history(*)')
       .order('created_at', { ascending: false })
       .then(({ data }) => {
         if (data) setOrders(data);
@@ -2600,7 +3346,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       .eq('id', 1)
       .maybeSingle()
       .then(({ data }) => {
-        if (data) setSettings(data);
+        if (data) {
+          setSettings(data);
+          setHeroImageDraft(String(data.hero_image_url || ''));
+          setFaqDraft(faqRowsFromSettings(data.faq));
+          setBannersDraft(bannerRowsFromSettings(data.homepage_banners));
+        }
       });
     supabase
       .from('stock_alerts')
@@ -2627,17 +3378,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       });
     supabase
       .from('customers')
-      .select('id,full_name,phone,created_at')
-      .order('created_at', { ascending: false })
-      .then(({ data }) => {
-        if (data) setCustomers(data);
-      });
-    supabase
-      .from('coupons')
       .select('*')
       .order('created_at', { ascending: false })
       .then(({ data }) => {
-        if (data) setCoupons(data as Coupon[]);
+        if (data) setCustomers(data);
       });
     supabase
       .from('return_requests')
@@ -2645,6 +3389,27 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
         if (!error && data) setReturnRequests(data);
+      });
+    supabase
+      .from('collections')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .then(({ data, error }) => {
+        if (!error && data) setAdminCollections(data);
+      });
+    supabase
+      .from('collection_products')
+      .select('collection_id,product_id,sort_order')
+      .order('sort_order', { ascending: true })
+      .then(({ data, error }) => {
+        if (!error && data) setAdminCollectionProducts(data as CollectionProductLink[]);
+      });
+    supabase
+      .from('custom_requests')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!error && data) setCustomRequests(data);
       });
     supabase
       .from('product_reviews')
@@ -2678,6 +3443,33 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
         }
         setCartProfiles(map);
       });
+    supabase
+      .from('guest_carts')
+      .select('id, token, phone, items, reminded_at, updated_at')
+      .order('updated_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!error && data) setGuestCarts(data);
+      });
+    supabase
+      .from('product_variants')
+      .select('id, product_id, label, price_iqd, stock_quantity, sort_order, is_active')
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true })
+      .then(({ data, error }) => {
+        if (!error && data) setProductVariants(data);
+      });
+    const trafficSince = new Date(Date.now() - 6 * 86400000);
+    trafficSince.setHours(0, 0, 0, 0);
+    supabase
+      .from('store_events')
+      .select('event, session_id, product_id, lcp_ms, created_at')
+      .gte('created_at', trafficSince.toISOString())
+      .order('created_at', { ascending: false })
+      .limit(20000)
+      .then(({ data, error }) => {
+        if (!error && data) setStoreEvents(data);
+      });
+    supabase.rpc('prune_store_events').then(() => undefined, () => undefined);
   }, [user]);
 
   useEffect(() => {
@@ -2694,6 +3486,27 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   }, [tab]);
 
   useEffect(() => {
+    if (tab !== 'overview' || !user) return;
+    const panel = document.getElementById('admin-reviews-panel');
+    if (!panel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        const now = new Date().toISOString();
+        setLastReviewsSeen(now);
+        try {
+          localStorage.setItem('ats-reviews-last-seen', now);
+        } catch {
+          /* التخزين غير متاح */
+        }
+      },
+      { threshold: 0.2 },
+    );
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [tab, user]);
+
+  useEffect(() => {
     if (tab !== 'activity' || !supabase) return;
     supabase
       .from('admin_activity_logs')
@@ -2704,6 +3517,73 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
         if (!error && data) setActivityLogs(data);
       });
   }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'reports' || !user || !supabase) return;
+    let alive = true;
+    const since = new Date(Date.now() - funnelRange * 86400000).toISOString();
+    supabase
+      .from('store_events')
+      .select('event, session_id, created_at')
+      .gte('created_at', since)
+      .limit(50000)
+      .then(({ data, error }) => {
+        if (alive && !error && data) setFunnelEvents(data);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, user, funnelRange]);
+
+  useEffect(() => {
+    const clearCatalogPrint = () => {
+      if (document.body.dataset.printMode === 'catalog') delete document.body.dataset.printMode;
+    };
+    window.addEventListener('afterprint', clearCatalogPrint);
+    return () => {
+      window.removeEventListener('afterprint', clearCatalogPrint);
+      if (document.body.dataset.printMode === 'catalog') delete document.body.dataset.printMode;
+    };
+  }, []);
+
+  // تنبيه الطلبات الجديدة: فحص دوري كل دقيقة وتشغيل الصوت والإشعار عند وصول طلب.
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let alive = true;
+    const check = async () => {
+      const { data, error } = await supabase!
+        .from('orders')
+        .select('*,order_items(*,products(name,slug)),order_status_history(*)')
+        .order('created_at', { ascending: false });
+      if (!alive || error || !data) return;
+      const list = data as any[];
+      const known = ordersSeenRef.current;
+      ordersSeenRef.current = new Set(list.map((o) => o.id));
+      if (!known) return;
+      const fresh = list.filter((o) => o.status === 'new' && !known.has(o.id));
+      if (!fresh.length) return;
+      setOrders(list);
+      if (!orderAlertsOn) return;
+      playNewOrderSound();
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      fresh.slice(0, 3).forEach((o) => {
+        try {
+          new Notification('طلب جديد', {
+            body: `${o.order_number} — ${o.customer_name} — ${formatIQD(Number(o.total_iqd) || 0)}`,
+            tag: `order-${o.id}`,
+          });
+        } catch {
+          /* الإشعار غير متاح */
+        }
+      });
+    };
+    void check();
+    const interval = window.setInterval(() => void check(), 60000);
+    return () => {
+      alive = false;
+      window.clearInterval(interval);
+    };
+  }, [user, orderAlertsOn]);
 
   const signIn = async (e: FormEvent) => {
     e.preventDefault();
@@ -2751,6 +3631,28 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
 
   const updateOrderNote = (id: string, admin_note: string | null) => {
     setOrders((list) => list.map((x) => (x.id === id ? { ...x, admin_note } : x)));
+  };
+
+  const updatePaymentStatus = (id: string, payment_status: string) => {
+    setOrders((list) => list.map((x) => (x.id === id ? { ...x, payment_status } : x)));
+  };
+
+  const toggleOrderAlerts = async () => {
+    const next = !orderAlertsOn;
+    if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        /* طلب الإذن غير متاح */
+      }
+    }
+    setOrderAlertsOn(next);
+    try {
+      localStorage.setItem('ats-admin-alerts', next ? 'on' : 'off');
+    } catch {
+      /* التخزين غير متاح */
+    }
+    notify(next ? 'تم تشغيل تنبيه الطلبات الجديدة.' : 'تم إيقاف تنبيه الطلبات الجديدة.');
   };
 
   const updateReturnStatus = async (id: string, status: 'pending' | 'approved' | 'rejected') => {
@@ -2806,11 +3708,23 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     if (!digits) return '';
     const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
     const productName = alert.product?.name || 'القطعة';
+    const variantLabel = alert.variant_label ? ` (${alert.variant_label})` : '';
     const slug = alert.product?.slug;
     const productUrl = slug
       ? `${window.location.origin}/?product=${encodeURIComponent(slug)}`
       : `${window.location.origin}/`;
-    const text = `مرحباً، القطعة «${productName}» متوفرة الآن.\nرابط القطعة: ${productUrl}`;
+    const text = `مرحباً، القطعة «${productName}»${variantLabel} متوفرة الآن.\nرابط القطعة: ${productUrl}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+
+  const transferReminderWaLink = (order: any) => {
+    const digits = String(order.phone || '').replace(/\D/g, '');
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const text =
+      `مرحباً ${order.customer_name}،\n` +
+      `طلبك رقم ${order.order_number} في AT SILVER مسجّل بطريقة «تحويل مسبق».\n` +
+      `المبلغ: ${formatIQD(Number(order.total_iqd) || 0)}\n` +
+      `أرسلي صورة إيصال التحويل هنا لتأكيد الطلب. شكراً لك.`;
     return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
   };
 
@@ -2873,11 +3787,18 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       notify('تكبير الصورة يجب أن يكون بين 1 و4.', 'error');
       return;
     }
+    const costValue = String(f.get('cost') || '').trim();
+    const cost = costValue === '' ? null : Number(costValue);
+    if (cost !== null && (!Number.isFinite(cost) || !Number.isInteger(cost) || cost < 0)) {
+      notify('أدخلي تكلفة صحيحة بالدينار.', 'error');
+      return;
+    }
     const item = {
       name: String(f.get('name')),
       slug: String(f.get('slug') || f.get('name')).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-'),
       description: String(f.get('description')),
       price_iqd: Number(f.get('price')),
+      cost_iqd: cost,
       stock_quantity: Number(f.get('stock')),
       category_id: String(f.get('category')),
       sku: String(f.get('sku')),
@@ -2891,6 +3812,25 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       images: editing?.images || ['/products/necklace-22.jpg'],
       is_active: true,
     };
+    for (const row of editingVariants) {
+      const label = row.label.trim();
+      if (!label) {
+        notify('أدخلي اسم كل خيار أو احذفي السطر الفارغ.', 'error');
+        return;
+      }
+      if (row.price.trim() !== '') {
+        const priceValue = Number(row.price);
+        if (!Number.isFinite(priceValue) || !Number.isInteger(priceValue) || priceValue < 0) {
+          notify('أدخلي سعر خيار صحيحاً.', 'error');
+          return;
+        }
+      }
+      const stockValue = Number(row.stock.trim() === '' ? 0 : row.stock);
+      if (!Number.isFinite(stockValue) || !Number.isInteger(stockValue) || stockValue < 0) {
+        notify('أدخلي مخزون خيار صحيحاً.', 'error');
+        return;
+      }
+    }
     const req = editing
       ? supabase!.from('products').update(item).eq('id', editing.id).select('*,category:categories(*)').single()
       : supabase!.from('products').insert(item).select('*,category:categories(*)').single();
@@ -2899,7 +3839,75 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       notify(error.message, 'error');
       return;
     }
-    setProducts((p) => (editing ? p.map((x) => (x.id === editing.id ? (data as Product) : x)) : [data as Product, ...p]));
+    const productId = String((data as Product).id);
+    try {
+      const rows = editingVariants.map((row, index) => ({
+        id: row.id,
+        label: row.label.trim(),
+        price_iqd: row.price.trim() === '' ? null : Number(row.price),
+        stock_quantity: Number(row.stock.trim() === '' ? 0 : row.stock),
+        sort_order: index,
+      }));
+      const existingIds = productVariants
+        .filter((variant) => variant.product_id === productId)
+        .map((variant) => String(variant.id));
+      const keepIds = rows.filter((row) => row.id).map((row) => row.id as string);
+      const removed = existingIds.filter((id) => !keepIds.includes(id));
+      if (removed.length) {
+        const { error: deleteError } = await supabase!.from('product_variants').delete().in('id', removed);
+        if (deleteError) throw deleteError;
+      }
+      for (const row of rows) {
+        if (row.id) {
+          const { error: updateError } = await supabase!
+            .from('product_variants')
+            .update({
+              label: row.label,
+              price_iqd: row.price_iqd,
+              stock_quantity: row.stock_quantity,
+              sort_order: row.sort_order,
+              is_active: true,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', row.id);
+          if (updateError) throw updateError;
+        } else {
+          const { error: insertError } = await supabase!.from('product_variants').insert({
+            product_id: productId,
+            label: row.label,
+            price_iqd: row.price_iqd,
+            stock_quantity: row.stock_quantity,
+            sort_order: row.sort_order,
+            is_active: true,
+          });
+          if (insertError) throw insertError;
+        }
+      }
+    } catch (variantError) {
+      notify(
+        variantError instanceof Error ? variantError.message : 'حُفظ المنتج لكن تعذر حفظ الخيارات.',
+        'error',
+      );
+    }
+    const [{ data: refreshed }, { data: freshVariants }] = await Promise.all([
+      supabase!
+        .from('products')
+        .select('*,category:categories(*),variants:product_variants(id,label,price_iqd,stock_quantity,sort_order,is_active)')
+        .eq('id', productId)
+        .single(),
+      supabase!
+        .from('product_variants')
+        .select('id, product_id, label, price_iqd, stock_quantity, sort_order, is_active')
+        .eq('product_id', productId),
+    ]);
+    if (freshVariants) {
+      setProductVariants((list) => [
+        ...list.filter((variant) => variant.product_id !== productId),
+        ...freshVariants,
+      ]);
+    }
+    const savedProduct = (refreshed as Product) || (data as Product);
+    setProducts((p) => (editing ? p.map((x) => (x.id === editing.id ? savedProduct : x)) : [savedProduct, ...p]));
     setEditing(null);
     notify('تم حفظ المنتج.');
   };
@@ -2984,160 +3992,367 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     notify('تم حذف التصنيف.');
   };
 
-  const createCoupon = async (e: FormEvent<HTMLFormElement>) => {
+  const updateFaqRow = (id: string, patch: Partial<{ question: string; answer: string }>) =>
+    setFaqDraft((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  const addFaqRow = () =>
+    setFaqDraft((rows) => [...rows, { id: `faq-new-${Date.now()}`, question: '', answer: '' }]);
+  const removeFaqRow = (id: string) =>
+    setFaqDraft((rows) => rows.filter((row) => row.id !== id));
+  const moveFaqRow = (id: string, direction: -1 | 1) =>
+    setFaqDraft((rows) => {
+      const index = rows.findIndex((row) => row.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= rows.length) return rows;
+      const copy = rows.slice();
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy;
+    });
+
+  const uploadHeroImage = async (file: File) => {
+    setHeroUploadError('');
+    if (!supabase) {
+      setHeroUploadError('رفع الصورة يحتاج إعداد Supabase.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setHeroUploadError('الحد الأقصى لحجم الصورة 8 ميغابايت.');
+      return;
+    }
+    setHeroUploading(true);
+    try {
+      const upload = await compressImageFile(file, 1600, 0.85);
+      const path = `hero-${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage
+        .from('product-images')
+        .upload(path, upload, { upsert: false, contentType: upload.type });
+      if (error) throw error;
+      setHeroImageDraft(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl);
+    } catch (err) {
+      setHeroUploadError(err instanceof Error ? err.message : 'تعذر رفع الصورة.');
+    } finally {
+      setHeroUploading(false);
+    }
+  };
+
+  const customRequestWaLink = (request: any) => {
+    const digits = String(request.phone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const storeName = settings.store_name || 'AT SILVER';
+    const text =
+      `مرحباً ${request.customer_name}،\n` +
+      `بخصوص طلب التصميم الخاص الذي أرسلتِه إلى ${storeName}:\n` +
+      `«${request.description}»\n` +
+      `نتواصل معك لمناقشة التفاصيل. شكراً لك.`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+
+  const updateCustomRequestStatus = async (request: any, status: string) => {
+    if (!supabase || customRequestBusy) return;
+    setCustomRequestBusy(request.id);
+    const { error } = await supabase
+      .from('custom_requests')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', request.id);
+    setCustomRequestBusy(null);
+    if (error) {
+      notify('تعذر تحديث حالة طلب التصميم.', 'error');
+      return;
+    }
+    setCustomRequests((list) =>
+      list.map((row) => (row.id === request.id ? { ...row, status } : row)),
+    );
+    notify('تم تحديث حالة طلب التصميم.');
+  };
+
+  const saveCustomRequestNote = async (request: any) => {
+    if (!supabase || customRequestBusy) return;
+    const raw = customRequestNoteDrafts[request.id] ?? request.admin_note ?? '';
+    const note = String(raw).trim();
+    setCustomRequestBusy(request.id);
+    const { error } = await supabase
+      .from('custom_requests')
+      .update({ admin_note: note || null, updated_at: new Date().toISOString() })
+      .eq('id', request.id);
+    setCustomRequestBusy(null);
+    if (error) {
+      notify('تعذر حفظ ملاحظة طلب التصميم.', 'error');
+      return;
+    }
+    setCustomRequests((list) =>
+      list.map((row) => (row.id === request.id ? { ...row, admin_note: note || null } : row)),
+    );
+    setCustomRequestNoteDrafts((drafts) => {
+      const next = { ...drafts };
+      delete next[request.id];
+      return next;
+    });
+    notify('تم حفظ الملاحظة.');
+  };
+
+  const updateBannerRow = (
+    id: string,
+    patch: Partial<{ image_url: string; title: string; link: string; is_active: boolean }>,
+  ) => setBannersDraft((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  const addBannerRow = () =>
+    setBannersDraft((rows) => [
+      ...rows,
+      { id: `banner-new-${Date.now()}`, image_url: '', title: '', link: '', is_active: true },
+    ]);
+  const removeBannerRow = (id: string) =>
+    setBannersDraft((rows) => rows.filter((row) => row.id !== id));
+  const moveBannerRow = (id: string, direction: -1 | 1) =>
+    setBannersDraft((rows) => {
+      const index = rows.findIndex((row) => row.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= rows.length) return rows;
+      const copy = rows.slice();
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy;
+    });
+  const uploadBannerImage = async (id: string, file: File) => {
+    setBannerUploadError('');
+    if (!supabase) {
+      setBannerUploadError('رفع الصورة يحتاج إعداد Supabase.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setBannerUploadError('الحد الأقصى لحجم الصورة 8 ميغابايت.');
+      return;
+    }
+    setBannerUploading(id);
+    try {
+      const upload = await compressImageFile(file, 1600, 0.85);
+      const path = `banner-${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage
+        .from('product-images')
+        .upload(path, upload, { upsert: false, contentType: upload.type });
+      if (error) throw error;
+      const url = supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+      updateBannerRow(id, { image_url: url });
+    } catch (err) {
+      setBannerUploadError(err instanceof Error ? err.message : 'تعذر رفع الصورة.');
+    } finally {
+      setBannerUploading(null);
+    }
+  };
+
+  const openCollectionEditor = (collection?: any) => {
+    setCollectionCoverError('');
+    setCollectionProductPick('');
+    if (collection) {
+      setEditingCollection(collection);
+      setCollectionCoverDraft(String(collection.cover_image_url || ''));
+      setCollectionItemsDraft(
+        adminCollectionProducts
+          .filter((link) => link.collection_id === collection.id)
+          .slice()
+          .sort((a, b) => a.sort_order - b.sort_order)
+          .map((link) => link.product_id),
+      );
+    } else {
+      setEditingCollection({
+        id: '',
+        title: '',
+        slug: '',
+        description: '',
+        sort_order:
+          adminCollections.reduce((max, item) => Math.max(max, Number(item.sort_order) || 0), 0) + 1,
+        is_active: true,
+      });
+      setCollectionCoverDraft('');
+      setCollectionItemsDraft([]);
+    }
+  };
+  const uploadCollectionCover = async (file: File) => {
+    setCollectionCoverError('');
+    if (!supabase) {
+      setCollectionCoverError('رفع الصورة يحتاج إعداد Supabase.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setCollectionCoverError('الحد الأقصى لحجم الصورة 8 ميغابايت.');
+      return;
+    }
+    setCollectionCoverUploading(true);
+    try {
+      const upload = await compressImageFile(file, 1600, 0.85);
+      const path = `collection-${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage
+        .from('product-images')
+        .upload(path, upload, { upsert: false, contentType: upload.type });
+      if (error) throw error;
+      setCollectionCoverDraft(
+        supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl,
+      );
+    } catch (err) {
+      setCollectionCoverError(err instanceof Error ? err.message : 'تعذر رفع الصورة.');
+    } finally {
+      setCollectionCoverUploading(false);
+    }
+  };
+  const addCollectionProduct = () => {
+    if (!collectionProductPick) return;
+    setCollectionItemsDraft((list) =>
+      list.includes(collectionProductPick) ? list : [...list, collectionProductPick],
+    );
+    setCollectionProductPick('');
+  };
+  const removeCollectionProduct = (productId: string) =>
+    setCollectionItemsDraft((list) => list.filter((id) => id !== productId));
+  const moveCollectionProduct = (productId: string, direction: -1 | 1) =>
+    setCollectionItemsDraft((list) => {
+      const index = list.indexOf(productId);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= list.length) return list;
+      const copy = list.slice();
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy;
+    });
+  const saveCollection = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!supabase) return;
-    const form = e.currentTarget;
-    const f = new FormData(form);
-    const code = String(f.get('code') || '').trim().toUpperCase();
-    const discountType = String(f.get('discount_type') || 'percent') as Coupon['discount_type'];
-    const valueRaw = String(f.get('discount_value') || '').trim();
-    const discountValue = Number(valueRaw);
-    const limitRaw = String(f.get('usage_limit') || '').trim();
-    const usageLimit = limitRaw === '' ? null : Number(limitRaw);
-    const expiresRaw = String(f.get('expires_at') || '').trim();
-    const startsRaw = String(f.get('starts_at') || '').trim();
-    const minOrderRaw = String(f.get('min_order_iqd') || '').trim();
-    const minOrder = minOrderRaw === '' ? null : Number(minOrderRaw);
-    const maxRaw = String(f.get('max_discount_iqd') || '').trim();
-    const maxDiscount = maxRaw === '' ? null : Number(maxRaw);
-    const perCustomerRaw = String(f.get('per_customer_limit') || '').trim();
-    const perCustomer = perCustomerRaw === '' ? null : Number(perCustomerRaw);
-    const oncePerCustomer = f.get('once_per_customer') === 'on';
-    const firstOrderOnly = f.get('first_order_only') === 'on';
-    if (code.length < 2 || code.length > 40) {
-      notify('أدخلي كوداً بين حرفين و40 حرفاً.', 'error');
+    if (!supabase || collectionBusy || !editingCollection) return;
+    const f = new FormData(e.currentTarget);
+    const title = String(f.get('title') || '').trim();
+    const slug = String(f.get('slug') || '').trim().toLowerCase();
+    const description = String(f.get('description') || '').trim();
+    const sortOrder = Number(String(f.get('sort_order') || '0').trim());
+    if (title.length < 1) {
+      notify('أدخلي عنوان المجموعة.', 'error');
       return;
     }
-    if (!['percent', 'amount'].includes(discountType)) {
-      notify('نوع الخصم غير صالح.', 'error');
+    if (!isValidSlug(slug)) {
+      notify('معرّف المجموعة يجب أن يكون أحرفاً إنجليزية صغيرة وأرقاماً وشرطات.', 'error');
       return;
     }
-    if (valueRaw === '' || !Number.isFinite(discountValue) || discountValue <= 0) {
-      notify('أدخلي قيمة خصم صحيحة.', 'error');
+    if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) {
+      notify('أدخلي ترتيب عرض صحيحاً.', 'error');
       return;
     }
-    if (discountType === 'percent' && discountValue > 100) {
-      notify('نسبة الخصم يجب ألا تتجاوز 100%.', 'error');
-      return;
-    }
-    if (
-      usageLimit !== null &&
-      (!Number.isFinite(usageLimit) || !Number.isInteger(usageLimit) || usageLimit < 1)
-    ) {
-      notify('حد الاستخدام يجب أن يكون رقماً صحيحاً موجباً.', 'error');
-      return;
-    }
-    if (
-      minOrder !== null &&
-      (!Number.isFinite(minOrder) || !Number.isInteger(minOrder) || minOrder <= 0)
-    ) {
-      notify('الحد الأدنى للطلب يجب أن يكون رقماً صحيحاً موجباً.', 'error');
-      return;
-    }
-    let expiresAt: string | null = null;
-    if (expiresRaw) {
-      const date = new Date(expiresRaw);
-      if (Number.isNaN(date.getTime())) {
-        notify('تاريخ الانتهاء غير صالح.', 'error');
-        return;
-      }
-      expiresAt = date.toISOString();
-    }
-    let startsAt: string | null = null;
-    if (startsRaw) {
-      const date = new Date(startsRaw);
-      if (Number.isNaN(date.getTime())) {
-        notify('تاريخ البداية غير صالح.', 'error');
-        return;
-      }
-      startsAt = date.toISOString();
-    }
-    if (startsAt && expiresAt && new Date(startsAt).getTime() >= new Date(expiresAt).getTime()) {
-      notify('تاريخ البداية يجب أن يكون قبل تاريخ الانتهاء.', 'error');
-      return;
-    }
-    if (
-      maxDiscount !== null &&
-      (!Number.isFinite(maxDiscount) || !Number.isInteger(maxDiscount) || maxDiscount <= 0)
-    ) {
-      notify('أدخلي حداً أقصى صحيحاً للخصم.', 'error');
-      return;
-    }
-    if (
-      perCustomer !== null &&
-      (!Number.isFinite(perCustomer) || !Number.isInteger(perCustomer) || perCustomer < 1)
-    ) {
-      notify('حد الاستخدام لكل عميلة يجب أن يكون رقماً صحيحاً موجباً.', 'error');
-      return;
-    }
+    setCollectionBusy(true);
     const payload = {
-      code,
-      discount_type: discountType,
-      discount_value: discountValue,
-      starts_at: startsAt,
-      expires_at: expiresAt,
-      usage_limit: usageLimit,
-      min_order_iqd: minOrder,
-      max_discount_iqd: maxDiscount,
-      per_customer_limit: perCustomer,
-      once_per_customer: oncePerCustomer,
-      first_order_only: firstOrderOnly,
-      is_active: editingCoupon ? editingCoupon.is_active : true,
+      title,
+      slug,
+      description: description || null,
+      cover_image_url: collectionCoverDraft.trim() || null,
+      sort_order: sortOrder,
+      is_active: f.get('is_active') === 'on',
+      updated_at: new Date().toISOString(),
     };
-    const { data, error } = editingCoupon
-      ? await supabase.from('coupons').update(payload).eq('id', editingCoupon.id).select().single()
-      : await supabase.from('coupons').insert(payload).select().single();
-    if (error) {
-      notify(error.code === '23505' ? 'هذا الكود موجود مسبقاً.' : error.message, 'error');
+    let collectionId = String(editingCollection.id || '');
+    if (collectionId) {
+      const { error } = await supabase.from('collections').update(payload).eq('id', collectionId);
+      if (error) {
+        setCollectionBusy(false);
+        notify(
+          error.code === '23505'
+            ? 'هذا المعرّف مستخدم لمجموعة أخرى.'
+            : 'تعذر حفظ المجموعة. حاولي مرة أخرى.',
+          'error',
+        );
+        return;
+      }
+    } else {
+      const { data, error } = await supabase.from('collections').insert(payload).select('id').single();
+      if (error || !data) {
+        setCollectionBusy(false);
+        notify(
+          error?.code === '23505'
+            ? 'هذا المعرّف مستخدم لمجموعة أخرى.'
+            : 'تعذر إنشاء المجموعة. حاولي مرة أخرى.',
+          'error',
+        );
+        return;
+      }
+      collectionId = String(data.id);
+    }
+    const { error: deleteError } = await supabase
+      .from('collection_products')
+      .delete()
+      .eq('collection_id', collectionId);
+    if (deleteError) {
+      setCollectionBusy(false);
+      notify('تعذر حفظ منتجات المجموعة.', 'error');
       return;
     }
-    setCoupons((list) =>
-      editingCoupon
-        ? list.map((item) => (item.id === editingCoupon.id ? (data as Coupon) : item))
-        : [data as Coupon, ...list],
-    );
-    setEditingCoupon(null);
-    form.reset();
-    notify(editingCoupon ? 'تم تحديث كود الخصم.' : 'تم إنشاء كود الخصم.');
+    if (collectionItemsDraft.length) {
+      const rows = collectionItemsDraft.map((productId, index) => ({
+        collection_id: collectionId,
+        product_id: productId,
+        sort_order: index,
+      }));
+      const { error: itemsError } = await supabase.from('collection_products').insert(rows);
+      if (itemsError) {
+        setCollectionBusy(false);
+        notify('تعذر حفظ منتجات المجموعة.', 'error');
+        return;
+      }
+    }
+    setCollectionBusy(false);
+    const wasEditing = Boolean(editingCollection.id);
+    if (wasEditing) {
+      setAdminCollections((list) =>
+        list.map((item) => (item.id === collectionId ? { ...item, ...payload } : item)),
+      );
+    } else {
+      setAdminCollections((list) =>
+        [...list, { id: collectionId, ...payload, created_at: new Date().toISOString() }].sort(
+          (a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0),
+        ),
+      );
+    }
+    setAdminCollectionProducts((list) => [
+      ...list.filter((link) => link.collection_id !== collectionId),
+      ...collectionItemsDraft.map((productId, index) => ({
+        collection_id: collectionId,
+        product_id: productId,
+        sort_order: index,
+      })),
+    ]);
+    setEditingCollection(null);
+    notify(wasEditing ? 'تم تحديث المجموعة.' : 'تمت إضافة المجموعة.');
   };
-
-  const toggleCoupon = async (coupon: Coupon) => {
-    const { error } = await supabase!
-      .from('coupons')
-      .update({ is_active: !coupon.is_active })
-      .eq('id', coupon.id);
+  const deleteCollection = async (collection: any) => {
+    if (!supabase) return;
+    if (!confirm(`حذف مجموعة «${collection.title}»؟`)) return;
+    const { error } = await supabase.from('collections').delete().eq('id', collection.id);
     if (error) {
-      notify(error.message, 'error');
+      notify('تعذر حذف المجموعة.', 'error');
       return;
     }
-    setCoupons((list) =>
-      list.map((item) => (item.id === coupon.id ? { ...item, is_active: !coupon.is_active } : item)),
-    );
-    notify(coupon.is_active ? 'تم إيقاف الكود.' : 'تم تفعيل الكود.');
-  };
-
-  const deleteCoupon = async (coupon: Coupon) => {
-    if (!confirm(`حذف كود ${coupon.code}؟`)) return;
-    const { error } = await supabase!.from('coupons').delete().eq('id', coupon.id);
-    if (error) {
-      notify(error.message, 'error');
-      return;
-    }
-    setCoupons((list) => list.filter((item) => item.id !== coupon.id));
-    notify('تم حذف كود الخصم.');
+    setAdminCollections((list) => list.filter((item) => item.id !== collection.id));
+    setAdminCollectionProducts((list) => list.filter((link) => link.collection_id !== collection.id));
+    notify('تم حذف المجموعة.');
   };
 
   const saveSettings = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    let banners: unknown[] = [];
-    try {
-      banners = JSON.parse(String(f.get('homepage_banners') || '[]'));
-    } catch {
-      notify('صيغة بيانات البانرات يجب أن تكون JSON صحيحة.', 'error');
+    if (
+      faqDraft.some(
+        (row) =>
+          (row.question.trim() !== '' && row.answer.trim() === '') ||
+          (row.question.trim() === '' && row.answer.trim() !== ''),
+      )
+    ) {
+      notify('أكملي السؤال والجواب لكل بند في الأسئلة الشائعة.', 'error');
       return;
     }
+    const faq = faqDraft
+      .map((row) => ({ question: row.question.trim(), answer: row.answer.trim() }))
+      .filter((row) => row.question && row.answer);
+    if (bannersDraft.some((row) => !row.image_url.trim() && (row.title.trim() || row.link.trim()))) {
+      notify('أضيفي صورة لكل بانر.', 'error');
+      return;
+    }
+    const banners = bannersDraft
+      .map((row) => ({
+        image_url: row.image_url.trim(),
+        title: row.title.trim(),
+        link: row.link.trim(),
+        is_active: row.is_active,
+      }))
+      .filter((row) => row.image_url);
     const deliveryFees: Record<string, number | null> = {};
     for (let index = 0; index < governorates.length; index += 1) {
       const raw = String(f.get(`fee_${index}`) ?? '').trim();
@@ -3169,6 +4384,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       notify('أدخلي حداً صحيحاً للشحن المجاني.', 'error');
       return;
     }
+    const policies: Record<string, string> = {};
+    for (const tab of policyTabs) {
+      const text = String(f.get(`policy_${tab.id}`) ?? '').trim();
+      if (text) policies[tab.id] = text;
+    }
     const next = {
       store_name: String(f.get('store_name')),
       phone: String(f.get('phone')),
@@ -3178,7 +4398,18 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       free_shipping_threshold: freeShippingThresholdValue,
       show_prices: f.get('show_prices') === 'on',
       delivery_note: String(f.get('delivery_note') || '').trim(),
+      transfer_accounts: String(f.get('transfer_accounts') || '').trim(),
+      policies,
       announcement: String(f.get('announcement')),
+      store_closed: f.get('store_closed') === 'on',
+      store_closed_message: String(f.get('store_closed_message') || '').trim(),
+      story_title: String(f.get('story_title') || '').trim(),
+      story_text: String(f.get('story_text') || '').trim(),
+      story_image_url: String(f.get('story_image_url') || '').trim(),
+      faq,
+      hero_title: String(f.get('hero_title') || '').trim(),
+      hero_lead: String(f.get('hero_lead') || '').trim(),
+      hero_image_url: String(f.get('hero_image_url') || '').trim(),
       logo_url: String(f.get('logo_url')),
       homepage_banners: banners,
       updated_at: new Date().toISOString(),
@@ -3190,6 +4421,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     }
     const savedSettings = { ...settings, ...next } as StoreSettings;
     setSettings(savedSettings);
+    setFaqDraft(faqRowsFromSettings(faq));
+    setHeroImageDraft(next.hero_image_url);
+    setBannersDraft(bannerRowsFromSettings(banners));
     onSettingsSaved(savedSettings);
     notify('تم حفظ إعدادات المتجر.');
   };
@@ -3225,10 +4459,135 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   };
 
   const orderSummary = summarizeOrders(orders);
+  const traffic = useMemo(() => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 6);
+    const dayKey = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(start.getTime());
+      date.setDate(start.getDate() + index);
+      return {
+        key: dayKey(date),
+        label: date.toLocaleDateString('ar-IQ', { weekday: 'short' }),
+        sessions: new Set<string>(),
+      };
+    });
+    const dayIndex = new Map(days.map((day, index) => [day.key, index]));
+    const sessions = new Set<string>();
+    const cartSessions = new Set<string>();
+    const opensByProduct = new Map<string, number>();
+    const lcpValues: number[] = [];
+    let productOpens = 0;
+    let pageViews = 0;
+    for (const ev of storeEvents) {
+      const when = new Date(ev.created_at);
+      if (Number.isNaN(when.getTime()) || when.getTime() < start.getTime()) continue;
+      if (ev.event === 'page_view') pageViews += 1;
+      if (ev.session_id) {
+        sessions.add(ev.session_id);
+        const index = dayIndex.get(dayKey(when));
+        if (index !== undefined) days[index].sessions.add(ev.session_id);
+      }
+      if (ev.event === 'open_product') {
+        productOpens += 1;
+        if (ev.product_id) opensByProduct.set(ev.product_id, (opensByProduct.get(ev.product_id) || 0) + 1);
+      }
+      if (ev.event === 'add_to_cart' && ev.session_id) cartSessions.add(ev.session_id);
+      if (typeof ev.lcp_ms === 'number' && ev.lcp_ms > 0) lcpValues.push(ev.lcp_ms);
+    }
+    const periodOrders = orders.filter((o) => new Date(o.created_at).getTime() >= start.getTime());
+    const orderedProductIds = new Set<string>();
+    for (const order of periodOrders) {
+      for (const item of order.order_items || []) {
+        if (item.product_id) orderedProductIds.add(item.product_id);
+      }
+    }
+    const topUnordered = Array.from(opensByProduct.entries())
+      .filter(([id]) => !orderedProductIds.has(id))
+      .map(([id, count]) => ({
+        id,
+        count,
+        name: products.find((p) => p.id === id)?.name || 'قطعة',
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+    lcpValues.sort((a, b) => a - b);
+    const lcpMedian = lcpValues.length ? lcpValues[Math.floor(lcpValues.length / 2)] : 0;
+    const maxDayVisits = Math.max(1, ...days.map((day) => day.sessions.size));
+    return {
+      visits: sessions.size,
+      views: pageViews,
+      productOpens,
+      carts: cartSessions.size,
+      orders: periodOrders.length,
+      conversion: sessions.size
+        ? Math.round((periodOrders.length / sessions.size) * 1000) / 10
+        : 0,
+      days: days.map((day) => ({
+        label: day.label,
+        visits: day.sessions.size,
+        max: maxDayVisits,
+      })),
+      topUnordered,
+      lcpMedian,
+    };
+  }, [storeEvents, orders, products]);
+  const funnel = useMemo(() => {
+    const start = Date.now() - funnelRange * 86400000;
+    const sessions = new Set<string>();
+    const productSessions = new Set<string>();
+    const cartSessions = new Set<string>();
+    const checkoutSessions = new Set<string>();
+    for (const ev of funnelEvents) {
+      const time = new Date(ev.created_at).getTime();
+      if (Number.isNaN(time) || time < start) continue;
+      const sid = ev.session_id || '';
+      if (sid) sessions.add(sid);
+      if (ev.event === 'open_product' && sid) productSessions.add(sid);
+      if (ev.event === 'add_to_cart' && sid) cartSessions.add(sid);
+      if (ev.event === 'start_checkout' && sid) checkoutSessions.add(sid);
+    }
+    const periodOrders = orders.filter(
+      (o) => new Date(o.created_at).getTime() >= start,
+    ).length;
+    const baseStages = [
+      { key: 'visits', label: 'الزيارات', value: sessions.size },
+      { key: 'products', label: 'فتح نافذة المنتج', value: productSessions.size },
+      { key: 'carts', label: 'الإضافة إلى الحقيبة', value: cartSessions.size },
+      { key: 'checkouts', label: 'بدء إتمام الطلب', value: checkoutSessions.size },
+      { key: 'orders', label: 'الطلبات', value: periodOrders },
+    ];
+    const stages = baseStages.map((stage, index) => {
+      const previous = index === 0 ? null : baseStages[index - 1].value;
+      const rate =
+        index === 0
+          ? null
+          : previous && previous > 0
+            ? Math.round((stage.value / previous) * 1000) / 10
+            : 0;
+      return { ...stage, rate };
+    });
+    const visitsCount = sessions.size;
+    const conversion = visitsCount
+      ? Math.round((periodOrders / visitsCount) * 1000) / 10
+      : 0;
+    const abandon = cartSessions.size
+      ? Math.max(0, Math.round((1 - periodOrders / cartSessions.size) * 1000) / 10)
+      : 0;
+    return { stages, conversion, abandon, hasEvents: funnelEvents.length > 0 };
+  }, [funnelEvents, orders, funnelRange]);
   const totalRevenue = orderSummary.deliveredRevenue;
   const pending = orderSummary.pendingOrders;
   const completed = orderSummary.deliveredOrders;
   const hiddenReviewsCount = adminReviews.filter((r) => !r.is_visible).length;
+  const newReviewsUnseen = adminReviews.filter(
+    (r) =>
+      !r.is_visible &&
+      (!lastReviewsSeen ||
+        new Date(r.created_at || 0).getTime() > new Date(lastReviewsSeen).getTime()),
+  ).length;
   const pendingAlertsCount = stockAlerts.filter((a) => !a.sent).length;
   const lowStockCount = products.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= 2).length;
   const reviewCounts: Record<string, number> = {
@@ -3312,18 +4671,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       b.orders - a.orders ||
       (b.lastOrderAt || '').localeCompare(a.lastOrderAt || ''),
   );
-  const nowMs = Date.now();
-  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-  const expiringCoupons = coupons
-    .filter((coupon) => {
-      if (!coupon.is_active || !coupon.expires_at) return false;
-      const expires = new Date(coupon.expires_at).getTime();
-      return Number.isFinite(expires) && expires >= nowMs && expires <= nowMs + sevenDaysMs;
-    })
-    .sort(
-      (a, b) =>
-        new Date(a.expires_at || 0).getTime() - new Date(b.expires_at || 0).getTime(),
-    );
   const categorySalesReport = Object.values(
     orders
       .filter((o) => o.status === 'confirmed' || o.status === 'delivered')
@@ -3344,6 +4691,308 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
         return acc;
       }, {}),
   ).sort((a, b) => b.sales - a.sales || b.quantity - a.quantity);
+  const variantSalesReport = Object.values(
+    orders
+      .filter((o) => o.status === 'confirmed' || o.status === 'delivered')
+      .flatMap((o) => o.order_items || [])
+      .reduce<
+        Record<
+          string,
+          {
+            key: string;
+            name: string;
+            sku: string;
+            variant: string;
+            quantity: number;
+            sales: number;
+          }
+        >
+      >((acc, it: any) => {
+        const variant = String(it.variant_label || '').trim();
+        if (!variant) return acc;
+        const product = products.find((p) => p.id === it.product_id);
+        const key = `${it.product_id || it.product_name || 'product'}::${variant}`;
+        const row = acc[key] || {
+          key,
+          name: product?.name || it.product_name || it.products?.name || 'منتج',
+          sku: it.sku || product?.sku || '',
+          variant,
+          quantity: 0,
+          sales: 0,
+        };
+        row.quantity += Number(it.quantity) || 0;
+        row.sales += Number(it.line_total_iqd) || 0;
+        acc[key] = row;
+        return acc;
+      }, {}),
+  ).sort((a, b) => b.quantity - a.quantity || b.sales - a.sales);
+  const profitReport = Object.values(
+    orders
+      .filter((o) => o.status === 'confirmed' || o.status === 'delivered')
+      .flatMap((o) => o.order_items || [])
+      .reduce<
+        Record<
+          string,
+          {
+            product_id: string;
+            name: string;
+            sku: string;
+            quantity: number;
+            revenue: number;
+            cost: number | null;
+          }
+        >
+      >((acc, it: any) => {
+        const product = products.find((p) => p.id === it.product_id);
+        const key = it.product_id || it.sku || it.product_name || 'غير معروف';
+        const row = acc[key] || {
+          product_id: it.product_id || '',
+          name: product?.name || it.product_name || it.products?.name || 'منتج',
+          sku: it.sku || product?.sku || '',
+          quantity: 0,
+          revenue: 0,
+          cost: null,
+        };
+        const qty = Number(it.quantity) || 0;
+        row.quantity += qty;
+        row.revenue += Number(it.line_total_iqd) || 0;
+        const unitCost = product?.cost_iqd;
+        if (unitCost !== null && unitCost !== undefined && Number.isFinite(Number(unitCost))) {
+          row.cost = (row.cost ?? 0) + Number(unitCost) * qty;
+        }
+        acc[key] = row;
+        return acc;
+      }, {}),
+  )
+    .map((row) => ({
+      ...row,
+      profit: row.cost === null ? null : row.revenue - row.cost,
+      margin:
+        row.cost === null || row.revenue <= 0
+          ? null
+          : Math.round(((row.revenue - row.cost) / row.revenue) * 1000) / 10,
+    }))
+    .sort((a, b) => {
+      if (a.profit === null && b.profit === null) return b.revenue - a.revenue;
+      if (a.profit === null) return 1;
+      if (b.profit === null) return -1;
+      return b.profit - a.profit || b.revenue - a.revenue;
+    });
+  const monthlyProfitReport = (() => {
+    const now = new Date();
+    const months: { key: string; label: string }[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - index, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      months.push({
+        key,
+        label: index === 0 ? 'هذا الشهر' : d.toLocaleDateString('ar-IQ', { month: 'long', year: 'numeric' }),
+      });
+    }
+    const paidOrders = orders.filter((o) => o.status === 'confirmed' || o.status === 'delivered');
+    const rows = months
+      .map((month) => {
+        const inMonth = paidOrders.filter((o) => {
+          const date = new Date(o.created_at);
+          if (Number.isNaN(date.getTime())) return false;
+          return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` === month.key;
+        });
+        let revenue = 0;
+        let cost = 0;
+        let missingQty = 0;
+        for (const o of inMonth) {
+          for (const it of o.order_items || []) {
+            const qty = Number(it.quantity) || 0;
+            revenue += Number(it.line_total_iqd) || 0;
+            const product = products.find((p) => p.id === it.product_id);
+            const unitCost = product?.cost_iqd;
+            if (unitCost !== null && unitCost !== undefined && Number.isFinite(Number(unitCost))) {
+              cost += Number(unitCost) * qty;
+            } else {
+              missingQty += qty;
+            }
+          }
+        }
+        const profit = revenue - cost;
+        return {
+          key: month.key,
+          label: month.label,
+          orders: inMonth.length,
+          revenue,
+          cost,
+          profit,
+          margin: revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : null,
+          missingQty,
+        };
+      })
+      .filter((row) => row.orders > 0);
+    const total = rows.reduce(
+      (acc, row) => ({
+        orders: acc.orders + row.orders,
+        revenue: acc.revenue + row.revenue,
+        cost: acc.cost + row.cost,
+        profit: acc.profit + row.profit,
+        missingQty: acc.missingQty + row.missingQty,
+      }),
+      { orders: 0, revenue: 0, cost: 0, profit: 0, missingQty: 0 },
+    );
+    return {
+      rows,
+      total: {
+        ...total,
+        margin: total.revenue > 0 ? Math.round((total.profit / total.revenue) * 1000) / 10 : null,
+      },
+    };
+  })();
+  const periodCompare = (() => {
+    const day = 86400000;
+    const now = Date.now();
+    const currentStart = now - compareRange * day;
+    const previousStart = currentStart - compareRange * day;
+    const eligible = orders.filter((o) => o.status === 'confirmed' || o.status === 'delivered');
+    const summarize = (from: number, to: number) => {
+      const period = eligible.filter((o) => {
+        const time = new Date(o.created_at).getTime();
+        return Number.isFinite(time) && time >= from && time < to;
+      });
+      const revenue = period.reduce((sum, o) => sum + (Number(o.total_iqd) || 0), 0);
+      const units = period.reduce(
+        (sum, o) =>
+          sum +
+          (o.order_items || []).reduce(
+            (lineSum: number, item: any) => lineSum + (Number(item.quantity) || 0),
+            0,
+          ),
+        0,
+      );
+      return {
+        orders: period.length,
+        revenue,
+        average: period.length ? Math.round(revenue / period.length) : 0,
+        units,
+      };
+    };
+    const current = summarize(currentStart, now);
+    const previous = summarize(previousStart, currentStart);
+    const rows = [
+      {
+        key: 'orders',
+        label: 'عدد الطلبات',
+        current: current.orders,
+        previous: previous.orders,
+        format: (value: number) => formatCount(value),
+      },
+      {
+        key: 'revenue',
+        label: 'الإيراد',
+        current: current.revenue,
+        previous: previous.revenue,
+        format: (value: number) => formatIQD(value),
+      },
+      {
+        key: 'average',
+        label: 'متوسط قيمة الطلب',
+        current: current.average,
+        previous: previous.average,
+        format: (value: number) => formatIQD(value),
+      },
+      {
+        key: 'units',
+        label: 'القطع المبيعة',
+        current: current.units,
+        previous: previous.units,
+        format: (value: number) => formatCount(value),
+      },
+    ].map((row) => {
+      const delta = row.previous > 0 ? ((row.current - row.previous) / row.previous) * 100 : null;
+      return { ...row, change: delta === null ? null : Math.round(delta * 10) / 10 };
+    });
+    return { rows, hasData: current.orders > 0 && previous.orders > 0 };
+  })();
+  const stagnantReport = (() => {
+    const cutoff = Date.now() - stagnantRange * 86400000;
+    const lastSaleByProduct: Record<string, string> = {};
+    for (const o of orders) {
+      if (o.status !== 'confirmed' && o.status !== 'delivered') continue;
+      const created = String(o.created_at || '');
+      const time = new Date(created).getTime();
+      if (Number.isNaN(time)) continue;
+      for (const it of o.order_items || []) {
+        const id = it.product_id;
+        if (!id) continue;
+        if (
+          !lastSaleByProduct[id] ||
+          new Date(lastSaleByProduct[id]).getTime() < time
+        ) {
+          lastSaleByProduct[id] = created;
+        }
+      }
+    }
+    return products
+      .filter((p) => p.is_active !== false && p.stock_quantity > 0)
+      .map((p) => ({ product: p, lastSale: lastSaleByProduct[p.id] || null }))
+      .filter(
+        ({ lastSale }) =>
+          !lastSale || new Date(lastSale).getTime() < cutoff,
+      )
+      .map(({ product, lastSale }) => ({
+        id: product.id,
+        name: product.name,
+        sku: product.sku,
+        category:
+          product.category?.name ||
+          categories.find((c) => c.id === product.category_id)?.name ||
+          product.category_id ||
+          '—',
+        stock: product.stock_quantity,
+        stockCost:
+          product.cost_iqd !== null &&
+          product.cost_iqd !== undefined &&
+          Number.isFinite(Number(product.cost_iqd))
+            ? Number(product.cost_iqd) * product.stock_quantity
+            : null,
+        stockSale: product.price_iqd * product.stock_quantity,
+        lastSale,
+      }))
+      .sort((a, b) => b.stockSale - a.stockSale);
+  })();
+  const inventoryValueRows = products
+    .filter((p) => p.stock_quantity > 0)
+    .map((p) => {
+      const unitCost =
+        p.cost_iqd !== null && p.cost_iqd !== undefined && Number.isFinite(Number(p.cost_iqd))
+          ? Number(p.cost_iqd)
+          : null;
+      const stockCost = unitCost === null ? null : unitCost * p.stock_quantity;
+      const saleValue = p.price_iqd * p.stock_quantity;
+      return {
+        id: p.id,
+        name: p.name,
+        sku: p.sku,
+        category:
+          p.category?.name ||
+          categories.find((c) => c.id === p.category_id)?.name ||
+          p.category_id ||
+          '—',
+        stock: p.stock_quantity,
+        unitCost,
+        stockCost,
+        saleValue,
+        possibleMargin: stockCost === null ? null : saleValue - stockCost,
+      };
+    })
+    .sort((a, b) => b.saleValue - a.saleValue);
+  const inventoryValueTotals = inventoryValueRows.reduce(
+    (acc, row) => ({
+      stock: acc.stock + row.stock,
+      saleValue: acc.saleValue + row.saleValue,
+      stockCost: acc.stockCost + (row.stockCost ?? 0),
+      margin: acc.margin + (row.possibleMargin ?? 0),
+      hasCost: acc.hasCost || row.stockCost !== null,
+      missingCost: acc.missingCost + (row.stockCost === null ? 1 : 0),
+    }),
+    { stock: 0, saleValue: 0, stockCost: 0, margin: 0, hasCost: false, missingCost: 0 },
+  );
   const activityQueryClean = activityQuery.trim().toLowerCase();
   const shownActivityLogs = activityLogs.filter((log) => {
     if (activityEntity !== 'all' && log.entity !== activityEntity) return false;
@@ -3365,6 +5014,39 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       r.status === 'pending' &&
       (!lastReturnsSeen || new Date(r.created_at).getTime() > new Date(lastReturnsSeen).getTime()),
   ).length;
+  const pendingTransfers = orders.filter(
+    (o) =>
+      o.payment_method === 'transfer' &&
+      o.payment_status === 'pending_transfer' &&
+      (o.status === 'new' || o.status === 'confirmed'),
+  );
+  const lateFollowUpOrders = orders
+    .filter((o) => o.status === 'confirmed' || o.status === 'shipped')
+    .map((o) => {
+      const history = Array.isArray(o.order_status_history) ? o.order_status_history : [];
+      const lastChange = history.reduce((latest: number, entry: any) => {
+        const time = new Date(entry?.changed_at || '').getTime();
+        return Number.isFinite(time) && time > latest ? time : latest;
+      }, 0);
+      const created = new Date(o.created_at || '').getTime();
+      const reference = lastChange || (Number.isFinite(created) ? created : Date.now());
+      const days = Math.floor((Date.now() - reference) / 86400000);
+      return { order: o, days };
+    })
+    .filter((row) => row.days > 3)
+    .sort((a, b) => b.days - a.days);
+  useEffect(() => {
+    if (!user) return;
+    if (adminTitleRef.current === null) adminTitleRef.current = document.title;
+    const base = adminTitleRef.current;
+    document.title = newUnseen > 0 ? `(${newUnseen}) ${base}` : base;
+  }, [user, newUnseen]);
+  useEffect(
+    () => () => {
+      if (adminTitleRef.current !== null) document.title = adminTitleRef.current;
+    },
+    [],
+  );
   const returnStatusCounts: Record<string, number> = {
     all: returnRequests.length,
     pending: returnRequests.filter((r) => r.status === 'pending').length,
@@ -3438,6 +5120,57 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
       `أكملي طلبك من هنا: ${window.location.origin}/`;
     return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
   };
+  const guestCartList = useMemo(
+    () =>
+      guestCarts
+        .map((row) => {
+          const items = (Array.isArray(row.items) ? row.items : [])
+            .map((item: any) => {
+              const product = products.find((p) => p.id === item?.product_id);
+              return {
+                name: product?.name || 'قطعة',
+                qty: Math.max(1, Math.floor(Number(item?.quantity) || 1)),
+                price: Number(product?.price_iqd) || 0,
+              };
+            })
+            .filter((item: { name: string }) => Boolean(item.name));
+          return {
+            id: String(row.id),
+            token: String(row.token || ''),
+            phone: String(row.phone || ''),
+            items,
+            total: items.reduce((sum: number, item: { price: number; qty: number }) => sum + item.price * item.qty, 0),
+            remindedAt: (row.reminded_at || null) as string | null,
+            updatedAt: String(row.updated_at || ''),
+          };
+        })
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
+    [guestCarts, products],
+  );
+  const guestCartWaLink = (cart: { phone: string; token: string; items: { name: string; qty: number }[]; total: number }) => {
+    const digits = String(cart.phone || '').replace(/\D/g, '');
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const items = cart.items
+      .map((item) => `• ${item.name} × ${formatCount(item.qty)}`)
+      .join('\n');
+    const link = `${window.location.origin}/?cart=${encodeURIComponent(cart.token)}`;
+    const text =
+      `مرحباً،\n` +
+      `لاحظنا أن لديكِ قطعاً محفوظة في حقيبتك في AT SILVER:\n${items}\n\n` +
+      `المجموع التقديري: ${formatIQD(cart.total)}\n` +
+      `أكملي طلبك من هنا: ${link}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+  const toggleGuestReminder = async (cart: { id: string; remindedAt: string | null }) => {
+    if (!supabase) return;
+    const next = cart.remindedAt ? null : new Date().toISOString();
+    const { error } = await supabase.from('guest_carts').update({ reminded_at: next }).eq('id', cart.id);
+    if (error) {
+      notify('تعذر تحديث حالة التذكير.', 'error');
+      return;
+    }
+    setGuestCarts((rows) => rows.map((row) => (row.id === cart.id ? { ...row, reminded_at: next } : row)));
+  };
   const exportSavedCartsCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
@@ -3478,58 +5211,24 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     link.remove();
     URL.revokeObjectURL(url);
   };
-  const couponReport = coupons
-    .map((coupon) => {
-      const code = String(coupon.code || '').trim().toUpperCase();
-      const usedOrders = orders.filter(
-        (o) =>
-          String(o.coupon_code || '').trim().toUpperCase() === code &&
-          o.status !== 'cancelled' &&
-          o.status !== 'returned',
-      );
-      return {
-        id: coupon.id,
-        code: coupon.code,
-        orders: usedOrders.length,
-        discounts: usedOrders.reduce((sum, o) => sum + (Number(o.discount_iqd) || 0), 0),
-        sales: usedOrders.reduce((sum, o) => sum + (Number(o.total_iqd) || 0), 0),
-        usedCount: Number(coupon.used_count) || 0,
-        isActive: coupon.is_active,
-      };
-    })
-    .sort(
-      (a, b) =>
-        b.usedCount - a.usedCount ||
-        b.orders - a.orders ||
-        b.sales - a.sales ||
-        a.code.localeCompare(b.code),
-    );
-  const exportCouponReportCsv = () => {
+  const exportFunnelCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
-      [
-        'الكود',
-        'عدد الطلبات',
-        'إجمالي الخصومات',
-        'إجمالي المبيعات بعد الخصم',
-        'عدد الاستخدامات المسجل',
-        'الحالة',
-      ],
-      ...couponReport.map((row) => [
-        row.code,
-        row.orders,
-        row.discounts,
-        row.sales,
-        row.usedCount,
-        row.isActive ? 'مفعّل' : 'موقوف',
+      ['المرحلة', 'العدد', 'نسبة الانتقال من المرحلة السابقة %'],
+      ...funnel.stages.map((stage) => [
+        stage.label,
+        stage.value,
+        stage.rate === null ? '' : stage.rate,
       ]),
+      ['نسبة التحويل الإجمالية %', funnel.conversion, ''],
+      ['نسبة ترك السلة %', funnel.abandon, ''],
     ];
     const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `at-silver-coupons-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `at-silver-conversion-funnel-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -3664,6 +5363,148 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     link.remove();
     URL.revokeObjectURL(url);
   };
+  const exportVariantSalesCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['المنتج', 'رمز SKU', 'الخيار', 'الكمية المبيعة', 'إجمالي المبيعات'],
+      ...variantSalesReport.map((row) => [
+        row.name,
+        row.sku,
+        row.variant,
+        row.quantity,
+        row.sales,
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-variant-sales-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportProfitCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['المنتج', 'رمز SKU', 'الكمية المبيعة', 'الإيراد', 'التكلفة', 'الربح', 'نسبة الهامش %'],
+      ...profitReport.map((row) => [
+        row.name,
+        row.sku,
+        row.quantity,
+        row.revenue,
+        row.cost === null ? '' : row.cost,
+        row.profit === null ? '' : row.profit,
+        row.margin === null ? '' : row.margin,
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-profit-margin-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportMonthlyProfitCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['الشهر', 'عدد الطلبات', 'الإيراد', 'التكلفة', 'الربح', 'نسبة الهامش %', 'قطع بلا تكلفة'],
+      ...monthlyProfitReport.rows.map((row) => [
+        row.label,
+        row.orders,
+        row.revenue,
+        row.cost,
+        row.profit,
+        row.margin === null ? '' : row.margin,
+        row.missingQty,
+      ]),
+      [
+        'الإجمالي',
+        monthlyProfitReport.total.orders,
+        monthlyProfitReport.total.revenue,
+        monthlyProfitReport.total.cost,
+        monthlyProfitReport.total.profit,
+        monthlyProfitReport.total.margin === null ? '' : monthlyProfitReport.total.margin,
+        monthlyProfitReport.total.missingQty,
+      ],
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-monthly-profit-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportStagnantCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['المنتج', 'رمز SKU', 'التصنيف', 'المخزون المتبقي', 'قيمة المخزون بالتكلفة', 'قيمة البيع المتوقعة', 'آخر بيع'],
+      ...stagnantReport.map((row) => [
+        row.name,
+        row.sku,
+        row.category,
+        row.stock,
+        row.stockCost === null ? '' : row.stockCost,
+        row.stockSale,
+        row.lastSale ? new Date(row.lastSale).toLocaleDateString('ar-IQ') : 'لم تُبَع بعد',
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-stagnant-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+  const exportInventoryValueCsv = () => {
+    const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      [
+        'المنتج',
+        'رمز SKU',
+        'التصنيف',
+        'المخزون المتبقي',
+        'تكلفة القطعة',
+        'قيمة المخزون بالتكلفة',
+        'قيمة البيع المتوقعة',
+        'الهامش المحتمل',
+      ],
+      ...inventoryValueRows.map((row) => [
+        row.name,
+        row.sku,
+        row.category,
+        row.stock,
+        row.unitCost === null ? '' : row.unitCost,
+        row.stockCost === null ? '' : row.stockCost,
+        row.saleValue,
+        row.possibleMargin === null ? '' : row.possibleMargin,
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `at-silver-inventory-value-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
   const exportActivityCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
@@ -3737,6 +5578,16 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           .toLowerCase()
           .includes(productQueryClean)),
   );
+  const catalogSelected = shownProducts.filter((p) => selectedProducts.includes(p.id));
+  const catalogProducts = catalogSelected.length ? catalogSelected : shownProducts;
+  const printCatalog = () => {
+    if (!catalogProducts.length) {
+      notify('لا توجد منتجات لطباعتها.', 'error');
+      return;
+    }
+    document.body.dataset.printMode = 'catalog';
+    window.print();
+  };
   const exportProductsCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
@@ -3799,11 +5650,187 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     setSelectedProducts([]);
     notify('تم تحديث المنتجات المحددة.');
   };
-  const couponValueLabel = (coupon: Coupon) =>
-    coupon.discount_type === 'percent'
-      ? `${new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 2 }).format(Number(coupon.discount_value))}%`
-      : formatIQD(Number(coupon.discount_value));
-
+  const adjustedPrice = (price: number, direction: 'increase' | 'decrease', percent: number) => {
+    const raw = direction === 'increase' ? price * (1 + percent / 100) : price * (1 - percent / 100);
+    const rounded = Math.round(raw / 250) * 250;
+    return Math.max(1000, rounded);
+  };
+  const priceDialogProducts = products.filter(
+    (p) => selectedProducts.includes(p.id) && shownProducts.some((s) => s.id === p.id),
+  );
+  const parsedPricePercent = Number(pricePercent);
+  const pricePercentValid =
+    pricePercent.trim() !== '' &&
+    Number.isInteger(parsedPricePercent) &&
+    parsedPricePercent >= 1 &&
+    parsedPricePercent <= 50;
+  const applyBulkPriceChange = async () => {
+    if (!supabase || priceBusy) return;
+    if (!pricePercentValid) {
+      notify('أدخلي نسبة صحيحة بين 1 و50.', 'error');
+      return;
+    }
+    if (!priceDialogProducts.length) {
+      notify('اختاري منتجاً واحداً على الأقل.', 'error');
+      return;
+    }
+    setPriceBusy(true);
+    const updates = priceDialogProducts.map((p) => ({
+      id: p.id,
+      price_iqd: adjustedPrice(p.price_iqd, priceDirection, parsedPricePercent),
+    }));
+    let failed = false;
+    for (const update of updates) {
+      const { error } = await supabase
+        .from('products')
+        .update({ price_iqd: update.price_iqd })
+        .eq('id', update.id);
+      if (error) {
+        failed = true;
+        break;
+      }
+    }
+    setPriceBusy(false);
+    if (failed) {
+      notify('تعذر تعديل الأسعار، حاولي مرة أخرى.', 'error');
+      return;
+    }
+    const newPrices = new Map(updates.map((update) => [update.id, update.price_iqd]));
+    setProducts((list) =>
+      list.map((p) => (newPrices.has(p.id) ? { ...p, price_iqd: newPrices.get(p.id) as number } : p)),
+    );
+    setSelectedProducts([]);
+    setPriceDialogOpen(false);
+    notify('تم تعديل أسعار المنتجات المحددة.');
+  };
+  const saveCustomerNote = async (customer: any) => {
+    if (!supabase || customerNoteBusy) return;
+    const raw = customerNoteDrafts[customer.id] ?? customer.admin_note ?? '';
+    const note = String(raw).trim();
+    setCustomerNoteBusy(customer.id);
+    const { error } = await supabase
+      .from('customers')
+      .update({ admin_note: note || null })
+      .eq('id', customer.id);
+    setCustomerNoteBusy(null);
+    if (error) {
+      notify('تعذر حفظ الملاحظة.', 'error');
+      return;
+    }
+    setCustomers((list: any[]) =>
+      list.map((row) => (row.id === customer.id ? { ...row, admin_note: note || null } : row)),
+    );
+    setCustomerNoteDrafts((drafts) => {
+      const next = { ...drafts };
+      delete next[customer.id];
+      return next;
+    });
+    notify('تم حفظ الملاحظة.');
+  };
+  const duplicateProduct = async (p: Product) => {
+    if (!supabase || duplicateBusy) return;
+    if (!window.confirm(`نسخ المنتج «${p.name}» وإنشاء نسخة غير منشورة منه؟`)) return;
+    setDuplicateBusy(p.id);
+    try {
+      const takenSlugs = new Set(products.map((item) => item.slug));
+      const takenSkus = new Set(products.map((item) => item.sku));
+      const uniqueValue = (base: string, taken: Set<string>) => {
+        let candidate = `${base}-copy`;
+        let counter = 2;
+        while (taken.has(candidate)) {
+          candidate = `${base}-copy-${counter}`;
+          counter += 1;
+        }
+        return candidate;
+      };
+      let inserted: any = null;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const slug = uniqueValue(p.slug || 'product', takenSlugs);
+        const sku = uniqueValue(p.sku || 'SKU', takenSkus);
+        takenSlugs.add(slug);
+        takenSkus.add(sku);
+        const { data, error } = await supabase
+          .from('products')
+          .insert({
+            name: `${p.name} (نسخة)`,
+            slug,
+            description: p.description,
+            price_iqd: p.price_iqd,
+            compare_at_iqd: p.compare_at_iqd ?? null,
+            cost_iqd: p.cost_iqd ?? null,
+            category_id: p.category_id,
+            images: p.images || [],
+            img_pos: p.img_pos ?? null,
+            img_zoom: p.img_zoom ?? null,
+            weight_g: p.weight_g ?? null,
+            size: p.size ?? null,
+            stock_quantity: 0,
+            sku,
+            is_featured: false,
+            is_new: false,
+            is_active: false,
+          })
+          .select('*,category:categories(*)')
+          .single();
+        if (!error && data) {
+          inserted = data;
+          break;
+        }
+        if (error && error.code !== '23505') throw error;
+      }
+      if (!inserted) throw new Error('تعذر إنشاء نسخة من المنتج.');
+      let variantsFailed = false;
+      try {
+        const sourceVariants = productVariants.filter(
+          (variant) => variant.product_id === p.id && variant.is_active !== false,
+        );
+        for (let index = 0; index < sourceVariants.length; index += 1) {
+          const variant = sourceVariants[index];
+          const { error: variantError } = await supabase.from('product_variants').insert({
+            product_id: inserted.id,
+            label: variant.label,
+            price_iqd: variant.price_iqd ?? null,
+            stock_quantity: 0,
+            sort_order: index,
+            is_active: true,
+          });
+          if (variantError) throw variantError;
+        }
+      } catch {
+        variantsFailed = true;
+      }
+      const [{ data: refreshed }, { data: freshVariants }] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*,category:categories(*),variants:product_variants(id,label,price_iqd,stock_quantity,sort_order,is_active)')
+          .eq('id', inserted.id)
+          .single(),
+        supabase
+          .from('product_variants')
+          .select('id, product_id, label, price_iqd, stock_quantity, sort_order, is_active')
+          .eq('product_id', inserted.id),
+      ]);
+      if (freshVariants) {
+        setProductVariants((list) => [
+          ...list.filter((variant) => variant.product_id !== inserted.id),
+          ...freshVariants,
+        ]);
+      }
+      const savedCopy = (refreshed as Product) || (inserted as Product);
+      setProducts((list) => [savedCopy, ...list]);
+      setEditing(savedCopy);
+      notify(
+        variantsFailed
+          ? 'أُنشئت النسخة لكن تعذر نسخ الخيارات.'
+          : 'تم إنشاء نسخة من المنتج وتفتح للتعديل.',
+        variantsFailed ? 'error' : 'ok',
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'تعذر نسخ المنتج.', 'error');
+    } finally {
+      setDuplicateBusy(null);
+    }
+  };
   if (checking) return <div className="admin-loading" role="status">جارٍ التحقق من الجلسة...</div>;
 
   if (!user || !adminRole)
@@ -3857,14 +5884,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
         ? 'المنتجات'
         : tab === 'categories'
           ? 'التصنيفات'
+        : tab === 'collections'
+          ? 'المجموعات'
         : tab === 'orders'
           ? 'الطلبات'
           : tab === 'customers'
             ? 'العملاء'
             : tab === 'inventory'
               ? 'المخزون'
-            : tab === 'coupons'
-              ? 'أكواد الخصم'
               : tab === 'reports'
                 ? 'التقارير'
                 : tab === 'security'
@@ -3873,7 +5900,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                     ? 'سجل النشاط'
                   : 'الإعدادات';
   const activeOrderValue = orderSummary.activeOrderValue;
-  const totalDiscounts = orderSummary.totalDiscounts;
   const totalDeliveryCollected = orderSummary.totalDeliveryCollected;
   const customerRows = customers.filter((c) => {
     const q = customerQuery.trim().toLowerCase();
@@ -3900,6 +5926,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             onClick={() => setTab('overview')}
           >
             <LayoutDashboard size={18} /><span>نظرة عامة</span>
+            {newReviewsUnseen > 0 && (
+              <b className="admin-return-badge" title="تقييمات مخفية جديدة بانتظار المراجعة">
+                {formatCount(newReviewsUnseen)}
+              </b>
+            )}
           </button>
           <button
             className={tab === 'products' ? 'is-active' : ''}
@@ -3918,6 +5949,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <SlidersHorizontal size={18} /><span>التصنيفات</span>
           </button>
           <button
+            className={tab === 'collections' ? 'is-active' : ''}
+            aria-current={tab === 'collections' ? 'page' : undefined}
+            aria-label="المجموعات"
+            onClick={() => setTab('collections')}
+          >
+            <Package size={18} /><span>المجموعات</span>
+          </button>
+          <button
             className={tab === 'orders' ? 'is-active' : ''}
             aria-current={tab === 'orders' ? 'page' : undefined}
             aria-label="الطلبات"
@@ -3928,6 +5967,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             {pendingReturnsUnseen > 0 && (
               <b className="admin-return-badge" title="طلبات استرجاع قيد المراجعة">
                 {formatCount(pendingReturnsUnseen)}
+              </b>
+            )}
+            {pendingTransfers.length > 0 && (
+              <b className="admin-return-badge" title="تحويلات بانتظار تأكيد الإيصال">
+                {formatCount(pendingTransfers.length)}
               </b>
             )}
           </button>
@@ -3946,14 +5990,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             onClick={() => setTab('customers')}
           >
             <Heart size={18} /><span>العملاء</span>
-          </button>
-          <button
-            className={tab === 'coupons' ? 'is-active' : ''}
-            aria-current={tab === 'coupons' ? 'page' : undefined}
-            aria-label="أكواد الخصم"
-            onClick={() => setTab('coupons')}
-          >
-            <Ticket size={18} /><span>أكواد الخصم</span>
           </button>
           <button
             className={tab === 'reports' ? 'is-active' : ''}
@@ -4009,6 +6045,15 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
         <div className="admin-top">
           <span className="admin-breadcrumb">لوحة التحكم / {tabTitle}</span>
           <div className="admin-top-actions">
+            <button
+              type="button"
+              className={`admin-alert-toggle ${orderAlertsOn ? 'is-on' : ''}`}
+              aria-pressed={orderAlertsOn}
+              title="تنبيه صوتي وإشعار متصفح عند وصول طلب جديد"
+              onClick={() => void toggleOrderAlerts()}
+            >
+              <Bell size={15} /> {orderAlertsOn ? 'تنبيه الطلبات: مفعّل' : 'تنبيه الطلبات الجديدة'}
+            </button>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             <span className="admin-account"><ShieldCheck size={16} /> مدير موثق</span>
           </div>
@@ -4077,32 +6122,293 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                     فتح المنتجات
                   </button>
                 </div>
+                <div className="admin-task-row">
+                  <span>طلبات تحتاج متابعة (أكثر من 3 أيام)</span>
+                  <b>{formatCount(lateFollowUpOrders.length)}</b>
+                  <button
+                    type="button"
+                    className="order-view"
+                    onClick={() =>
+                      document.getElementById('admin-followup-panel')?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                  >
+                    فتح القائمة
+                  </button>
+                </div>
               </div>
             </section>
-            <section className="admin-panel" id="admin-expiring-coupons">
+            <section className="admin-panel" id="admin-traffic-panel">
               <div className="admin-panel-head">
                 <div>
-                  <h2>كوبونات قاربت على الانتهاء</h2>
-                  <p>أكواد الخصم المفعّلة التي ينتهي تاريخها خلال الأيام السبعة القادمة.</p>
+                  <h2>حركة المتجر</h2>
+                  <p>زيارات آخر 7 أيام وأحداث التحويل، بمعرّف جلسة عشوائي من دون بيانات شخصية.</p>
                 </div>
-                <button type="button" className="button outline" onClick={() => setTab('coupons')}>
-                  فتح الكوبونات
-                </button>
               </div>
-              {expiringCoupons.length ? (
-                <div className="admin-task-list">
-                  {expiringCoupons.map((coupon) => (
-                    <div className="admin-task-row" key={coupon.id}>
-                      <b dir="ltr">{coupon.code}</b>
-                      <span>ينتهي: {new Date(coupon.expires_at || '').toLocaleString('ar-IQ')}</span>
-                      <span>الاستخدامات: {formatCount(Number(coupon.used_count))}</span>
+              {storeEvents.length ? (
+                <>
+                  <div className="stats-grid">
+                    <div><span>الزوار</span><b>{traffic.visits}</b><Heart size={18} /></div>
+                    <div><span>المشاهدات</span><b>{traffic.views}</b><Eye size={18} /></div>
+                    <div><span>فتحات المنتجات</span><b>{traffic.productOpens}</b><Package size={18} /></div>
+                    <div><span>سلات أُضيفت</span><b>{traffic.carts}</b><ShoppingBag size={18} /></div>
+                    <div><span>طلبات الفترة</span><b>{traffic.orders}</b><CheckCircle2 size={18} /></div>
+                    <div><span>نسبة التحويل</span><b>{traffic.conversion}%</b><ArrowLeft size={18} /></div>
+                  </div>
+                  <div className="traffic-bars" role="img" aria-label="الزيارات اليومية لآخر سبعة أيام">
+                    {traffic.days.map((day, index) => (
+                      <div className="traffic-bar" key={`${day.label}-${index}`}>
+                        <span style={{ height: `${Math.max(4, Math.round((day.visits / day.max) * 100))}%` }} />
+                        <b>{day.visits}</b>
+                        <small>{day.label}</small>
+                      </div>
+                    ))}
+                  </div>
+                  {traffic.lcpMedian > 0 && (
+                    <p className="admin-empty">
+                      وسط زمن أكبر عنصر ظاهر (LCP) على أجهزة الزائرات: {traffic.lcpMedian} مللي ثانية.
+                    </p>
+                  )}
+                  {traffic.topUnordered.length > 0 && (
+                    <div className="admin-task-list">
+                      {traffic.topUnordered.map((item) => (
+                        <div className="admin-task-row" key={item.id}>
+                          <span>{item.name}</span>
+                          <b>{item.count} فتحة</b>
+                          <button
+                            type="button"
+                            className="order-view"
+                            onClick={() => {
+                              setProductQuery(item.name);
+                              setLowStockOnly(false);
+                              setTab('products');
+                            }}
+                          >
+                            عرض في المنتجات
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="admin-empty">
+                  تظهر هنا الزيارات بعد أول جلسة على المتجر من متصفح متصل بقاعدة البيانات.
+                </p>
+              )}
+            </section>
+            <section className="admin-panel" id="admin-transfers-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>تحويلات بانتظار التأكيد</h2>
+                  <p>طلبات جديدة أو مؤكدة اختارت «تحويل مسبق» ولم يُؤكَّد استلام مبلغها بعد.</p>
+                </div>
+                {pendingTransfers.length > 0 && (
+                  <button type="button" className="button outline" onClick={() => setTab('orders')}>
+                    فتح الطلبات
+                  </button>
+                )}
+              </div>
+              {pendingTransfers.length ? (
+                <div className="saved-carts-list">
+                  {pendingTransfers.map((order) => (
+                    <div key={order.id} className="saved-cart-row">
+                      <div className="saved-cart-main">
+                        <b dir="ltr">{order.order_number}</b>
+                        <span>{order.customer_name}</span>
+                        <small>
+                          {order.payment_receipt_url
+                            ? 'الإيصال مرفوع — بانتظار المراجعة'
+                            : 'لم يُرفع إيصال بعد'}
+                        </small>
+                      </div>
+                      <div className="saved-cart-total">
+                        <small>المبلغ</small>
+                        <b>{formatIQD(Number(order.total_iqd) || 0)}</b>
+                      </div>
+                      <div className="saved-cart-actions">
+                        <button
+                          type="button"
+                          className="order-view"
+                          onClick={() => setTransferOrder(order)}
+                        >
+                          فتح الطلب
+                        </button>
+                        {!order.payment_receipt_url && order.phone ? (
+                          <a
+                            className="button outline"
+                            href={transferReminderWaLink(order)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle size={16} /> تذكير واتساب
+                          </a>
+                        ) : null}
+                      </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="admin-empty">لا توجد كوبونات قريبة الانتهاء خلال الأيام السبعة القادمة.</p>
+                <p className="admin-empty">لا توجد تحويلات بانتظار التأكيد حالياً.</p>
               )}
             </section>
+            {transferOrder && (
+              <OrderDetailModal
+                order={transferOrder}
+                onClose={() => setTransferOrder(null)}
+                onOrderUpdated={updateOrderNote}
+                onPaymentUpdated={updatePaymentStatus}
+                storeSettings={settings}
+              />
+            )}
+            <section className="admin-panel" id="admin-followup-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>طلبات تحتاج متابعة</h2>
+                  <p>طلبات مؤكدة أو مشحونة مضى على آخر تغيير لحالتها أكثر من 3 أيام.</p>
+                </div>
+                {lateFollowUpOrders.length > 0 && (
+                  <button type="button" className="button outline" onClick={() => setTab('orders')}>
+                    فتح الطلبات
+                  </button>
+                )}
+              </div>
+              {lateFollowUpOrders.length ? (
+                <div className="saved-carts-list">
+                  {lateFollowUpOrders.map(({ order, days }) => (
+                    <div key={order.id} className="saved-cart-row">
+                      <div className="saved-cart-main">
+                        <b dir="ltr">{order.order_number}</b>
+                        <span>{order.customer_name}</span>
+                        <small>
+                          {ORDER_STATUS[order.status]?.label || order.status} · متأخرة منذ{' '}
+                          {formatCount(days)} يوم
+                        </small>
+                      </div>
+                      <div className="saved-cart-actions">
+                        <button
+                          type="button"
+                          className="order-view"
+                          onClick={() => setFollowUpOrder(order)}
+                        >
+                          فتح الطلب
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات متأخرة حالياً.</p>
+              )}
+            </section>
+            <section className="admin-panel" id="admin-custom-requests-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>طلبات التصميم الخاص</h2>
+                  <p>طلبات التصميم المرسلة من صفحة «تصميم خاص» مع الصورة والوصف والرد عبر واتساب.</p>
+                </div>
+              </div>
+              {customRequests.length ? (
+                <div className="custom-requests-list">
+                  {customRequests.map((request) => (
+                    <article className="custom-request-card" key={request.id}>
+                      <div className="custom-request-head">
+                        <div>
+                          <b>{request.customer_name}</b>
+                          <span dir="ltr">{request.phone}</span>
+                        </div>
+                        <small>{new Date(request.created_at).toLocaleString('ar-IQ')}</small>
+                      </div>
+                      <p className="custom-request-desc">{request.description}</p>
+                      {request.budget_iqd !== null && request.budget_iqd !== undefined ? (
+                        <p className="custom-request-meta">
+                          الميزانية التقريبية: <b>{formatIQD(Number(request.budget_iqd))}</b>
+                        </p>
+                      ) : null}
+                      {request.image_url ? (
+                        <a
+                          className="custom-request-image"
+                          href={request.image_url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <img
+                            src={request.image_url}
+                            alt="الصورة المرجعية لطلب التصميم"
+                            loading="lazy"
+                            decoding="async"
+                            width={120}
+                            height={120}
+                          />
+                          <span>فتح الصورة المرجعية</span>
+                        </a>
+                      ) : null}
+                      <div className="custom-request-controls">
+                        <label className="custom-request-status">
+                          <span>الحالة</span>
+                          <select
+                            value={request.status || 'new'}
+                            disabled={customRequestBusy === request.id}
+                            onChange={(e) => void updateCustomRequestStatus(request, e.target.value)}
+                          >
+                            <option value="new">{CUSTOM_REQUEST_STATUS.new}</option>
+                            <option value="contacted">{CUSTOM_REQUEST_STATUS.contacted}</option>
+                            <option value="done">{CUSTOM_REQUEST_STATUS.done}</option>
+                          </select>
+                        </label>
+                        {request.phone ? (
+                          <a
+                            className="button outline"
+                            href={customRequestWaLink(request)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle size={16} /> رد عبر واتساب
+                          </a>
+                        ) : null}
+                      </div>
+                      <div className="custom-request-note">
+                        <label>
+                          ملاحظة داخلية (للإدارة فقط)
+                          <textarea
+                            rows={2}
+                            maxLength={500}
+                            value={
+                              customRequestNoteDrafts[request.id] ?? request.admin_note ?? ''
+                            }
+                            onChange={(e) =>
+                              setCustomRequestNoteDrafts((drafts) => ({
+                                ...drafts,
+                                [request.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="ملاحظة للمتجر لا تظهر للعميلة"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="order-view"
+                          disabled={customRequestBusy === request.id}
+                          onClick={() => void saveCustomRequestNote(request)}
+                        >
+                          {customRequestBusy === request.id ? 'جارٍ الحفظ...' : 'حفظ الملاحظة'}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات تصميم خاص حتى الآن.</p>
+              )}
+            </section>
+            {followUpOrder && (
+              <OrderDetailModal
+                order={followUpOrder}
+                onClose={() => setFollowUpOrder(null)}
+                onOrderUpdated={updateOrderNote}
+                onPaymentUpdated={updatePaymentStatus}
+                storeSettings={settings}
+              />
+            )}
             <section className="admin-panel" id="admin-carts-panel">
               <div className="admin-panel-head">
                 <div>
@@ -4155,6 +6461,52 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
               ) : (
                 <p className="admin-empty">لا توجد سلات محفوظة حالياً.</p>
               )}
+              <div className="guest-carts-block">
+                <h3>سلات الزائرات غير المسجّلات</h3>
+                {guestCartList.length ? (
+                  <div className="saved-carts-list">
+                    {guestCartList.map((cart) => (
+                      <div key={cart.id} className="saved-cart-row">
+                        <div className="saved-cart-main">
+                          <b>زائرة غير مسجّلة</b>
+                          <span dir="ltr">{cart.phone}</span>
+                          <small>آخر تحديث: {new Date(cart.updatedAt).toLocaleString('ar-IQ')}</small>
+                        </div>
+                        <div className="saved-cart-items">
+                          {cart.items.map((item: { name: string; qty: number }, index: number) => (
+                            <span key={`${item.name}-${index}`}>
+                              {item.name} × {formatCount(item.qty)}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="saved-cart-total">
+                          <small>المجموع التقديري</small>
+                          <b>{formatIQD(cart.total)}</b>
+                        </div>
+                        <div className="saved-cart-actions">
+                          <a
+                            className="button outline"
+                            href={guestCartWaLink(cart)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle size={16} /> مراسلة واتساب
+                          </a>
+                          <button
+                            type="button"
+                            className="order-view"
+                            onClick={() => toggleGuestReminder(cart)}
+                          >
+                            {cart.remindedAt ? 'تم التذكير' : 'تعليم كمرسل'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="admin-empty">لا توجد سلات محفوظة للزائرات بعد.</p>
+                )}
+              </div>
             </section>
             <section className="admin-panel">
               <div className="admin-panel-head">
@@ -4239,7 +6591,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <div><h2>أحدث الطلبات</h2><p>آخر الطلبات المسجلة.</p></div>
                 <button onClick={() => setTab('orders')}>كل الطلبات <ArrowLeft size={16} /></button>
               </div>
-              <OrderTable orders={orders.slice(0, 5)} onStatus={updateStatus} onOrderUpdated={updateOrderNote} storeSettings={settings} />
+              <OrderTable orders={orders.slice(0, 5)} onStatus={updateStatus} onOrderUpdated={updateOrderNote} onPaymentUpdated={updatePaymentStatus} storeSettings={settings} />
             </section>
             <div className="admin-cols">
               <section className="admin-panel">
@@ -4276,7 +6628,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
               <div className="admin-panel-head">
                 <div>
                   <h2>طلبات الإشعار عند التوفر</h2>
-                  <p>أرقام العميلات اللواتي طلبن إشعاراً عند توفر القطع النافدة.</p>
+                  <p>أرقام العميلات اللواتي طلبن إشعاراً عند توفر القطع النافدة أو خيار محدد منها.</p>
                 </div>
               </div>
               {stockAlerts.length ? (
@@ -4284,7 +6636,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   {stockAlerts.map((alert) => (
                     <div key={alert.id} className="stock-alert-row">
                       <div>
-                        <b>{alert.product?.name || 'قطعة'}</b>
+                        <b>
+                          {alert.product?.name || 'قطعة'}
+                          {alert.variant_label ? ` — ${alert.variant_label}` : ''}
+                        </b>
                         <span dir="ltr">{alert.phone}</span>
                       </div>
                       <span>{new Date(alert.created_at).toLocaleDateString('ar-IQ')}</span>
@@ -4439,6 +6794,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p>تعديل بيانات المنتجات والمخزون.</p>
               </div>
               <div className="admin-page-actions">
+                <button
+                  type="button"
+                  className="button outline"
+                  onClick={printCatalog}
+                  disabled={!catalogProducts.length}
+                >
+                  <Printer size={16} /> طباعة الكتالوج
+                </button>
                 <button type="button" className="button outline" onClick={exportProductsCsv}>
                   تصدير المنتجات
                 </button>
@@ -4571,6 +6934,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                       <button
                         type="button"
                         className="order-view"
+                        disabled={bulkBusy}
+                        onClick={() => setPriceDialogOpen(true)}
+                      >
+                        تعديل الأسعار بنسبة
+                      </button>
+                      <button
+                        type="button"
+                        className="order-view"
                         onClick={() => setSelectedProducts([])}
                       >
                         إلغاء التحديد
@@ -4600,6 +6971,22 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                         {p.stock_quantity > 0 && p.stock_quantity <= 2 && (
                           <span className="low-stock-badge">مخزون منخفض</span>
                         )}
+                        {(() => {
+                          const list = productVariants.filter(
+                            (variant) => variant.product_id === p.id && variant.is_active !== false,
+                          );
+                          if (!list.length) return null;
+                          const total = list.reduce(
+                            (sum, variant) => sum + Math.max(0, Number(variant.stock_quantity) || 0),
+                            0,
+                          );
+                          return (
+                            <span className="admin-variant-count">
+                              {list.length === 1 ? 'خيار واحد' : `${formatCount(list.length)} خيارات`} · مجموع المخزون{' '}
+                              {formatCount(total)}
+                            </span>
+                          );
+                        })()}
                         <PriceQuickEdit
                           product={p}
                           notify={notify}
@@ -4619,6 +7006,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                           }
                         />
                       </div>
+                      <button
+                        type="button"
+                        aria-label={`نسخ ${p.name}`}
+                        disabled={duplicateBusy === p.id}
+                        onClick={() => void duplicateProduct(p)}
+                      >
+                        {duplicateBusy === p.id ? '...' : 'نسخ'}
+                      </button>
                       <button aria-label={`تعديل ${p.name}`} onClick={() => setEditing(p)}>تعديل</button>
                       <button className="delete-btn" aria-label={`حذف ${p.name}`} onClick={() => deleteProduct(p)}>
                         <Trash2 size={17} />
@@ -4648,7 +7043,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
               </div>
             </div>
             <div className="admin-panel">
-              <OrderTable orders={orders} onStatus={updateStatus} onOrderUpdated={updateOrderNote} storeSettings={settings} />
+              <OrderTable orders={orders} onStatus={updateStatus} onOrderUpdated={updateOrderNote} onPaymentUpdated={updatePaymentStatus} storeSettings={settings} />
             </div>
             <div className="admin-panel admin-returns-panel">
               <div className="admin-panel-head">
@@ -4732,6 +7127,24 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                               إعادة لقيد المراجعة
                             </button>
                           )}
+                          {r.status === 'approved' && linkedOrder?.status === 'returned' && (
+                            <span className="return-request-returned">تم استرجاع الطلب</span>
+                          )}
+                          {r.status === 'approved' &&
+                            linkedOrder &&
+                            (linkedOrder.status === 'delivered' || linkedOrder.status === 'shipped') && (
+                              <button
+                                type="button"
+                                className="order-view"
+                                disabled={returnBusy === r.id}
+                                onClick={() => {
+                                  if (!confirm('تعليم الطلب كمسترجع؟ سيُسجَّل الطلب مرتجعاً في التقارير.')) return;
+                                  void updateStatus(linkedOrder.id, 'returned');
+                                }}
+                              >
+                                تعليم الطلب كمسترجع
+                              </button>
+                            )}
                           {linkedOrder && (
                             <button
                               type="button"
@@ -4763,210 +7176,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </>
               ) : (
                 <p className="admin-empty">لا توجد طلبات استرجاع حتى الآن.</p>
-              )}
-            </div>
-          </>
-        )}
-
-        {tab === 'coupons' && (
-          <>
-            <div className="admin-page-head">
-              <div>
-                <h1>أكواد الخصم</h1>
-                <p>إنشاء أكواد الخصم وإيقافها وحذفها ومتابعة استخدامها.</p>
-              </div>
-            </div>
-            <form
-              key={editingCoupon?.id || 'new-coupon'}
-              className="admin-panel settings-form coupon-admin-form"
-              onSubmit={createCoupon}
-            >
-              <div className="admin-panel-head">
-                <div>
-                  <h2>{editingCoupon ? 'تعديل كود خصم' : 'إنشاء كود خصم'}</h2>
-                  <p>حددي قيمة الخصم ومدته والحد الأدنى للطلب عند الحاجة.</p>
-                </div>
-                {editingCoupon && (
-                  <button type="button" className="order-view" onClick={() => setEditingCoupon(null)}>
-                    إلغاء التعديل
-                  </button>
-                )}
-              </div>
-              <div className="form-row">
-                <label>الكود<input name="code" required minLength={2} maxLength={40} placeholder="WELCOME10" dir="ltr" defaultValue={editingCoupon?.code || ''} /></label>
-                <label>
-                  نوع الخصم
-                  <select name="discount_type" defaultValue={editingCoupon?.discount_type || 'percent'}>
-                    <option value="percent">نسبة مئوية</option>
-                    <option value="amount">مبلغ ثابت</option>
-                  </select>
-                </label>
-              </div>
-              <div className="form-row">
-                <label>القيمة<input name="discount_value" type="number" min="0.01" step="0.01" required inputMode="decimal" defaultValue={editingCoupon?.discount_value ?? ''} /></label>
-                <label>
-                  حد الاستخدام <span className="optional">اختياري</span>
-                  <input name="usage_limit" type="number" min="1" step="1" inputMode="numeric" placeholder="بلا حد" defaultValue={editingCoupon?.usage_limit ?? ''} />
-                </label>
-              </div>
-              <div className="form-row">
-                <label>
-                  الحد الأدنى للطلب <span className="optional">اختياري</span>
-                  <input
-                    name="min_order_iqd"
-                    type="number"
-                    min="1"
-                    step="1"
-                    inputMode="numeric"
-                    placeholder="بلا حد"
-                    defaultValue={editingCoupon?.min_order_iqd ?? ''}
-                  />
-                </label>
-                <label>
-                  الحد الأقصى للخصم <span className="optional">اختياري</span>
-                  <input
-                    name="max_discount_iqd"
-                    type="number"
-                    min="1"
-                    step="1"
-                    inputMode="numeric"
-                    placeholder="بلا حد"
-                    defaultValue={editingCoupon?.max_discount_iqd ?? ''}
-                  />
-                </label>
-              </div>
-              <div className="form-row">
-                <label>
-                  تاريخ البداية <span className="optional">اختياري</span>
-                  <input name="starts_at" type="datetime-local" defaultValue={toDateTimeLocal(editingCoupon?.starts_at)} />
-                </label>
-                <label>
-                  تاريخ الانتهاء <span className="optional">اختياري</span>
-                  <input name="expires_at" type="datetime-local" defaultValue={toDateTimeLocal(editingCoupon?.expires_at)} />
-                </label>
-              </div>
-              <div className="form-row">
-                <label>
-                  حد الاستخدام لكل عميلة <span className="optional">اختياري</span>
-                  <input
-                    name="per_customer_limit"
-                    type="number"
-                    min="1"
-                    step="1"
-                    inputMode="numeric"
-                    placeholder="بلا حد"
-                    defaultValue={editingCoupon?.per_customer_limit ?? ''}
-                  />
-                </label>
-                <label className="coupon-once-option">
-                  <input type="checkbox" name="once_per_customer" defaultChecked={editingCoupon?.once_per_customer === true} />
-                  <span>استخدام مرة واحدة لكل عميلة</span>
-                </label>
-              </div>
-              <div className="form-row">
-                <label className="coupon-once-option">
-                  <input type="checkbox" name="first_order_only" defaultChecked={editingCoupon?.first_order_only === true} />
-                  <span>للطلب الأول فقط</span>
-                </label>
-              </div>
-              <button className="button dark">
-                {editingCoupon ? 'حفظ التعديلات' : 'إنشاء الكود'} <Plus size={17} />
-              </button>
-            </form>
-            <div className="admin-panel">
-              <div className="admin-panel-head">
-                <div><h2>الأكواد الحالية</h2><p>عدد مرات الاستخدام وحالة كل كود.</p></div>
-              </div>
-              {coupons.length ? (
-                <div className="coupon-admin-list">
-                  {coupons.map((coupon) => (
-                    <div className="coupon-admin-row" key={coupon.id}>
-                      <div>
-                        <b dir="ltr">{coupon.code}</b>
-                        <span>{couponValueLabel(coupon)}</span>
-                        <span>
-                          الاستخدامات: {formatCount(Number(coupon.used_count))}
-                          {coupon.usage_limit ? ` / ${formatCount(Number(coupon.usage_limit))}` : ''}
-                        </span>
-                        {coupon.min_order_iqd ? (
-                          <span>الحد الأدنى للطلب: {formatIQD(Number(coupon.min_order_iqd))}</span>
-                        ) : null}
-                        {coupon.once_per_customer ? (
-                          <span>مرة واحدة لكل عميلة</span>
-                        ) : coupon.per_customer_limit ? (
-                          <span>حد الاستخدام لكل عميلة: {formatCount(Number(coupon.per_customer_limit))}</span>
-                        ) : null}
-                        {coupon.first_order_only ? <span>للطلب الأول فقط</span> : null}
-                        {coupon.max_discount_iqd ? (
-                          <span>الحد الأقصى للخصم: {formatIQD(Number(coupon.max_discount_iqd))}</span>
-                        ) : null}
-                        {coupon.starts_at ? (
-                          <span>يبدأ: {new Date(coupon.starts_at).toLocaleString('ar-IQ')}</span>
-                        ) : null}
-                        {coupon.expires_at ? (
-                          <span>ينتهي: {new Date(coupon.expires_at).toLocaleString('ar-IQ')}</span>
-                        ) : null}
-                      </div>
-                      <span className={`coupon-state ${coupon.is_active ? 'is-active' : ''}`}>
-                        {coupon.is_active ? 'مفعّل' : 'موقوف'}
-                      </span>
-                      <button type="button" className="order-view" onClick={() => setEditingCoupon(coupon)}>
-                        تعديل
-                      </button>
-                      <button type="button" className="order-view" onClick={() => toggleCoupon(coupon)}>
-                        {coupon.is_active ? 'إيقاف' : 'تفعيل'}
-                      </button>
-                      <button
-                        type="button"
-                        className="delete-btn coupon-delete-btn"
-                        onClick={() => deleteCoupon(coupon)}
-                        aria-label={`حذف ${coupon.code}`}
-                      >
-                        <Trash2 size={17} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="admin-empty">لا توجد أكواد خصم حتى الآن.</p>
-              )}
-            </div>
-            <div className="admin-panel">
-              <div className="admin-panel-head">
-                <div>
-                  <h2>سجل استخدام أكواد الخصم</h2>
-                  <p>الطلبات التي استخدمت كود خصم، مع قيمة الخصم وحالتها.</p>
-                </div>
-              </div>
-              {orders.some((o) => o.coupon_code) ? (
-                <div className="table-scroll">
-                  <table className="orders-table">
-                    <thead>
-                      <tr>
-                        <th>رقم الطلب</th>
-                        <th>الكود</th>
-                        <th>الخصم</th>
-                        <th>الحالة</th>
-                        <th>التاريخ</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {orders
-                        .filter((o) => o.coupon_code)
-                        .map((o) => (
-                          <tr key={o.id}>
-                            <td dir="ltr">{o.order_number}</td>
-                            <td dir="ltr">{o.coupon_code}</td>
-                            <td>{formatIQD(Number(o.discount_iqd))}</td>
-                            <td>{ORDER_STATUS[o.status]?.label || o.status}</td>
-                            <td>{new Date(o.created_at).toLocaleDateString('ar-IQ')}</td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="admin-empty">لا توجد طلبات استخدمت أكواد خصم بعد.</p>
               )}
             </div>
           </>
@@ -5044,6 +7253,92 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </div>
               ) : (
                 <p className="admin-empty">لا توجد تصنيفات؛ أضيفي أول تصنيف.</p>
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'collections' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>المجموعات</h1>
+                <p>مجموعات مختارة من المنتجات تظهر في صفحة «مجموعات مختارة» بالمتجر.</p>
+              </div>
+              <div className="admin-page-actions">
+                <button type="button" className="button dark" onClick={() => openCollectionEditor()}>
+                  <Plus size={17} /> إضافة مجموعة
+                </button>
+              </div>
+            </div>
+            <div className="admin-panel">
+              {adminCollections.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>الغلاف</th>
+                        <th>العنوان</th>
+                        <th>المعرّف</th>
+                        <th>المنتجات</th>
+                        <th>الترتيب</th>
+                        <th>الحالة</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {adminCollections.map((collection) => (
+                        <tr key={collection.id}>
+                          <td>
+                            {collection.cover_image_url ? (
+                              <img
+                                className="collection-admin-thumb"
+                                src={collection.cover_image_url}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                width={64}
+                                height={48}
+                              />
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td>{collection.title}</td>
+                          <td dir="ltr">{collection.slug}</td>
+                          <td>
+                            {formatCount(
+                              adminCollectionProducts.filter(
+                                (link) => link.collection_id === collection.id,
+                              ).length,
+                            )}
+                          </td>
+                          <td>{formatCount(Number(collection.sort_order) || 0)}</td>
+                          <td>{collection.is_active !== false ? 'مفعّلة' : 'مخفية'}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="order-view"
+                              onClick={() => openCollectionEditor(collection)}
+                            >
+                              تعديل
+                            </button>{' '}
+                            <button
+                              type="button"
+                              className="delete-btn"
+                              aria-label={`حذف ${collection.title}`}
+                              onClick={() => void deleteCollection(collection)}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد مجموعات بعد؛ أضيفي أول مجموعة.</p>
               )}
             </div>
           </>
@@ -5183,7 +7478,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                         return (
                           <Fragment key={c.id}>
                             <tr>
-                              <td>{c.full_name}</td>
+                              <td>
+                                {c.full_name}
+                                {c.admin_note && String(c.admin_note).trim() ? (
+                                  <small className="customer-note-preview">{String(c.admin_note).trim()}</small>
+                                ) : null}
+                              </td>
                               <td dir="ltr">{c.phone}</td>
                               <td>{formatCount(orderCount)}</td>
                               <td>{new Date(c.created_at).toLocaleDateString('ar-IQ')}</td>
@@ -5210,6 +7510,30 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                             {isOpen && (
                               <tr className="customer-orders-row">
                                 <td colSpan={6}>
+                                  <div className="customer-note-editor">
+                                    <label>
+                                      ملاحظة داخلية (للإدارة فقط)
+                                      <textarea
+                                        rows={2}
+                                        value={customerNoteDrafts[c.id] ?? c.admin_note ?? ''}
+                                        onChange={(e) =>
+                                          setCustomerNoteDrafts((drafts) => ({
+                                            ...drafts,
+                                            [c.id]: e.target.value,
+                                          }))
+                                        }
+                                        placeholder="ملاحظة تبقى ظاهرة للإدارة فقط"
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      className="order-view"
+                                      disabled={customerNoteBusy === c.id}
+                                      onClick={() => void saveCustomerNote(c)}
+                                    >
+                                      {customerNoteBusy === c.id ? 'جارٍ الحفظ...' : 'حفظ الملاحظة'}
+                                    </button>
+                                  </div>
                                   {customerOrders.length ? (
                                     <>
                                       <p className="customer-orders-summary">
@@ -5270,6 +7594,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 order={customerDetailOrder}
                 onClose={() => setCustomerDetailOrder(null)}
                 onOrderUpdated={updateOrderNote}
+                onPaymentUpdated={updatePaymentStatus}
                 storeSettings={settings}
               />
             )}
@@ -5287,8 +7612,146 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="stats-grid">
               <div><span>قيمة الطلبات النشطة</span><b>{formatIQD(activeOrderValue)}</b><ShoppingBag size={18} /></div>
               <div><span>إيرادات الطلبات الموصلة</span><b>{formatIQD(totalRevenue)}</b><CheckCircle2 size={18} /></div>
-              <div><span>إجمالي الخصومات</span><b>{formatIQD(totalDiscounts)}</b><Ticket size={18} /></div>
               <div><span>رسوم التوصيل المحصلة</span><b>{formatIQD(totalDeliveryCollected)}</b><Truck size={18} /></div>
+            </div>
+            <div className="admin-panel" id="admin-period-compare">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>مقارنة الفترات</h2>
+                  <p>مقارنة الطلبات المؤكدة والمكتملة بالفترة السابقة المكافئة.</p>
+                </div>
+                <div
+                  className="account-order-filters"
+                  role="group"
+                  aria-label="مدة مقارنة الفترات"
+                >
+                  <button
+                    type="button"
+                    className={compareRange === 7 ? 'is-active' : ''}
+                    aria-pressed={compareRange === 7}
+                    onClick={() => setCompareRange(7)}
+                  >
+                    7 أيام
+                  </button>
+                  <button
+                    type="button"
+                    className={compareRange === 30 ? 'is-active' : ''}
+                    aria-pressed={compareRange === 30}
+                    onClick={() => setCompareRange(30)}
+                  >
+                    30 يوماً
+                  </button>
+                </div>
+              </div>
+              {periodCompare.hasData ? (
+                <div className="table-scroll">
+                  <table className="orders-table period-compare-table">
+                    <thead>
+                      <tr>
+                        <th>المؤشر</th>
+                        <th>الفترة الحالية</th>
+                        <th>الفترة السابقة</th>
+                        <th>التغير</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {periodCompare.rows.map((row) => (
+                        <tr key={row.key}>
+                          <td>{row.label}</td>
+                          <td><b>{row.format(row.current)}</b></td>
+                          <td>{row.format(row.previous)}</td>
+                          <td>
+                            {row.change === null ? (
+                              '—'
+                            ) : (
+                              <span
+                                className={`metric-change ${row.change > 0 ? 'is-up' : row.change < 0 ? 'is-down' : ''}`}
+                                dir="ltr"
+                              >
+                                {row.change > 0 ? (
+                                  <ArrowUp size={14} aria-hidden="true" />
+                                ) : row.change < 0 ? (
+                                  <ArrowDown size={14} aria-hidden="true" />
+                                ) : null}
+                                {row.change > 0 ? '+' : ''}
+                                {row.change}%
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات كافية في إحدى الفترتين للمقارنة.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>قمع التحويل</h2>
+                  <p>مراحل رحلة الزائرة من الزيارة إلى الطلب حسب أحداث المتجر.</p>
+                </div>
+                <div className="funnel-head-actions">
+                  <div
+                    className="account-order-filters"
+                    role="group"
+                    aria-label="فترة تقرير قمع التحويل"
+                  >
+                    <button
+                      type="button"
+                      className={funnelRange === 7 ? 'is-active' : ''}
+                      aria-pressed={funnelRange === 7}
+                      onClick={() => setFunnelRange(7)}
+                    >
+                      7 أيام
+                    </button>
+                    <button
+                      type="button"
+                      className={funnelRange === 30 ? 'is-active' : ''}
+                      aria-pressed={funnelRange === 30}
+                      onClick={() => setFunnelRange(30)}
+                    >
+                      30 يوماً
+                    </button>
+                  </div>
+                  {funnel.hasEvents && (
+                    <button type="button" className="button outline" onClick={exportFunnelCsv}>
+                      تصدير التقرير
+                    </button>
+                  )}
+                </div>
+              </div>
+              {funnel.hasEvents ? (
+                <>
+                  <div className="table-scroll">
+                    <table className="orders-table funnel-table">
+                      <thead>
+                        <tr>
+                          <th>المرحلة</th>
+                          <th>العدد</th>
+                          <th>الانتقال من المرحلة السابقة</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {funnel.stages.map((stage) => (
+                          <tr key={stage.key}>
+                            <td>{stage.label}</td>
+                            <td>{formatCount(stage.value)}</td>
+                            <td>{stage.rate === null ? '—' : `${stage.rate}%`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="admin-empty">
+                    نسبة التحويل الإجمالية: {funnel.conversion}% — نسبة ترك السلة: {funnel.abandon}%
+                  </p>
+                </>
+              ) : (
+                <p className="admin-empty">تظهر مراحل القمع بعد تسجيل زيارات المتجر.</p>
+              )}
             </div>
             <div className="admin-panel">
               <div className="admin-panel-head">
@@ -5369,44 +7832,309 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-panel">
               <div className="admin-panel-head">
                 <div>
-                  <h2>أداء أكواد الخصم</h2>
-                  <p>عدد الطلبات التي استخدمت كل كود وإجمالي الخصومات والمبيعات بعد الخصم.</p>
+                  <h2>مبيعات الخيارات</h2>
+                  <p>الكميات والمبيعات لكل خيار (مقاس أو وزن أو لون) من الطلبات المؤكدة والمكتملة.</p>
                 </div>
-                {couponReport.length > 0 && (
-                  <button type="button" className="button outline" onClick={exportCouponReportCsv}>
+                {variantSalesReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportVariantSalesCsv}>
                     تصدير التقرير
                   </button>
                 )}
               </div>
-              {couponReport.length ? (
+              {variantSalesReport.length ? (
                 <div className="table-scroll">
                   <table className="orders-table">
                     <thead>
                       <tr>
-                        <th>الكود</th>
-                        <th>عدد الطلبات</th>
-                        <th>إجمالي الخصومات</th>
-                        <th>إجمالي المبيعات بعد الخصم</th>
-                        <th>عدد الاستخدامات المسجل</th>
-                        <th>الحالة</th>
+                        <th>المنتج</th>
+                        <th>رمز SKU</th>
+                        <th>الخيار</th>
+                        <th>الكمية المبيعة</th>
+                        <th>إجمالي المبيعات</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {couponReport.map((row) => (
-                        <tr key={row.id}>
-                          <td dir="ltr">{row.code}</td>
-                          <td>{formatCount(row.orders)}</td>
-                          <td>{formatIQD(row.discounts)}</td>
+                      {variantSalesReport.map((row) => (
+                        <tr key={row.key}>
+                          <td>{row.name}</td>
+                          <td dir="ltr">{row.sku || '—'}</td>
+                          <td>{row.variant}</td>
+                          <td>{formatCount(row.quantity)}</td>
                           <td><b>{formatIQD(row.sales)}</b></td>
-                          <td>{formatCount(row.usedCount)}</td>
-                          <td>{row.isActive ? 'مفعّل' : 'موقوف'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <p className="admin-empty">لا توجد أكواد خصم حتى الآن.</p>
+                <p className="admin-empty">لا توجد مبيعات بخيارات في الطلبات المؤكدة والمكتملة بعد.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>هامش الربح حسب المنتج</h2>
+                  <p>الإيراد والتكلفة والربح لكل منتج من الطلبات المؤكدة والمكتملة بعد إدخال تكلفة القطع.</p>
+                </div>
+                {profitReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportProfitCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {profitReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>المنتج</th>
+                        <th>رمز SKU</th>
+                        <th>الكمية المبيعة</th>
+                        <th>الإيراد</th>
+                        <th>التكلفة</th>
+                        <th>الربح</th>
+                        <th>نسبة الهامش</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {profitReport.map((row) => (
+                        <tr key={row.product_id || row.sku || row.name}>
+                          <td>{row.name}</td>
+                          <td dir="ltr">{row.sku || '—'}</td>
+                          <td>{formatCount(row.quantity)}</td>
+                          <td>{formatIQD(row.revenue)}</td>
+                          <td>{row.cost === null ? 'بلا تكلفة' : formatIQD(row.cost)}</td>
+                          <td><b>{row.profit === null ? '—' : formatIQD(row.profit)}</b></td>
+                          <td>{row.margin === null ? '—' : `${row.margin}%`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">تظهر هوامش الربح بعد تسجيل الطلبات المؤكدة والمكتملة.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>الربح حسب الشهر</h2>
+                  <p>الإيراد والتكلفة والربح لكل شهر من الطلبات المؤكدة والمكتملة خلال آخر ستة أشهر.</p>
+                </div>
+                {monthlyProfitReport.rows.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportMonthlyProfitCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {monthlyProfitReport.rows.length ? (
+                <>
+                  <div className="table-scroll">
+                    <table className="orders-table">
+                      <thead>
+                        <tr>
+                          <th>الشهر</th>
+                          <th>عدد الطلبات</th>
+                          <th>الإيراد</th>
+                          <th>التكلفة</th>
+                          <th>الربح</th>
+                          <th>نسبة الهامش</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {monthlyProfitReport.rows.map((row) => (
+                          <tr key={row.key}>
+                            <td>{row.label}</td>
+                            <td>{formatCount(row.orders)}</td>
+                            <td>{formatIQD(row.revenue)}</td>
+                            <td>{formatIQD(row.cost)}</td>
+                            <td>
+                              <b>{formatIQD(row.profit)}</b>
+                              {row.missingQty > 0 && (
+                                <span className="profit-estimate" title="يشمل قطعاً بلا تكلفة">*</span>
+                              )}
+                            </td>
+                            <td>{row.margin === null ? '—' : `${row.margin}%`}</td>
+                          </tr>
+                        ))}
+                        <tr className="profit-total-row">
+                          <td><b>الإجمالي</b></td>
+                          <td>{formatCount(monthlyProfitReport.total.orders)}</td>
+                          <td>{formatIQD(monthlyProfitReport.total.revenue)}</td>
+                          <td>{formatIQD(monthlyProfitReport.total.cost)}</td>
+                          <td>
+                            <b>{formatIQD(monthlyProfitReport.total.profit)}</b>
+                            {monthlyProfitReport.total.missingQty > 0 && (
+                              <span className="profit-estimate" title="يشمل قطعاً بلا تكلفة">*</span>
+                            )}
+                          </td>
+                          <td>
+                            {monthlyProfitReport.total.margin === null
+                              ? '—'
+                              : `${monthlyProfitReport.total.margin}%`}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  {monthlyProfitReport.total.missingQty > 0 && (
+                    <p className="admin-empty">
+                      * يشمل {formatCount(monthlyProfitReport.total.missingQty)} قطعة بلا تكلفة حُسبت إيراداتها دون تكلفة.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="admin-empty">لا توجد طلبات مؤكدة أو مكتملة خلال الأشهر الستة الأخيرة.</p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>أصناف راكدة</h2>
+                  <p>المنتجات المنشورة التي لديها مخزون ولم تُبَع خلال الفترة المختارة.</p>
+                </div>
+                <div className="funnel-head-actions">
+                  <div
+                    className="account-order-filters"
+                    role="group"
+                    aria-label="فترة تقرير الأصناف الراكدة"
+                  >
+                    <button
+                      type="button"
+                      className={stagnantRange === 30 ? 'is-active' : ''}
+                      aria-pressed={stagnantRange === 30}
+                      onClick={() => setStagnantRange(30)}
+                    >
+                      30 يوماً
+                    </button>
+                    <button
+                      type="button"
+                      className={stagnantRange === 60 ? 'is-active' : ''}
+                      aria-pressed={stagnantRange === 60}
+                      onClick={() => setStagnantRange(60)}
+                    >
+                      60 يوماً
+                    </button>
+                  </div>
+                  {stagnantReport.length > 0 && (
+                    <button type="button" className="button outline" onClick={exportStagnantCsv}>
+                      تصدير التقرير
+                    </button>
+                  )}
+                </div>
+              </div>
+              {stagnantReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>المنتج</th>
+                        <th>رمز SKU</th>
+                        <th>التصنيف</th>
+                        <th>المخزون المتبقي</th>
+                        <th>قيمة المخزون بالتكلفة</th>
+                        <th>قيمة البيع المتوقعة</th>
+                        <th>آخر بيع</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stagnantReport.map((row) => (
+                        <tr key={row.id}>
+                          <td>{row.name}</td>
+                          <td dir="ltr">{row.sku || '—'}</td>
+                          <td>{row.category}</td>
+                          <td>{formatCount(row.stock)}</td>
+                          <td>{row.stockCost === null ? 'بلا تكلفة' : formatIQD(row.stockCost)}</td>
+                          <td><b>{formatIQD(row.stockSale)}</b></td>
+                          <td>
+                            {row.lastSale
+                              ? new Date(row.lastSale).toLocaleDateString('ar-IQ')
+                              : 'لم تُبَع بعد'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">
+                  لا توجد أصناف راكدة خلال آخر {formatCount(stagnantRange)} يوماً.
+                </p>
+              )}
+            </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>قيمة المخزون</h2>
+                  <p>قيمة القطع المتوفرة حالياً بالتكلفة وبسعر البيع المتوقع من كل المنتجات المنشورة والمخفية.</p>
+                </div>
+                {inventoryValueRows.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportInventoryValueCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {inventoryValueRows.length ? (
+                <>
+                  <div className="table-scroll">
+                    <table className="orders-table">
+                      <thead>
+                        <tr>
+                          <th>المنتج</th>
+                          <th>رمز SKU</th>
+                          <th>التصنيف</th>
+                          <th>المخزون المتبقي</th>
+                          <th>تكلفة القطعة</th>
+                          <th>قيمة المخزون بالتكلفة</th>
+                          <th>قيمة البيع المتوقعة</th>
+                          <th>الهامش المحتمل</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {inventoryValueRows.map((row) => (
+                          <tr key={row.id}>
+                            <td>{row.name}</td>
+                            <td dir="ltr">{row.sku || '—'}</td>
+                            <td>{row.category}</td>
+                            <td>{formatCount(row.stock)}</td>
+                            <td>{row.unitCost === null ? 'بلا تكلفة' : formatIQD(row.unitCost)}</td>
+                            <td>{row.stockCost === null ? 'بلا تكلفة' : formatIQD(row.stockCost)}</td>
+                            <td><b>{formatIQD(row.saleValue)}</b></td>
+                            <td>{row.possibleMargin === null ? '—' : formatIQD(row.possibleMargin)}</td>
+                          </tr>
+                        ))}
+                        <tr className="profit-total-row">
+                          <td><b>الإجمالي</b></td>
+                          <td />
+                          <td />
+                          <td>{formatCount(inventoryValueTotals.stock)}</td>
+                          <td />
+                          <td>
+                            <b>
+                              {inventoryValueTotals.hasCost
+                                ? formatIQD(inventoryValueTotals.stockCost)
+                                : '—'}
+                            </b>
+                          </td>
+                          <td><b>{formatIQD(inventoryValueTotals.saleValue)}</b></td>
+                          <td>
+                            {inventoryValueTotals.hasCost
+                              ? formatIQD(inventoryValueTotals.margin)
+                              : '—'}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  {inventoryValueTotals.missingCost > 0 && (
+                    <p className="admin-empty">
+                      {formatCount(inventoryValueTotals.missingCost)} منتج بلا تكلفة لم تُحسب قيمة مخزونه
+                      بالتكلفة.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="admin-empty">لا يوجد مخزون متوفر حالياً.</p>
               )}
             </div>
             <div className="admin-panel">
@@ -5498,7 +8226,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-page-head">
               <div>
                 <h1>سجل النشاط</h1>
-                <p>سجل التغييرات الإدارية على المنتجات والطلبات والكوبونات والتصنيفات والإعدادات.</p>
+                <p>سجل التغييرات الإدارية على المنتجات والطلبات والتصنيفات والإعدادات.</p>
               </div>
               {shownActivityLogs.length > 0 && (
                 <div className="admin-page-actions">
@@ -5525,7 +8253,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <option value="all">كل الكيانات</option>
                   <option value="products">المنتجات</option>
                   <option value="orders">الطلبات</option>
-                  <option value="coupons">الكوبونات</option>
                   <option value="categories">التصنيفات</option>
                   <option value="store_settings">الإعدادات</option>
                   <option value="admin">أحداث إدارية</option>
@@ -5684,20 +8411,494 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <small>تظهر رسالة مختصرة في صفحة إتمام الطلب عند إدخالها.</small>
               </label>
               <label>
+                أرقام استلام التحويل المسبق
+                <textarea
+                  name="transfer_accounts"
+                  rows={3}
+                  defaultValue={settings.transfer_accounts || ''}
+                  placeholder="مثال: زين كاش 0780xxxxxxx — فاست باي 0780xxxxxxx"
+                />
+                <small>تظهر للعميلة في إتمام الطلب عند اختيار «تحويل مسبق».</small>
+              </label>
+              <label>
                 إعلان المتجر
                 <input name="announcement" defaultValue={settings.announcement || ''} placeholder="رسالة تظهر أعلى الموقع" />
               </label>
-              <label>
-                بيانات البانرات الرئيسية (JSON)
-                <textarea
-                  name="homepage_banners"
-                  defaultValue={JSON.stringify(settings.homepage_banners || [], null, 2)}
-                  rows={5}
-                />
+              <label className="settings-check">
+                <input type="checkbox" name="store_closed" defaultChecked={settings.store_closed === true} />
+                إغلاق المتجر مؤقتاً
               </label>
+              <label>
+                رسالة إغلاق المتجر
+                <input
+                  name="store_closed_message"
+                  defaultValue={settings.store_closed_message || ''}
+                  placeholder="المتجر مغلق مؤقتاً، نعود قريباً."
+                />
+                <small>تظهر أعلى المتجر عند تفعيل الإغلاق، ويمنع الإغلاق الإضافة إلى الحقيبة وإتمام الطلب.</small>
+              </label>
+              <fieldset className="policy-settings hero-settings">
+                <legend>الواجهة الرئيسية</legend>
+                <small className="settings-note">
+                  الحقول الفارغة تعرض العنوان والنص والصورة الحاليين.
+                </small>
+                <label>
+                  عنوان الواجهة
+                  <input
+                    name="hero_title"
+                    defaultValue={settings.hero_title || ''}
+                    placeholder="فضة إيطالية عيار 925"
+                  />
+                  <small>يظهر كلماتٍ متتابعة بحركة الدخول نفسها.</small>
+                </label>
+                <label>
+                  نص الواجهة
+                  <textarea
+                    name="hero_lead"
+                    rows={3}
+                    defaultValue={settings.hero_lead || ''}
+                    placeholder="قلادات وخواتم وأساور وأطقم فضية. توصيل إلى جميع محافظات العراق والدفع عند الاستلام."
+                  />
+                </label>
+                <label>
+                  رابط صورة الواجهة
+                  <input
+                    name="hero_image_url"
+                    dir="ltr"
+                    value={heroImageDraft}
+                    onChange={(e) => setHeroImageDraft(e.target.value)}
+                    placeholder="/products/necklace-23.jpg"
+                  />
+                  <small>اتركيه فارغاً لاستخدام الصورة الحالية.</small>
+                </label>
+                <label>
+                  أو ارفعي صورة جديدة
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={heroUploading}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void uploadHeroImage(file);
+                    }}
+                  />
+                  <small>تُرفع الصورة إلى صور المنتجات ثم تُحفظ مع الإعدادات. JPG أو PNG أو WebP حتى 8 ميغابايت.</small>
+                </label>
+                {heroUploading && <span className="coupon-ok">جارٍ رفع الصورة...</span>}
+                {heroUploadError && (
+                  <span className="field-error" role="alert">
+                    {heroUploadError}
+                  </span>
+                )}
+                {heroImageDraft.trim() && (
+                  <img
+                    className="hero-settings-preview"
+                    src={heroImageDraft.trim()}
+                    alt="معاينة صورة الواجهة الرئيسية"
+                    loading="lazy"
+                    decoding="async"
+                    width={420}
+                    height={280}
+                  />
+                )}
+              </fieldset>
+              <fieldset className="policy-settings">
+                <legend>نصوص السياسات</legend>
+                <small className="settings-note">
+                  كل سطر يُعرض كفقرة مستقلة في صفحة السياسات. الحقل الفارغ يعيد النص الافتراضي.
+                </small>
+                {policyTabs.map((tab) => (
+                  <label key={tab.id}>
+                    {tab.title}
+                    <textarea
+                      name={`policy_${tab.id}`}
+                      rows={6}
+                      defaultValue={
+                        settings.policies?.[tab.id]?.trim() ||
+                        [tab.title, ...tab.blocks.flatMap((b) => [b.heading || '', ...b.paragraphs])]
+                          .filter(Boolean)
+                          .join('\n')
+                      }
+                    />
+                  </label>
+                ))}
+              </fieldset>
+              <fieldset className="policy-settings faq-settings">
+                <legend>الأسئلة الشائعة</legend>
+                <small className="settings-note">
+                  تظهر هذه الأسئلة في صفحة «الأسئلة الشائعة». القائمة الفارغة تعيد الأسئلة الافتراضية الحالية.
+                </small>
+                {faqDraft.map((row, index) => (
+                  <div className="faq-editor-row" key={row.id}>
+                    <label>
+                      السؤال {formatCount(index + 1)}
+                      <input
+                        value={row.question}
+                        onChange={(e) => updateFaqRow(row.id, { question: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      الجواب
+                      <textarea
+                        rows={2}
+                        value={row.answer}
+                        onChange={(e) => updateFaqRow(row.id, { answer: e.target.value })}
+                      />
+                    </label>
+                    <div className="faq-editor-actions">
+                      <button
+                        type="button"
+                        className="order-view"
+                        disabled={index === 0}
+                        onClick={() => moveFaqRow(row.id, -1)}
+                      >
+                        أعلى
+                      </button>
+                      <button
+                        type="button"
+                        className="order-view"
+                        disabled={index === faqDraft.length - 1}
+                        onClick={() => moveFaqRow(row.id, 1)}
+                      >
+                        أسفل
+                      </button>
+                      <button
+                        type="button"
+                        className="order-view"
+                        onClick={() => removeFaqRow(row.id)}
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <button type="button" className="button outline" onClick={addFaqRow}>
+                  <Plus size={16} /> إضافة سؤال
+                </button>
+              </fieldset>
+              <fieldset className="policy-settings">
+                <legend>قسم «قصتنا» في الصفحة الرئيسية</legend>
+                <small className="settings-note">
+                  الحقول الفارغة تعرض العنوان والنص والصورة الحاليين.
+                </small>
+                <label>
+                  عنوان القسم
+                  <input
+                    name="story_title"
+                    defaultValue={settings.story_title || ''}
+                    placeholder="فضة إسترلينية عيار 925"
+                  />
+                </label>
+                <label>
+                  نص القسم
+                  <textarea
+                    name="story_text"
+                    rows={4}
+                    defaultValue={settings.story_text || ''}
+                    placeholder="اتركيه فارغاً لعرض النص الحالي"
+                  />
+                  <small>كل سطر يُعرض كفقرة مستقلة.</small>
+                </label>
+                <label>
+                  رابط صورة القسم
+                  <input
+                    name="story_image_url"
+                    dir="ltr"
+                    defaultValue={settings.story_image_url || ''}
+                    placeholder="/products/necklace-24.jpg"
+                  />
+                  <small>اتركيه فارغاً لاستخدام الصورة الحالية.</small>
+                </label>
+              </fieldset>
+              <fieldset className="policy-settings banner-settings">
+                <legend>بانرات الصفحة الرئيسية</legend>
+                <small className="settings-note">
+                  تظهر البانرات المفعّلة أسفل قسم البطل مباشرة في الصفحة الرئيسية. لكل بانر صورة وعنوان فرعي ورابط اختياري.
+                </small>
+                {bannersDraft.length === 0 && (
+                  <p className="admin-empty">لا توجد بانرات بعد؛ أضيفي أول بانر.</p>
+                )}
+                {bannersDraft.map((row, index) => (
+                  <div className="banner-editor-row" key={row.id}>
+                    <div className="banner-editor-head">
+                      <span>بانر {formatCount(index + 1)}</span>
+                      <div className="faq-editor-actions">
+                        <button
+                          type="button"
+                          className="order-view"
+                          disabled={index === 0}
+                          onClick={() => moveBannerRow(row.id, -1)}
+                        >
+                          أعلى
+                        </button>
+                        <button
+                          type="button"
+                          className="order-view"
+                          disabled={index === bannersDraft.length - 1}
+                          onClick={() => moveBannerRow(row.id, 1)}
+                        >
+                          أسفل
+                        </button>
+                        <button
+                          type="button"
+                          className="order-view"
+                          onClick={() => removeBannerRow(row.id)}
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    </div>
+                    <label>
+                      رابط الصورة
+                      <input
+                        dir="ltr"
+                        value={row.image_url}
+                        onChange={(e) => updateBannerRow(row.id, { image_url: e.target.value })}
+                        placeholder="/products/necklace-23.jpg"
+                      />
+                    </label>
+                    <label>
+                      أو ارفعي صورة
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={bannerUploading === row.id}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void uploadBannerImage(row.id, file);
+                        }}
+                      />
+                      <small>JPG أو PNG أو WebP حتى 8 ميغابايت.</small>
+                    </label>
+                    {bannerUploading === row.id && <span className="coupon-ok">جارٍ رفع الصورة...</span>}
+                    <label>
+                      العنوان الفرعي
+                      <input
+                        value={row.title}
+                        onChange={(e) => updateBannerRow(row.id, { title: e.target.value })}
+                        placeholder="مثال: تشكيلة العيد"
+                      />
+                    </label>
+                    <label>
+                      الرابط (اختياري)
+                      <input
+                        dir="ltr"
+                        value={row.link}
+                        onChange={(e) => updateBannerRow(row.id, { link: e.target.value })}
+                        placeholder="#shop أو https://..."
+                      />
+                    </label>
+                    <label className="settings-check">
+                      <input
+                        type="checkbox"
+                        checked={row.is_active}
+                        onChange={(e) => updateBannerRow(row.id, { is_active: e.target.checked })}
+                      />
+                      إظهار البانر
+                    </label>
+                    {row.image_url.trim() && (
+                      <img
+                        className="banner-editor-preview"
+                        src={row.image_url.trim()}
+                        alt="معاينة البانر"
+                        loading="lazy"
+                        decoding="async"
+                        width={360}
+                        height={200}
+                      />
+                    )}
+                  </div>
+                ))}
+                {bannerUploadError && (
+                  <span className="field-error" role="alert">
+                    {bannerUploadError}
+                  </span>
+                )}
+                <button type="button" className="button outline" onClick={addBannerRow}>
+                  <Plus size={16} /> إضافة بانر
+                </button>
+              </fieldset>
               <button className="button dark">حفظ الإعدادات <Check size={17} /></button>
             </form>
           </>
+        )}
+
+        {editingCollection && (
+          <div className="modal-scrim" onMouseDown={() => setEditingCollection(null)} role="presentation">
+            <div
+              className="admin-product-modal"
+              ref={editingCollectionRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-collection-title"
+              data-lenis-prevent
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <button
+                className="modal-close icon-btn"
+                aria-label="إغلاق"
+                onClick={() => setEditingCollection(null)}
+              >
+                <X size={20} />
+              </button>
+              <h2 id="edit-collection-title">
+                {editingCollection.id ? 'تعديل المجموعة' : 'إضافة مجموعة'}
+              </h2>
+              <form onSubmit={saveCollection}>
+                <div className="form-row">
+                  <label>
+                    عنوان المجموعة
+                    <input name="title" required defaultValue={editingCollection.title} />
+                  </label>
+                  <label>
+                    المعرّف (slug)
+                    <input
+                      name="slug"
+                      required
+                      dir="ltr"
+                      pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                      defaultValue={editingCollection.slug}
+                    />
+                    <small>أحرف إنجليزية صغيرة وأرقام وشرطات.</small>
+                  </label>
+                </div>
+                <label>
+                  الوصف
+                  <textarea name="description" rows={3} defaultValue={editingCollection.description || ''} />
+                </label>
+                <div className="form-row">
+                  <label>
+                    رابط صورة الغلاف
+                    <input
+                      dir="ltr"
+                      value={collectionCoverDraft}
+                      onChange={(e) => setCollectionCoverDraft(e.target.value)}
+                      placeholder="/products/..."
+                    />
+                  </label>
+                  <label>
+                    ترتيب العرض
+                    <input
+                      name="sort_order"
+                      type="number"
+                      min="0"
+                      max="9999"
+                      step="1"
+                      required
+                      defaultValue={editingCollection.sort_order ?? 0}
+                    />
+                  </label>
+                </div>
+                <label>
+                  أو ارفعي صورة الغلاف
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={collectionCoverUploading}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void uploadCollectionCover(file);
+                    }}
+                  />
+                  <small>JPG أو PNG أو WebP حتى 8 ميغابايت.</small>
+                </label>
+                {collectionCoverUploading && <span className="coupon-ok">جارٍ رفع الصورة...</span>}
+                {collectionCoverError && (
+                  <span className="field-error" role="alert">
+                    {collectionCoverError}
+                  </span>
+                )}
+                {collectionCoverDraft.trim() && (
+                  <img
+                    className="collection-cover-preview"
+                    src={collectionCoverDraft.trim()}
+                    alt="معاينة غلاف المجموعة"
+                    loading="lazy"
+                    decoding="async"
+                    width={320}
+                    height={180}
+                  />
+                )}
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    name="is_active"
+                    defaultChecked={editingCollection.is_active !== false}
+                  />
+                  مفعّلة في المتجر
+                </label>
+                <fieldset className="collection-products-picker">
+                  <legend>منتجات المجموعة</legend>
+                  <div className="collection-picker-add">
+                    <select
+                      aria-label="اختيار منتج لإضافته إلى المجموعة"
+                      value={collectionProductPick}
+                      onChange={(e) => setCollectionProductPick(e.target.value)}
+                    >
+                      <option value="">اختاري منتجاً لإضافته…</option>
+                      {products
+                        .filter((product) => !collectionItemsDraft.includes(product.id))
+                        .map((product) => (
+                          <option key={product.id} value={product.id}>
+                            {product.name}
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="order-view"
+                      disabled={!collectionProductPick}
+                      onClick={addCollectionProduct}
+                    >
+                      إضافة
+                    </button>
+                  </div>
+                  {collectionItemsDraft.length ? (
+                    <div className="collection-picked-list">
+                      {collectionItemsDraft.map((productId, index) => {
+                        const product = products.find((item) => item.id === productId);
+                        return (
+                          <div className="collection-picked-row" key={productId}>
+                            <span>{product?.name || 'منتج غير متاح'}</span>
+                            <div className="faq-editor-actions">
+                              <button
+                                type="button"
+                                className="order-view"
+                                disabled={index === 0}
+                                onClick={() => moveCollectionProduct(productId, -1)}
+                              >
+                                أعلى
+                              </button>
+                              <button
+                                type="button"
+                                className="order-view"
+                                disabled={index === collectionItemsDraft.length - 1}
+                                onClick={() => moveCollectionProduct(productId, 1)}
+                              >
+                                أسفل
+                              </button>
+                              <button
+                                type="button"
+                                className="order-view"
+                                onClick={() => removeCollectionProduct(productId)}
+                              >
+                                إزالة
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="admin-empty">لم تُختَر منتجات بعد.</p>
+                  )}
+                </fieldset>
+                <button className="button dark full" disabled={collectionBusy}>
+                  {collectionBusy ? 'جارٍ الحفظ...' : 'حفظ المجموعة'} <Check size={17} />
+                </button>
+              </form>
+            </div>
+          </div>
         )}
 
         {editingCategory && (
@@ -5765,6 +8966,91 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           </div>
         )}
 
+        {priceDialogOpen && (
+          <div
+            className="modal-scrim"
+            onMouseDown={() => {
+              if (!priceBusy) setPriceDialogOpen(false);
+            }}
+            role="presentation"
+          >
+            <div
+              className="admin-product-modal price-adjust-modal"
+              ref={priceDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="price-adjust-title"
+              data-lenis-prevent
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <button
+                className="modal-close icon-btn"
+                aria-label="إغلاق"
+                disabled={priceBusy}
+                onClick={() => setPriceDialogOpen(false)}
+              >
+                <X size={20} />
+              </button>
+              <h2 id="price-adjust-title">تعديل الأسعار بنسبة</h2>
+              <p className="price-adjust-count">
+                سيُطبَّق التعديل على {formatCount(priceDialogProducts.length)} منتج محدد.
+              </p>
+              <div className="form-row">
+                <label>
+                  نوع التعديل
+                  <select
+                    value={priceDirection}
+                    onChange={(e) => setPriceDirection(e.target.value as 'increase' | 'decrease')}
+                  >
+                    <option value="increase">زيادة</option>
+                    <option value="decrease">نقصان</option>
+                  </select>
+                </label>
+                <label>
+                  النسبة (%)
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    step="1"
+                    inputMode="numeric"
+                    value={pricePercent}
+                    onChange={(e) => setPricePercent(e.target.value)}
+                  />
+                </label>
+              </div>
+              {pricePercentValid && priceDialogProducts.length > 0 && (
+                <div className="price-adjust-preview">
+                  <b>
+                    معاينة أول {formatCount(Math.min(3, priceDialogProducts.length))}{' '}
+                    {priceDialogProducts.length === 1 ? 'منتج' : 'منتجات'}
+                  </b>
+                  {priceDialogProducts.slice(0, 3).map((product) => (
+                    <div className="price-adjust-row" key={product.id}>
+                      <span>{product.name}</span>
+                      <span className="price-adjust-old">{formatIQD(product.price_iqd)}</span>
+                      <b>
+                        {formatIQD(adjustedPrice(product.price_iqd, priceDirection, parsedPricePercent))}
+                      </b>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="cost-margin-note">
+                يُقرَّب السعر الجديد إلى أقرب 250 د.ع وبحد أدنى 1000 د.ع، ولا تتغير التكلفة ولا المخزون ولا سعر المقارنة.
+              </p>
+              <button
+                type="button"
+                className="button dark full"
+                disabled={priceBusy || !pricePercentValid || !priceDialogProducts.length}
+                onClick={() => void applyBulkPriceChange()}
+              >
+                {priceBusy ? 'جارٍ التعديل...' : 'تطبيق التعديل'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {editing && (
           <div className="modal-scrim" onMouseDown={() => setEditing(null)} role="presentation">
             <div
@@ -5786,6 +9072,25 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <label>السعر (د.ع)<input name="price" type="number" min="0" required defaultValue={editing.price_iqd} /></label>
                   <label>المخزون<input name="stock" type="number" min="0" required defaultValue={editing.stock_quantity} /></label>
                 </div>
+                <label>
+                  التكلفة (د.ع) — اختياري
+                  <input
+                    name="cost"
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    defaultValue={editing.cost_iqd ?? ''}
+                    placeholder="تكلفة القطعة من المورد"
+                  />
+                  <small className="cost-margin-note">
+                    {editing.cost_iqd !== null &&
+                    editing.cost_iqd !== undefined &&
+                    editing.price_iqd > 0
+                      ? `الهامش الحالي: ${formatIQD(editing.price_iqd - editing.cost_iqd)} (${Math.round(((editing.price_iqd - editing.cost_iqd) / editing.price_iqd) * 100)}%)`
+                      : 'تُستخدم التكلفة لحساب هامش الربح في التقارير فقط ولا تظهر للعميلات.'}
+                  </small>
+                </label>
                 <div className="form-row">
                   <label>
                     التصنيف
@@ -5817,6 +9122,66 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                     />
                   </label>
                 </div>
+                <div className="variant-editor">
+                  <b>خيارات المنتج (المقاس، الوزن، اللون...)</b>
+                  <span className="variant-editor-note">
+                    لكل خيار مخزونه الخاص وسعره الاختياري. المنتجات التي لها أكثر من خيار يظهر للعميلة زر
+                    اختيار الخيار قبل الإضافة إلى الحقيبة، ومجموع المخزون يُحسب تلقائياً من الخيارات.
+                  </span>
+                  {editingVariants.map((row, index) => (
+                    <div className="variant-editor-row" key={row.id || `new-${index}`}>
+                      <label>
+                        اسم الخيار
+                        <input
+                          value={row.label}
+                          maxLength={60}
+                          onChange={(e) => updateVariantRow(index, { label: e.target.value })}
+                          placeholder="مثال: 16 أو 18 سم"
+                        />
+                      </label>
+                      <label>
+                        السعر (اختياري)
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          inputMode="numeric"
+                          value={row.price}
+                          onChange={(e) => updateVariantRow(index, { price: e.target.value })}
+                          placeholder="سعر المنتج"
+                        />
+                      </label>
+                      <label>
+                        المخزون
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          inputMode="numeric"
+                          value={row.stock}
+                          onChange={(e) => updateVariantRow(index, { stock: e.target.value })}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="order-view"
+                        aria-label={`حذف الخيار ${index + 1}`}
+                        onClick={() => removeVariantRow(index)}
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="button outline"
+                    onClick={() =>
+                      setEditingVariants((rows) => [...rows, { label: '', price: '', stock: '0' }])
+                    }
+                  >
+                    إضافة خيار
+                  </button>
+                </div>
                 <label className="upload-images">
                   صور المنتج
                   <input
@@ -5834,10 +9199,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                         const urls: string[] = [];
                         for (const file of files) {
                           if (file.size > 8 * 1024 * 1024) throw new Error('الحد الأقصى لحجم الصورة 8 ميغابايت.');
-                          const path = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`;
+                          const upload = await compressImageFile(file);
+                          const path = `${crypto.randomUUID()}-${upload.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`;
                           const { error } = await supabase.storage
                             .from('product-images')
-                            .upload(path, file, { upsert: false, contentType: file.type });
+                            .upload(path, upload, { upsert: false, contentType: upload.type });
                           if (error) throw error;
                           urls.push(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl);
                         }
@@ -5901,6 +9267,39 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           </div>
         )}
       </main>
+      {tab === 'products' &&
+        catalogProducts.length > 0 &&
+        createPortal(
+          <div className="catalog-print" dir="rtl">
+            <header className="catalog-head">
+              <div>
+                <img src={settings.logo_url || '/at-silver-logo.png'} alt={settings.store_name || 'AT SILVER'} />
+                <h1>{settings.store_name || 'AT SILVER'}</h1>
+              </div>
+              <div className="catalog-meta">
+                <h2>كتالوج المنتجات</h2>
+                <p>تاريخ الطباعة: {new Date().toLocaleDateString('ar-IQ')}</p>
+                <p>عدد القطع: {formatCount(catalogProducts.length)}</p>
+              </div>
+            </header>
+            <div className="catalog-grid">
+              {catalogProducts.map((p) => (
+                <article className="catalog-card" key={p.id}>
+                  <img src={imageUrl(p)} alt="" />
+                  <h3>{p.name}</h3>
+                  <p className="catalog-category">
+                    {p.category?.name || categories.find((c) => c.id === p.category_id)?.name || ''}
+                  </p>
+                  <p className="catalog-sku" dir="ltr">{p.sku}</p>
+                  <p className="catalog-price">
+                    {settings.show_prices === true ? formatIQD(p.price_iqd) : PRICE_ON_REQUEST}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -6097,11 +9496,13 @@ function OrderTable({
   orders,
   onStatus,
   onOrderUpdated,
+  onPaymentUpdated,
   storeSettings,
 }: {
   orders: any[];
   onStatus: (id: string, status: string) => void;
   onOrderUpdated?: (id: string, admin_note: string | null) => void;
+  onPaymentUpdated?: (id: string, payment_status: string) => void;
   storeSettings?: StoreSettings | null;
 }) {
   const labels = ORDER_STATUS;
@@ -6110,6 +9511,7 @@ function OrderTable({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [govFilter, setGovFilter] = useState('all');
+  const [paymentFilter, setPaymentFilter] = useState('all');
   const [dateOrder, setDateOrder] = useState<'newest' | 'oldest'>('newest');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -6128,11 +9530,23 @@ function OrderTable({
   const orderGovernorates = Array.from(
     new Set(orders.map((o) => String(o.governorate || '').trim()).filter(Boolean)),
   ).sort((a, b) => a.localeCompare(b, 'ar-IQ'));
+  const paymentStatusLabel = (order: any) =>
+    order.payment_status === 'paid'
+      ? 'مدفوع'
+      : order.payment_status === 'pending_transfer'
+        ? 'بانتظار تأكيد التحويل'
+        : 'عند الاستلام';
   const visible = orders
     .filter(
       (o) =>
         (statusFilter === 'all' || o.status === statusFilter) &&
         (govFilter === 'all' || String(o.governorate || '').trim() === govFilter) &&
+        (paymentFilter === 'all' ||
+          (paymentFilter === 'paid' && o.payment_status === 'paid') ||
+          (paymentFilter === 'pending_transfer' && o.payment_status === 'pending_transfer') ||
+          (paymentFilter === 'unpaid' &&
+            o.payment_status !== 'paid' &&
+            o.payment_status !== 'pending_transfer')) &&
         matchesDateRange(o.created_at) &&
         (!query || `${o.order_number} ${o.customer_name} ${o.phone}`.toLowerCase().includes(query.toLowerCase())),
     )
@@ -6144,7 +9558,7 @@ function OrderTable({
   const exportCsv = () => {
     const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
-      ['رقم الطلب', 'اسم العميلة', 'الهاتف', 'المحافظة', 'الإجمالي', 'الحالة', 'التاريخ'],
+      ['رقم الطلب', 'اسم العميلة', 'الهاتف', 'المحافظة', 'الإجمالي', 'الحالة', 'حالة الدفع', 'التاريخ'],
       ...visible.map((o) => [
         o.order_number,
         o.customer_name,
@@ -6152,6 +9566,7 @@ function OrderTable({
         o.governorate,
         Number(o.total_iqd),
         labels[o.status]?.label || o.status,
+        paymentStatusLabel(o),
         o.created_at,
       ]),
     ];
@@ -6197,6 +9612,24 @@ function OrderTable({
           disabled={govFilter === 'all'}
         >
           مسح المحافظة
+        </button>
+        <select
+          aria-label="تصفية حسب حالة الدفع"
+          value={paymentFilter}
+          onChange={(e) => setPaymentFilter(e.target.value)}
+        >
+          <option value="all">كل حالات الدفع</option>
+          <option value="paid">مدفوع</option>
+          <option value="pending_transfer">بانتظار تأكيد التحويل</option>
+          <option value="unpaid">عند الاستلام</option>
+        </select>
+        <button
+          type="button"
+          className="order-view order-payment-clear"
+          onClick={() => setPaymentFilter('all')}
+          disabled={paymentFilter === 'all'}
+        >
+          مسح حالة الدفع
         </button>
         <select
           aria-label="ترتيب حسب التاريخ"
@@ -6273,6 +9706,7 @@ function OrderTable({
           order={detail}
           onClose={() => setDetail(null)}
           onOrderUpdated={onOrderUpdated}
+          onPaymentUpdated={onPaymentUpdated}
           storeSettings={storeSettings}
         />
       )}
@@ -6284,11 +9718,13 @@ function OrderDetailModal({
   order,
   onClose,
   onOrderUpdated,
+  onPaymentUpdated,
   storeSettings,
 }: {
   order: any;
   onClose: () => void;
   onOrderUpdated?: (id: string, admin_note: string | null) => void;
+  onPaymentUpdated?: (id: string, payment_status: string) => void;
   storeSettings?: StoreSettings | null;
 }) {
   const labels = ORDER_STATUS;
@@ -6299,6 +9735,9 @@ function OrderDetailModal({
   const [noteDraft, setNoteDraft] = useState(order.admin_note || '');
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteMessage, setNoteMessage] = useState('');
+  const [paymentStatus, setPaymentStatus] = useState<string>(order.payment_status || 'unpaid');
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
   const detailRef = useRef<HTMLDivElement>(null);
   const waCustomerLink = (includeUpdates: boolean) => {
     const digits = String(order.phone || '').replace(/\D/g, '');
@@ -6307,6 +9746,42 @@ function OrderDetailModal({
     const text = includeUpdates
       ? `مرحباً ${order.customer_name}،\nتحديث بخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nالحالة الحالية: ${labels[order.status]?.label || order.status}.\nتتبّعي طلبك: ${trackLink}`
       : `مرحباً ${order.customer_name}،\nبخصوص طلبك رقم ${order.order_number} من ${invoiceStoreName}.\nيمكنك متابعة حالته في أي وقت من هذا الرابط: ${trackLink}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+  const waTrackLink = () => {
+    const digits = String(order.phone || '').replace(/\D/g, '');
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const trackLink = `${window.location.origin}/track?order=${encodeURIComponent(order.order_number)}&phone=${encodeURIComponent(order.phone || '')}`;
+    const text = `مرحباً ${order.customer_name}،\nيمكنك تتبّع طلبك رقم ${order.order_number} من ${invoiceStoreName} عبر هذا الرابط:\n${trackLink}`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+  const waReviewRequestLink = () => {
+    const digits = String(order.phone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    const intl = digits.startsWith('964') ? digits : `964${digits.replace(/^0/, '')}`;
+    const items = Array.isArray(order.order_items) ? order.order_items : [];
+    const uniqueProducts = new Map<string, { name: string; slug: string }>();
+    for (const item of items) {
+      const key = String(item.product_id || item.product_name || '');
+      if (!key) continue;
+      uniqueProducts.set(key, {
+        name: item.product_name || item.products?.name || 'القطعة',
+        slug: String(item.products?.slug || ''),
+      });
+    }
+    const productList = Array.from(uniqueProducts.values());
+    const single = productList.length === 1 ? productList[0] : null;
+    const targetLink = single?.slug
+      ? `${window.location.origin}/?product=${encodeURIComponent(single.slug)}`
+      : `${window.location.origin}/reviews`;
+    const itemsText = productList.length
+      ? `القطع التي اشتريتها:\n${productList.map((item) => `• ${item.name}`).join('\n')}\n\n`
+      : '';
+    const text =
+      `مرحباً ${order.customer_name}،\n` +
+      `شكراً لثقتك بـ ${invoiceStoreName}. نتمنى أن تكون قطعك قد أعجبتك.\n` +
+      `${itemsText}` +
+      `يسعدنا أن تشاركينا تقييمك عبر هذا الرابط:\n${targetLink}`;
     return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
   };
 
@@ -6345,9 +9820,40 @@ function OrderDetailModal({
   };
 
   const paymentLabel =
-    !order.payment_method || order.payment_method === 'cod'
-      ? 'الدفع عند الاستلام'
-      : String(order.payment_method);
+    order.payment_method === 'transfer' ? 'تحويل مسبق' : 'الدفع عند الاستلام';
+  const paymentStatusLabel = (status: string) =>
+    status === 'paid'
+      ? 'مدفوع'
+      : status === 'pending_transfer'
+        ? 'بانتظار تأكيد التحويل'
+        : order.payment_method === 'transfer'
+          ? 'بانتظار الدفع'
+          : 'عند الاستلام';
+  const confirmPayment = async () => {
+    if (!supabase || paymentBusy) return;
+    setPaymentBusy(true);
+    setPaymentError('');
+    const now = new Date().toISOString();
+    const { error } = await supabase
+      .from('orders')
+      .update({ payment_status: 'paid', paid_confirmed_at: now, updated_at: now })
+      .eq('id', order.id);
+    setPaymentBusy(false);
+    if (error) {
+      setPaymentError('تعذر تأكيد استلام المبلغ. حاولي مرة أخرى.');
+      return;
+    }
+    setPaymentStatus('paid');
+    onPaymentUpdated?.(order.id, 'paid');
+    supabase
+      .rpc('log_admin_event', {
+        p_action: 'payment_confirmed',
+        p_entity: 'order',
+        p_entity_id: order.id,
+        p_details: { order_number: order.order_number },
+      })
+      .then(() => undefined, () => undefined);
+  };
   const printDocument = (mode: 'invoice' | 'label' | 'packing') => {
     document.body.dataset.printMode = mode;
     window.print();
@@ -6379,6 +9885,8 @@ function OrderDetailModal({
             <div><span>الهاتف</span><b dir="ltr">{order.phone}</b></div>
             <div className="wide"><span>العنوان</span><b>{order.governorate}، {order.city}، {order.address}</b></div>
             <div><span>تغليف الهدية</span><b>{order.gift_wrap ? 'نعم' : 'لا'}</b></div>
+            <div><span>طريقة الدفع</span><b>{paymentLabel}</b></div>
+            <div><span>حالة الدفع</span><b>{paymentStatusLabel(paymentStatus)}</b></div>
             {order.gift_wrap && order.gift_message ? (
               <div className="wide"><span>رسالة البطاقة</span><b>{order.gift_message}</b></div>
             ) : null}
@@ -6413,13 +9921,16 @@ function OrderDetailModal({
           <h3>القطع</h3>
           {(order.order_items || []).map((item: any) => (
             <div className="detail-line" key={item.id}>
-              <span>{item.product_name} × {formatCount(Number(item.quantity))}</span>
+              <span>
+                {item.product_name}
+                {item.variant_label ? ` — ${item.variant_label}` : ''} × {formatCount(Number(item.quantity))}
+              </span>
               <b>{formatIQD(Number(item.line_total_iqd))}</b>
             </div>
           ))}
           {Number(order.discount_iqd) > 0 && (
             <div className="detail-line">
-              <span>الخصم{order.coupon_code ? ` (${order.coupon_code})` : ''}</span>
+              <span>الخصم</span>
               <b>-{formatIQD(Number(order.discount_iqd))}</b>
             </div>
           )}
@@ -6433,6 +9944,51 @@ function OrderDetailModal({
             <span>الإجمالي، {labels[order.status]?.label || order.status}</span>
             <b>{formatIQD(Number(order.total_iqd))}</b>
           </div>
+          {order.payment_method === 'transfer' && (
+            <div className="order-payment-box">
+              <h3>الدفع المسبق</h3>
+              {order.payment_receipt_url ? (
+                <a
+                  className="order-receipt-link"
+                  href={order.payment_receipt_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <img
+                    src={order.payment_receipt_url}
+                    alt="صورة إيصال التحويل"
+                    loading="lazy"
+                    decoding="async"
+                    width={180}
+                    height={240}
+                  />
+                  <span>فتح صورة الإيصال</span>
+                </a>
+              ) : (
+                <p className="admin-empty">لم تُرفع صورة إيصال لهذا الطلب.</p>
+              )}
+              {paymentStatus === 'paid' ? (
+                <p className="order-payment-paid" role="status">
+                  <CheckCircle2 size={16} /> تم تأكيد استلام المبلغ
+                  {order.paid_confirmed_at
+                    ? ` — ${new Date(order.paid_confirmed_at).toLocaleString('ar-IQ')}`
+                    : ''}
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="button dark full"
+                  disabled={paymentBusy}
+                  onClick={confirmPayment}
+                >
+                  {paymentBusy ? 'جارٍ التأكيد...' : 'تأكيد استلام المبلغ'}
+                </button>
+              )}
+              {paymentError && (
+                <p className="field-error" role="alert">{paymentError}</p>
+              )}
+            </div>
+          )}
           <p className="detail-notify" role="status">
             {detailNotify === false
               ? 'العميلة فضّلت عدم تلقي تذكير واتساب بالحالة — الرسالة أدناه مختصرة.'
@@ -6469,6 +10025,26 @@ function OrderDetailModal({
           >
             <MessageCircle size={16} /> رسالة واتساب للعميلة
           </a>
+          {order.phone ? (
+            <a
+              className="button outline full order-wa-btn order-track-wa-btn"
+              href={waTrackLink()}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageCircle size={16} /> إرسال رابط التتبع
+            </a>
+          ) : null}
+          {order.status === 'delivered' && order.phone ? (
+            <a
+              className="button outline full order-wa-btn order-review-wa-btn"
+              href={waReviewRequestLink()}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageCircle size={16} /> طلب التقييم عبر واتساب
+            </a>
+          ) : null}
           <h3>سجل الحالة</h3>
           <div className="history-list">
             {(order.order_status_history || [])
@@ -6524,7 +10100,10 @@ function OrderDetailModal({
               <tbody>
                 {(order.order_items || []).map((item: any) => (
                   <tr key={item.id}>
-                    <td>{item.product_name}</td>
+                    <td>
+                      {item.product_name}
+                      {item.variant_label ? ` — ${item.variant_label}` : ''}
+                    </td>
                     <td>{formatCount(Number(item.quantity))}</td>
                     <td>{formatIQD(Number(item.unit_price_iqd))}</td>
                     <td>{formatIQD(Number(item.line_total_iqd))}</td>
@@ -6537,7 +10116,7 @@ function OrderDetailModal({
             <div><span>المجموع الفرعي</span><b>{formatIQD(Number(order.subtotal_iqd))}</b></div>
             {Number(order.discount_iqd) > 0 && (
               <div>
-                <span>الخصم{order.coupon_code ? ` (${order.coupon_code})` : ''}</span>
+                <span>الخصم</span>
                 <b>-{formatIQD(Number(order.discount_iqd))}</b>
               </div>
             )}
@@ -6569,7 +10148,10 @@ function OrderDetailModal({
               </section>
               <footer className="shipping-label-pay">
                 <div><span>طريقة الدفع</span><b>{paymentLabel}</b></div>
-                <div><span>مبلغ الدفع عند الاستلام</span><b>{formatIQD(Number(order.total_iqd))}</b></div>
+                <div>
+                  <span>{order.payment_method === 'transfer' ? 'المبلغ المحوَّل مسبقاً' : 'مبلغ الدفع عند الاستلام'}</span>
+                  <b>{formatIQD(Number(order.total_iqd))}</b>
+                </div>
               </footer>
             </div>
           </div>
@@ -6601,7 +10183,10 @@ function OrderDetailModal({
                   <tbody>
                     {(order.order_items || []).map((item: any) => (
                       <tr key={item.id}>
-                        <td>{item.product_name}</td>
+                        <td>
+                          {item.product_name}
+                          {item.variant_label ? ` — ${item.variant_label}` : ''}
+                        </td>
                         <td>{formatCount(Number(item.quantity))}</td>
                       </tr>
                     ))}
@@ -6633,11 +10218,15 @@ function OrderDetailModal({
 function OrderTracking({
   initialNumber,
   initialPhone,
+  storeName,
+  storePhone,
   onClose,
   onReorder,
 }: {
   initialNumber: string;
   initialPhone: string;
+  storeName: string;
+  storePhone: string;
   onClose: () => void;
   onReorder: (items: OrderItemRef[]) => void;
 }) {
@@ -6687,8 +10276,7 @@ function OrderTracking({
       }
       const tracked = data as TrackResult;
       setResult({
-        order_number: tracked.order_number,
-        status: tracked.status,
+        ...tracked,
         history: Array.isArray(tracked.history) ? tracked.history : [],
         items: Array.isArray(tracked.items) ? tracked.items : [],
       });
@@ -6773,6 +10361,7 @@ function OrderTracking({
                 <RotateCcw size={16} aria-hidden="true" /> إعادة الطلب
               </button>
             )}
+            <OrderReceipt data={result} storeName={storeName} storePhone={storePhone} />
             <h3>سجل الحالات</h3>
             {result.history.length ? (
               <div className="history-list">
@@ -6821,17 +10410,32 @@ function CareView({ waLink }: { waLink: (text: string) => string }) {
   );
 }
 
-function FaqView({ waLink }: { waLink: (text: string) => string }) {
+function FaqView({
+  waLink,
+  custom,
+}: {
+  waLink: (text: string) => string;
+  custom?: { question: string; answer: string }[] | null;
+}) {
   const [openIds, setOpenIds] = useState<string[]>([]);
   const toggle = (id: string) =>
     setOpenIds((ids) => (ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]));
+  const savedItems = (custom || [])
+    .map((item) => ({
+      question: String(item?.question || '').trim(),
+      answer: String(item?.answer || '').trim(),
+    }))
+    .filter((item) => item.question && item.answer);
+  const items = savedItems.length
+    ? savedItems.map((item, index) => ({ ...item, id: `faq-${index}` }))
+    : faqItems;
   return (
     <section className="faq-page" aria-labelledby="faq-title">
       <div className="faq-head">
         <h1 id="faq-title">الأسئلة الشائعة</h1>
       </div>
       <div className="faq-list">
-        {faqItems.map((item) => {
+        {items.map((item) => {
           const isOpen = openIds.includes(item.id);
           return (
             <article key={item.id} className={`faq-card ${isOpen ? 'is-open' : ''}`}>
@@ -6874,9 +10478,17 @@ function FaqView({ waLink }: { waLink: (text: string) => string }) {
   );
 }
 
-function PoliciesView({ waLink }: { waLink: (text: string) => string }) {
+function PoliciesView({
+  waLink,
+  custom,
+}: {
+  waLink: (text: string) => string;
+  custom?: Record<string, string> | null;
+}) {
   const [active, setActive] = useState(policyTabs[0].id);
   const current = policyTabs.find((tab) => tab.id === active) || policyTabs[0];
+  const customText =
+    custom && typeof custom[current.id] === 'string' ? custom[current.id].trim() : '';
   return (
     <section className="policies-page" aria-labelledby="policies-title">
       <div className="policies-head">
@@ -6906,14 +10518,25 @@ function PoliciesView({ waLink }: { waLink: (text: string) => string }) {
         tabIndex={0}
       >
         <h2>{current.title}</h2>
-        {current.blocks.map((block, index) => (
-          <section className="policy-block" key={`${current.id}-${index}`}>
-            {block.heading ? <h3>{block.heading}</h3> : null}
-            {block.paragraphs.map((paragraph, paragraphIndex) => (
-              <p key={paragraphIndex}>{paragraph}</p>
-            ))}
+        {customText ? (
+          <section className="policy-block">
+            {customText
+              .split(/\n+/)
+              .filter((line) => line.trim())
+              .map((line, index) => (
+                <p key={index}>{line}</p>
+              ))}
           </section>
-        ))}
+        ) : (
+          current.blocks.map((block, index) => (
+            <section className="policy-block" key={`${current.id}-${index}`}>
+              {block.heading ? <h3>{block.heading}</h3> : null}
+              {block.paragraphs.map((paragraph, paragraphIndex) => (
+                <p key={paragraphIndex}>{paragraph}</p>
+              ))}
+            </section>
+          ))
+        )}
       </article>
       <div className="policies-contact">
         <a
@@ -6948,7 +10571,7 @@ function FavoritesView({
   loading: boolean;
   onFav: (id: string) => void;
   onOpen: (product: Product) => void;
-  onAdd: (product: Product) => void;
+  onAdd: (product: Product, qty?: number, variant?: ProductVariant | null) => void;
   onAddAll: () => void;
   onShop: () => void;
   waLink: (text: string) => string;
@@ -7033,7 +10656,7 @@ function FavoritesView({
                 onFav={() => onFav(p.id)}
                 onCompare={() => onCompare(p.id)}
                 onOpen={() => onOpen(p)}
-                onAdd={() => onAdd(p)}
+                onAdd={(variant) => onAdd(p, 1, variant)}
               />
             ))}
           </div>

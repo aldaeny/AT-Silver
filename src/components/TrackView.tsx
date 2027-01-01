@@ -3,8 +3,17 @@ import { RotateCcw } from 'lucide-react';
 import { ORDER_STATUS, type OrderItemRef, type TrackResult } from '../types';
 import { supabase } from '../lib/supabase';
 import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
+import OrderReceipt from './OrderReceipt';
 
-export default function TrackView({ onReorder }: { onReorder: (items: OrderItemRef[]) => void }) {
+export default function TrackView({
+  onReorder,
+  storeName,
+  storePhone,
+}: {
+  onReorder: (items: OrderItemRef[]) => void;
+  storeName: string;
+  storePhone: string;
+}) {
   const params = new URLSearchParams(window.location.search);
   const [orderNumber, setOrderNumber] = useState(() => params.get('order') || '');
   const [phone, setPhone] = useState(() => params.get('phone') || '');
@@ -49,8 +58,7 @@ export default function TrackView({ onReorder }: { onReorder: (items: OrderItemR
       }
       const tracked = data as TrackResult;
       setResult({
-        order_number: tracked.order_number,
-        status: tracked.status,
+        ...tracked,
         history: Array.isArray(tracked.history) ? tracked.history : [],
         items: Array.isArray(tracked.items) ? tracked.items : [],
       });
@@ -121,6 +129,26 @@ export default function TrackView({ onReorder }: { onReorder: (items: OrderItemR
                 {ORDER_STATUS[result.status]?.label || result.status}
               </b>
             </div>
+            {result.payment_status && (
+              <div className="track-current">
+                <span>حالة الدفع</span>
+                <b
+                  className={`track-status ${
+                    result.payment_status === 'paid'
+                      ? 'is-delivered'
+                      : result.payment_status === 'pending_transfer'
+                        ? 'is-new'
+                        : ''
+                  }`}
+                >
+                  {result.payment_status === 'paid'
+                    ? 'مدفوع'
+                    : result.payment_status === 'pending_transfer'
+                      ? 'بانتظار تأكيد التحويل'
+                      : 'الدفع عند الاستلام'}
+                </b>
+              </div>
+            )}
             {result.items && result.items.length > 0 && (
               <button
                 type="button"
@@ -130,6 +158,7 @@ export default function TrackView({ onReorder }: { onReorder: (items: OrderItemR
                 <RotateCcw size={16} aria-hidden="true" /> إعادة الطلب
               </button>
             )}
+            <OrderReceipt data={result} storeName={storeName} storePhone={storePhone} />
             <h3>سجل الحالات</h3>
             {result.history.length ? (
               <div className="history-list">

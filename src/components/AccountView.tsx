@@ -3,6 +3,7 @@ import { LogOut, Package, Pencil, CheckCircle2, MessageCircle, Heart, MapPin, Ro
 import { formatCount, formatIQD, pieceCount, pricesHiddenNow, type Product } from '../data';
 import { ORDER_STATUS, type OrderItemRef } from '../types';
 import { supabase } from '../lib/supabase';
+import type { ProductVariant } from '../lib/variants';
 import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
 import ProductCard, { formatStars, type RatingStat } from './ProductCard';
 import AddressesView from './AddressesView';
@@ -48,6 +49,8 @@ type CustomerOrder = {
   id: string;
   order_number: string;
   status: string;
+  payment_method?: string | null;
+  payment_status?: string | null;
   total_iqd: number | string;
   created_at: string;
   governorate?: string | null;
@@ -56,6 +59,7 @@ type CustomerOrder = {
     product_id?: string | null;
     product_name: string;
     quantity: number | string;
+    variant_label?: string | null;
     line_total_iqd: number | string;
   }[];
 };
@@ -67,7 +71,7 @@ interface AccountViewProps {
   ratings: Map<string, RatingStat>;
   onFavoritesReplace: (ids: string[]) => void;
   onOpen: (product: Product) => void;
-  onAdd: (product: Product, qty?: number) => void;
+  onAdd: (product: Product, qty?: number, variant?: ProductVariant | null) => void;
   onCompare: (id: string) => void;
   onReorder: (items: OrderItemRef[]) => void;
 }
@@ -784,6 +788,12 @@ export default function AccountView({
                       <span className={`account-status ${status ? `is-${o.status}` : ''}`}>
                         {status?.label || o.status}
                       </span>
+                      {o.payment_status === 'paid' && (
+                        <span className="account-status is-delivered">مدفوع</span>
+                      )}
+                      {o.payment_status === 'pending_transfer' && (
+                        <span className="account-status is-new">بانتظار تأكيد التحويل</span>
+                      )}
                       {returnReq && (
                         <span className={`account-status return-status is-${returnReq.status}`}>
                           {returnReq.request_type === 'exchange' ? 'استبدال' : 'استرجاع'}:{' '}
@@ -809,6 +819,7 @@ export default function AccountView({
                                   product_id: item.product_id ?? null,
                                   product_name: item.product_name,
                                   quantity: Number(item.quantity) || 1,
+                                  variant_label: item.variant_label ?? null,
                                 })),
                               )
                             }
@@ -853,10 +864,11 @@ export default function AccountView({
                     {isOpen && (
                       <div className="account-order-details">
                         {o.governorate ? <p>التوصيل إلى: {o.governorate}</p> : null}
-                        {(o.items || []).map((item) => (
-                          <div className="detail-line" key={item.product_name}>
+                        {(o.items || []).map((item, itemIndex) => (
+                          <div className="detail-line" key={`${item.product_name}-${item.variant_label || ''}-${itemIndex}`}>
                             <span>
-                              {item.product_name} × {item.quantity}
+                              {item.product_name}
+                              {item.variant_label ? ` — ${item.variant_label}` : ''} × {item.quantity}
                             </span>
                             {!pricesHiddenNow() && <b>{formatIQD(Number(item.line_total_iqd))}</b>}
                           </div>
@@ -900,7 +912,7 @@ export default function AccountView({
                   onFav={() => void removeAccountFav(p.id)}
                   onCompare={() => onCompare(p.id)}
                   onOpen={() => onOpen(p)}
-                  onAdd={() => onAdd(p)}
+                  onAdd={(variant) => onAdd(p, 1, variant)}
                 />
               ))}
             </div>

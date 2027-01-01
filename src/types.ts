@@ -1,8 +1,16 @@
 import { Product } from './data';
 
+export type CartVariant = {
+  id: string;
+  label: string;
+  price_iqd?: number | null;
+  stock_quantity: number;
+};
+
 export type CartLine = {
   product: Product;
   qty: number;
+  variant?: CartVariant | null;
 };
 
 export type Toast = {
@@ -19,6 +27,17 @@ export type StoreSettings = {
   free_shipping_threshold?: number;
   show_prices?: boolean;
   delivery_note?: string;
+  transfer_accounts?: string;
+  policies?: Record<string, string> | null;
+  store_closed?: boolean;
+  store_closed_message?: string | null;
+  story_title?: string | null;
+  story_text?: string | null;
+  story_image_url?: string | null;
+  faq?: { question: string; answer: string }[] | null;
+  hero_title?: string | null;
+  hero_lead?: string | null;
+  hero_image_url?: string | null;
   logo_url: string;
   homepage_banners: any[];
   store_name: string;
@@ -33,6 +52,9 @@ export type OrderItemRef = {
   product_id?: string | null;
   product_name: string;
   quantity: number;
+  variant_label?: string | null;
+  unit_price_iqd?: number | null;
+  line_total_iqd?: number | null;
 };
 
 export type CustomerAddress = {
@@ -51,24 +73,19 @@ export type TrackResult = {
   status: string;
   history: TrackHistoryEntry[];
   items?: OrderItemRef[];
-};
-
-export type Coupon = {
-  id: string;
-  code: string;
-  discount_type: 'percent' | 'amount';
-  discount_value: number;
-  expires_at: string | null;
-  starts_at?: string | null;
-  usage_limit: number | null;
-  min_order_iqd?: number | null;
-  max_discount_iqd?: number | null;
-  per_customer_limit?: number | null;
-  once_per_customer?: boolean;
-  first_order_only?: boolean;
-  used_count: number;
-  is_active: boolean;
+  payment_method?: string;
+  payment_status?: string;
   created_at?: string;
+  customer_name?: string | null;
+  phone?: string | null;
+  governorate?: string | null;
+  city?: string | null;
+  address?: string | null;
+  subtotal_iqd?: number | null;
+  discount_iqd?: number | null;
+  coupon_code?: string | null;
+  delivery_fee_iqd?: number | null;
+  total_iqd?: number | null;
 };
 
 export const ORDER_STATUS: Record<string, { label: string; bg: string; text: string }> = {

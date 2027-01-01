@@ -1,7 +1,8 @@
 import { formatIQD } from './lib/commerce.js';
+import type { ProductVariant } from './lib/variants';
 export { formatIQD };
 export type Category = {id:string;name:string;slug:string;sort_order?:number;is_active?:boolean;name_en?:string|null;description_ar?:string|null;description_en?:string|null;image_url?:string|null};
-export type Product = {id:string;name:string;slug:string;description:string;price_iqd:number;compare_at_iqd?:number|null;category_id:string;category?:Category;images:string[];stock_quantity:number;sku:string;weight_g?:number|null;size?:string|null;origin_verified:boolean;is_featured:boolean;is_new:boolean;is_active?:boolean;created_at?:string;img_pos?:string|null;img_zoom?:number|null};
+export type Product = {id:string;name:string;slug:string;description:string;price_iqd:number;compare_at_iqd?:number|null;category_id:string;category?:Category;images:string[];stock_quantity:number;sku:string;weight_g?:number|null;size?:string|null;origin_verified:boolean;is_featured:boolean;is_new:boolean;is_active?:boolean;created_at?:string;img_pos?:string|null;img_zoom?:number|null;variants?:ProductVariant[]|null;cost_iqd?:number|null};
 export let categories:Category[]=[
   {id:'rings',name:'الخواتم الفضية',name_en:'Silver Rings',slug:'rings'},
   {id:'necklaces',name:'السلاسل والقلائد',name_en:'Necklaces & Pendants',slug:'necklaces'},

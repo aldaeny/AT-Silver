@@ -8,6 +8,7 @@ import {
 } from '../data';
 import { supabase } from '../lib/supabase';
 import { isIraqiPhone, normalizeIraqiPhone } from '../lib/commerce.js';
+import { activeVariants, type ProductVariant } from '../lib/variants';
 import { formatStars, formatAvg, imgFocusStyle, type RatingStat } from './ProductCard';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -41,7 +42,7 @@ export default function ProductModal({
   products: Product[];
   onSelect: (p: Product) => void;
   onClose: () => void;
-  onAdd: (p: Product, q?: number) => void;
+  onAdd: (p: Product, q?: number, variant?: ProductVariant | null) => void;
   favorite: boolean;
   onFav: () => void;
   compared: boolean;
@@ -53,6 +54,12 @@ export default function ProductModal({
   onCare: () => void;
 }) {
   const [qty, setQty] = useState(1);
+  const [variantId, setVariantId] = useState<string | null>(null);
+  const [variantAlertFor, setVariantAlertFor] = useState<string | null>(null);
+  const [variantAlertPhone, setVariantAlertPhone] = useState('');
+  const [variantAlertLoading, setVariantAlertLoading] = useState(false);
+  const [variantAlertError, setVariantAlertError] = useState('');
+  const [variantAlertDone, setVariantAlertDone] = useState<string[]>([]);
   const [zoom, setZoom] = useState(false);
   const [photo, setPhoto] = useState(0);
   const [alertPhone, setAlertPhone] = useState('');
@@ -73,6 +80,12 @@ export default function ProductModal({
   const fullscreenRef = useRef<HTMLDivElement>(null);
   const category = categories.find((c) => c.id === p.category_id);
   const images = p.images?.length ? p.images : [imageUrl(p)];
+  const variants = activeVariants(p);
+  const outOfStockVariants = variants.filter((variant) => variant.stock_quantity < 1);
+  const selectedVariant = variants.find((variant) => variant.id === variantId) || null;
+  const needsVariant = variants.length > 0;
+  const effectivePrice = selectedVariant?.price_iqd ?? p.price_iqd;
+  const effectiveStock = selectedVariant ? selectedVariant.stock_quantity : p.stock_quantity;
 
   useFocusTrap(true, modalRef, onClose, '.modal-close');
   useFocusTrap(fullscreen, fullscreenRef, () => setFullscreen(false), '.photo-full-close');
@@ -154,6 +167,54 @@ export default function ProductModal({
         Number(b.is_featured) - Number(a.is_featured),
     )
     .slice(0, 4);
+  const pairings = products
+    .filter(
+      (x) =>
+        x.id !== p.id &&
+        x.category_id !== p.category_id &&
+        x.stock_quantity > 0 &&
+        Math.abs(x.price_iqd - p.price_iqd) <= p.price_iqd * 0.4,
+    )
+    .sort(
+      (a, b) =>
+        Number(b.is_featured) - Number(a.is_featured) ||
+        Math.abs(a.price_iqd - p.price_iqd) - Math.abs(b.price_iqd - p.price_iqd),
+    )
+    .slice(0, 4);
+
+  const submitVariantAlert = async (e: FormEvent, variant: ProductVariant) => {
+    e.preventDefault();
+    if (variantAlertLoading) return;
+    const cleanPhone = normalizeIraqiPhone(variantAlertPhone);
+    if (!isIraqiPhone(cleanPhone)) {
+      setVariantAlertError('أدخلي رقم هاتف عراقي صحيح يبدأ بـ 07.');
+      return;
+    }
+    if (!supabase) {
+      setVariantAlertError('إشعار التوفر يحتاج إعداد Supabase.');
+      return;
+    }
+    setVariantAlertLoading(true);
+    setVariantAlertError('');
+    try {
+      const { error } = await supabase.from('stock_alerts').insert({
+        product_id: p.id,
+        phone: cleanPhone,
+        variant_label: variant.label,
+      });
+      if (error && error.code !== '23505') {
+        setVariantAlertError(error.message || 'تعذر حفظ الطلب. حاولي مرة أخرى.');
+        return;
+      }
+      setVariantAlertDone((list) => [...list, variant.label]);
+      setVariantAlertFor(null);
+      setVariantAlertPhone('');
+    } catch (err) {
+      setVariantAlertError(err instanceof Error ? err.message : 'تعذر حفظ الطلب. حاولي مرة أخرى.');
+    } finally {
+      setVariantAlertLoading(false);
+    }
+  };
 
   const submitStockAlert = async (e: FormEvent) => {
     e.preventDefault();
@@ -277,6 +338,7 @@ export default function ProductModal({
               className={isStoryImage(images[photo] || imageUrl(p)) ? 'story-fit' : undefined}
               src={images[photo] || imageUrl(p)}
               alt={p.name}
+              decoding="async"
               width={900}
               height={1200}
               style={imgFocusStyle(p)}
@@ -314,6 +376,8 @@ export default function ProductModal({
                     className={isStoryImage(img) ? 'story-fit' : undefined}
                     src={img}
                     alt=""
+                    loading="lazy"
+                    decoding="async"
                     width={900}
                     height={1200}
                     style={imgFocusStyle(p)}
@@ -336,16 +400,94 @@ export default function ProductModal({
           )}
           <div className="modal-price">
             {pricesHiddenNow() ? (
-              <span className="price-on-request">{formatStorePrice(p.price_iqd)}</span>
+              <span className="price-on-request">{formatStorePrice(effectivePrice)}</span>
             ) : (
               <>
-                <span>{formatIQD(p.price_iqd)}</span>
+                <span>{formatIQD(effectivePrice)}</span>
                 {p.compare_at_iqd ? <del>{formatIQD(p.compare_at_iqd)}</del> : null}
               </>
             )}
           </div>
           {p.stock_quantity > 0 && p.stock_quantity <= 3 && (
             <p className="low-stock-note">بقي {formatCount(p.stock_quantity)} فقط</p>
+          )}
+          {needsVariant && (
+            <div className="variant-picker">
+              <span className="variant-picker-label">
+                {selectedVariant ? `الخيار المختار: ${selectedVariant.label}` : 'اختاري الخيار'}
+              </span>
+              <div className="variant-options" role="group" aria-label="خيارات القطعة">
+                {variants.map((variant) => (
+                  <button
+                    key={variant.id}
+                    type="button"
+                    className={`variant-option ${variantId === variant.id ? 'is-active' : ''}`}
+                    aria-pressed={variantId === variant.id}
+                    disabled={variant.stock_quantity < 1}
+                    onClick={() => {
+                      setVariantId(variant.id);
+                      setQty(1);
+                    }}
+                  >
+                    {variant.label}
+                    {variant.stock_quantity < 1 ? ' — نفد' : ''}
+                  </button>
+                ))}
+              </div>
+              {outOfStockVariants.length > 0 && (
+                <div className="variant-alerts">
+                  {outOfStockVariants.map((variant) => (
+                    <div className="variant-alert-row" key={variant.id}>
+                      {variantAlertDone.includes(variant.label) ? (
+                        <span className="stock-alert-done" role="status">
+                          <CheckCircle2 size={15} /> سنعلمك عند توفر {variant.label}
+                        </span>
+                      ) : variantAlertFor === variant.id ? (
+                        <form
+                          className="variant-alert-form"
+                          onSubmit={(e) => submitVariantAlert(e, variant)}
+                        >
+                          <label>
+                            رقمك للإشعار عند توفر {variant.label}
+                            <input
+                              required
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel"
+                              value={variantAlertPhone}
+                              onChange={(e) => {
+                                setVariantAlertPhone(e.target.value);
+                                if (variantAlertError) setVariantAlertError('');
+                              }}
+                              placeholder="07xxxxxxxxx"
+                              dir="ltr"
+                              aria-invalid={Boolean(variantAlertError)}
+                            />
+                          </label>
+                          <button className="button outline" disabled={variantAlertLoading}>
+                            {variantAlertLoading ? 'جارٍ التسجيل...' : 'أعلميني عند التوفر'}
+                          </button>
+                          {variantAlertError && (
+                            <span className="field-error" role="alert">{variantAlertError}</span>
+                          )}
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          className="size-guide-link variant-alert-trigger"
+                          onClick={() => {
+                            setVariantAlertFor(variant.id);
+                            setVariantAlertError('');
+                          }}
+                        >
+                          <Bell size={14} aria-hidden="true" /> أعلميني عند توفر {variant.label}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
           <p className="modal-desc">{p.description}</p>
           <dl className="specs">
@@ -379,14 +521,20 @@ export default function ProductModal({
               <span>{formatCount(qty)}</span>
               <button
                 aria-label="زيادة الكمية"
-                onClick={() => setQty(Math.min(p.stock_quantity, qty + 1))}
-                disabled={qty >= p.stock_quantity}
+                onClick={() => setQty(Math.min(Math.max(1, effectiveStock), qty + 1))}
+                disabled={qty >= effectiveStock}
               >
                 <Plus size={16} />
               </button>
             </div>
-            <button className="button dark" disabled={!p.stock_quantity} onClick={() => onAdd(p, qty)}>
-              أضيفي إلى الحقيبة <ShoppingBag size={17} />
+            <button
+              className="button dark"
+              disabled={effectiveStock < 1 || (needsVariant && !selectedVariant)}
+              onClick={() => onAdd(p, qty, selectedVariant)}
+            >
+              {needsVariant && !selectedVariant
+                ? 'اختاري الخيار أولاً'
+                : 'أضيفي إلى الحقيبة'} <ShoppingBag size={17} />
             </button>
             <button
               className={`favorite-btn ${favorite ? 'is-fav' : ''}`}
@@ -602,6 +750,34 @@ export default function ProductModal({
                       src={imageUrl(r)}
                       alt=""
                       loading="lazy"
+                      decoding="async"
+                      width={900}
+                      height={1200}
+                    />
+                    <span>{r.name}</span>
+                    <b>{formatStorePrice(r.price_iqd)}</b>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {pairings.length > 0 && (
+            <div className="related pairings">
+              <h3>نسّقيها مع</h3>
+              <div className="related-row">
+                {pairings.map((r) => (
+                  <button
+                    key={r.id}
+                    className="related-item"
+                    onClick={() => onSelect(r)}
+                    aria-label={`عرض ${r.name}`}
+                  >
+                    <img
+                      className={isStoryImage(imageUrl(r)) ? 'story-fit' : undefined}
+                      src={imageUrl(r)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
                       width={900}
                       height={1200}
                     />

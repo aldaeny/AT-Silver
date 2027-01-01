@@ -1,4 +1,4 @@
-import { ArrowLeft, Scale, Trash2 } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Scale, Trash2 } from 'lucide-react';
 import { categories, formatStorePrice, isStoryImage, pieceCount, type Product } from '../data';
 
 const imageUrl = (p: Product) => p.images?.[0] || '/products/necklace-22.jpg';
@@ -9,12 +9,14 @@ export default function CompareView({
   loading,
   onRemove,
   onShop,
+  waLink,
 }: {
   products: Product[];
   compareIds: string[];
   loading: boolean;
   onRemove: (id: string) => void;
   onShop: () => void;
+  waLink: (text: string) => string;
 }) {
   const selected = compareIds
     .map((id) => products.find((p) => p.id === id))
@@ -37,11 +39,29 @@ export default function CompareView({
     { label: 'التوفر', value: availabilityLabel },
   ];
   const compareWidth = selected.length * 340 + Math.max(0, selected.length - 1) * 16;
+  const shareMessage =
+    'مرحباً AT SILVER، هذه القطع التي أقارنها:\n' +
+    selected
+      .map(
+        (p) => `• ${p.name} — ${categoryName(p)} — ${formatStorePrice(p.price_iqd)}`,
+      )
+      .join('\n') +
+    `\n\nرابط المتجر: ${window.location.origin}/`;
 
   return (
     <section className="compare-page" aria-labelledby="compare-title">
       <div className="compare-head">
         <h1 id="compare-title">المقارنة</h1>
+        {selected.length > 0 && (
+          <a
+            className="button dark compare-share"
+            href={waLink(shareMessage)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <MessageCircle size={17} aria-hidden="true" /> مشاركة المقارنة عبر واتساب
+          </a>
+        )}
       </div>
       {isLoading ? (
         <div className="empty-state">

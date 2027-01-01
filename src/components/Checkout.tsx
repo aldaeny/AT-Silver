@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { X, ArrowLeft, ShieldCheck, MapPin } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { lineKeyFor, lineUnitPrice } from '../lib/variants';
 import { governorates, formatCount, formatIQD, isStoryImage, pricesHiddenNow } from '../data';
 import {
   calculateOrderTotal,
@@ -25,8 +26,6 @@ type CheckoutProps = {
     gov: string;
     city: string;
     address: string;
-    notes: string;
-    coupon: string;
     giftWrap: boolean;
     giftMessage: string;
   }) => Promise<void>;
@@ -44,7 +43,7 @@ export default function Checkout({
   onOrder,
 }: CheckoutProps) {
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ name: '', phone: '', gov: 'بغداد', city: '', address: '', notes: '' });
+  const [form, setForm] = useState({ name: '', phone: '', gov: 'بغداد', city: '', address: '' });
   const [giftWrap, setGiftWrap] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
@@ -54,12 +53,6 @@ export default function Checkout({
   const baseDeliveryFee = Number(deliveryFees[form.gov] ?? deliveryFees.default) || 0;
   const deliveryFee = deliveryFeeFor(subtotal, freeShippingThreshold, baseDeliveryFee);
   const [phoneError, setPhoneError] = useState('');
-  const [coupon, setCoupon] = useState('');
-  const [couponCode, setCouponCode] = useState('');
-  const [couponDiscount, setCouponDiscount] = useState<number | null>(null);
-  const [couponError, setCouponError] = useState('');
-  const [couponMessage, setCouponMessage] = useState('');
-  const [checkingCoupon, setCheckingCoupon] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useFocusTrap(true, dialogRef, onClose, 'input:not([disabled])');
@@ -105,52 +98,7 @@ export default function Checkout({
     setPhoneError('');
   };
 
-  const discount = couponDiscount ?? 0;
-  const total = calculateOrderTotal(subtotal, discount, deliveryFee);
-
-  const applyCoupon = async () => {
-    if (checkingCoupon || loading) return;
-    const code = coupon.trim();
-    setCouponError('');
-    setCouponMessage('');
-    if (!code) {
-      setCouponError('أدخلي كود الخصم.');
-      return;
-    }
-    if (!supabase) {
-      setCouponError('كود الخصم يحتاج إعداد Supabase.');
-      return;
-    }
-    setCheckingCoupon(true);
-    try {
-      const { data, error } = await supabase.rpc('check_coupon', {
-        p_code: code,
-        p_subtotal: subtotal,
-        p_phone: normalizeIraqiPhone(form.phone) || null,
-      });
-      if (error) {
-        setCouponDiscount(null);
-        setCouponCode('');
-        setCouponError(error.message || 'تعذر التحقق من كود الخصم. حاولي مرة أخرى.');
-        return;
-      }
-      if (!data || !data.valid) {
-        setCouponDiscount(null);
-        setCouponCode('');
-        setCouponError((data && data.message) || 'كود الخصم غير صالح أو منتهي أو تجاوز حد الاستخدام.');
-        return;
-      }
-      setCouponDiscount(Math.max(0, Number(data.discount_iqd) || 0));
-      setCouponCode(String(data.coupon_code || code).toUpperCase());
-      setCouponMessage('تم تطبيق كود الخصم.');
-    } catch (err) {
-      setCouponDiscount(null);
-      setCouponCode('');
-      setCouponError(err instanceof Error ? err.message : 'تعذر التحقق من كود الخصم. حاولي مرة أخرى.');
-    } finally {
-      setCheckingCoupon(false);
-    }
-  };
+  const total = calculateOrderTotal(subtotal, 0, deliveryFee);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -165,7 +113,6 @@ export default function Checkout({
       await onOrder({
         ...form,
         phone,
-        coupon: couponCode || coupon.trim(),
         giftWrap,
         giftMessage: giftWrap ? giftMessage.trim() : '',
       });
@@ -187,7 +134,7 @@ export default function Checkout({
         <button className="modal-close icon-btn" aria-label="إغلاق" onClick={onClose}><X size={20} /></button>
         <div className="checkout-form" data-lenis-prevent>
           <h2 id="checkout-title">تفاصيل التوصيل</h2>
-          <p className="checkout-intro">املئي البيانات وسنتصل بك لتأكيد الطلب. الدفع نقداً عند الاستلام.</p>
+          <p className="checkout-intro">املئي الاسم والهاتف والعنوان وسنتصل بك لتأكيد الطلب. الدفع نقداً عند الاستلام.</p>
           {addresses.length > 0 && (
             <div className="checkout-addresses">
               <span className="checkout-addresses-label">
@@ -274,14 +221,6 @@ export default function Checkout({
                 placeholder="الحي، الشارع، أقرب نقطة معروفة"
               />
             </label>
-            <label>
-              ملاحظات <span className="optional">اختياري</span>
-              <textarea
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              />
-            </label>
             <label className="gift-option">
               <input
                 type="checkbox"
@@ -304,44 +243,6 @@ export default function Checkout({
                 />
               </label>
             )}
-            <div className="coupon-field">
-              <label htmlFor="coupon-code">كود الخصم <span className="optional">اختياري</span></label>
-              <div className="coupon-control">
-                <input
-                  id="coupon-code"
-                  value={coupon}
-                  disabled={checkingCoupon || loading}
-                  onChange={(e) => {
-                    setCoupon(e.target.value);
-                    setCouponError('');
-                    setCouponMessage('');
-                    setCouponDiscount(null);
-                    setCouponCode('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      applyCoupon();
-                    }
-                  }}
-                  placeholder="أدخلي الكود"
-                  dir="ltr"
-                  autoComplete="off"
-                  aria-invalid={Boolean(couponError)}
-                  aria-describedby={couponError ? 'coupon-error' : undefined}
-                />
-                <button
-                  type="button"
-                  className="button outline"
-                  disabled={checkingCoupon || loading}
-                  onClick={applyCoupon}
-                >
-                  {checkingCoupon ? 'جارٍ التحقق...' : 'تطبيق'}
-                </button>
-              </div>
-              {couponError && <span className="field-error" id="coupon-error" role="alert">{couponError}</span>}
-              {couponMessage && <span className="coupon-ok" role="status">{couponMessage}</span>}
-            </div>
             <button className="button dark full" disabled={loading || deliveryDisabled}>
               {loading ? (
                 'جارٍ تسجيل الطلب...'
@@ -360,16 +261,22 @@ export default function Checkout({
         <aside className="checkout-summary" aria-label="ملخص الطلب" data-lenis-prevent>
           <h3>ملخص الطلب</h3>
           {cart.map((l) => (
-            <div className="summary-item" key={l.product.id}>
+            <div className="summary-item" key={lineKeyFor(l.product.id, l.variant?.id)}>
               <img
                 className={isStoryImage(imageUrl(l.product)) ? 'story-fit' : undefined}
                 src={imageUrl(l.product)}
                 alt=""
                 width={900}
                 height={1200}
+                loading="lazy"
+                decoding="async"
               />
-              <span>{l.product.name} <small>× {formatCount(l.qty)}</small></span>
-              {!pricesHiddenNow() && <b>{formatIQD(l.product.price_iqd * l.qty)}</b>}
+              <span>
+                {l.product.name}
+                {l.variant ? <small className="summary-variant"> — {l.variant.label}</small> : null}{' '}
+                <small>× {formatCount(l.qty)}</small>
+              </span>
+              {!pricesHiddenNow() && <b>{formatIQD(lineUnitPrice(l) * l.qty)}</b>}
             </div>
           ))}
           {pricesHiddenNow() ? (
@@ -379,12 +286,6 @@ export default function Checkout({
           ) : (
             <div className="summary-totals">
               <div className="subtotal"><span>المجموع الفرعي</span><b>{formatIQD(subtotal)}</b></div>
-              {discount > 0 && (
-                <div className="subtotal discount-line">
-                  <span>الخصم</span>
-                  <b>-{formatIQD(discount)}</b>
-                </div>
-              )}
               <div className="subtotal">
                 <span>رسوم التوصيل</span>
                 <b>{formatIQD(deliveryFee)}</b>

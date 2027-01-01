@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
-import { Heart, Plus, Scale } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Heart, Plus, Scale, X } from 'lucide-react';
 import { categories, formatCount, formatIQD, formatStorePrice, isStoryImage, pricesHiddenNow } from '../data';
 import type { Product } from '../data';
+import { activeVariants, type ProductVariant } from '../lib/variants';
 import { prefersReducedMotion } from '../lib/motion';
 
 export type RatingStat = { avg: number; count: number };
@@ -39,8 +40,9 @@ interface ProductCardProps {
   onFav: () => void;
   onCompare: () => void;
   onOpen: () => void;
-  onAdd: () => void;
+  onAdd: (variant?: ProductVariant | null) => void;
   showDiscount?: boolean;
+  priority?: boolean;
 }
 
 export default function ProductCard({
@@ -53,6 +55,7 @@ export default function ProductCard({
   onOpen,
   onAdd,
   showDiscount = false,
+  priority = false,
 }: ProductCardProps) {
   const cat = categories.find((c) => c.id === p.category_id);
   const imageUrl = (product: Product) => product.images?.[0] || '/products/necklace-22.jpg';
@@ -64,6 +67,27 @@ export default function ProductCard({
   const favRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const mediaRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const variants = activeVariants(p);
+  const needsPicker = variants.length > 1;
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onPointerDown = (event: Event) => {
+      const el = cardRef.current;
+      if (el && event.target instanceof Node && !el.contains(event.target)) setPickerOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPickerOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [pickerOpen]);
 
   // تتبّع مؤشر الفأرة لإضاءة الحافة الداخلية (مستوحى من Magic Card في Magic UI).
   const handleSpotlight = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -96,18 +120,24 @@ export default function ProductCard({
         { duration: 240, easing: 'ease-out' },
       );
     }
+    if (needsPicker) {
+      setPickerOpen((open) => !open);
+      return;
+    }
     onAdd();
   };
 
   return (
-    <article className="product-card magic-card">
+    <article className="product-card magic-card" ref={cardRef}>
       <div className="product-media" ref={mediaRef} onPointerMove={handleSpotlight}>
         <button className="product-open" onClick={onOpen} aria-label={`عرض تفاصيل ${p.name}`}>
           <img
             className={isStoryImage(imageUrl(p)) ? 'story-fit' : undefined}
             src={imageUrl(p)}
             alt={p.name}
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={priority ? 'high' : 'auto'}
             width={900}
             height={1200}
             style={imgFocusStyle(p)}
@@ -118,6 +148,7 @@ export default function ProductCard({
               src={altImage}
               alt=""
               loading="lazy"
+              decoding="async"
               width={900}
               height={1200}
               style={imgFocusStyle(p)}
@@ -147,10 +178,43 @@ export default function ProductCard({
           className="quick-add"
           disabled={!p.stock_quantity}
           onClick={handleAdd}
+          aria-haspopup={needsPicker ? 'menu' : undefined}
+          aria-expanded={needsPicker ? pickerOpen : undefined}
           aria-label={p.stock_quantity ? `أضيفي ${p.name} إلى الحقيبة` : `${p.name} غير متوفر`}
         >
           <Plus size={19} />
         </button>
+        {needsPicker && pickerOpen && (
+          <div className="quick-variant-menu" role="menu" aria-label={`خيارات ${p.name}`}>
+            <div className="quick-variant-head">
+              <span>اختاري الخيار</span>
+              <button
+                type="button"
+                className="quick-variant-close"
+                aria-label="إغلاق قائمة الخيارات"
+                onClick={() => setPickerOpen(false)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            {variants.map((variant) => (
+              <button
+                key={variant.id}
+                type="button"
+                role="menuitem"
+                className="quick-variant-option"
+                disabled={variant.stock_quantity < 1}
+                onClick={() => {
+                  onAdd(variant);
+                  setPickerOpen(false);
+                }}
+              >
+                <span>{variant.label}</span>
+                <small>{variant.stock_quantity < 1 ? 'نفد' : 'متوفر'}</small>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="product-info">
         <span className="product-cat">{cat?.name || 'فضة'}</span>
