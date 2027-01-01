@@ -16,7 +16,7 @@ import {
   Instagram, Facebook, Phone, MapPin, Check, ChevronDown, ArrowRight, Share2,
   ShieldCheck, Truck, Banknote, Bell, LogOut, Package, LayoutDashboard, Trash2,
   MessageCircle, CheckCircle2, AlertCircle, Printer, RotateCcw, Ruler,
-  ArrowUp, ArrowDown, Eye,
+  ArrowUp, ArrowDown, Eye, Star,
 } from 'lucide-react';
 import { createPortal, flushSync } from 'react-dom';
 import { categories, demoProducts, formatCount, formatIQD, governorates, isStoryImage, pieceCount, PRICE_ON_REQUEST, pricesHiddenNow, setPricesHidden, setStoreCategories, type Category, type Product } from './data';
@@ -3145,6 +3145,11 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [user, setUser] = useState<{ id: string } | null>(null);
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState('overview');
+  const [ordersSection, setOrdersSection] = useState<'orders' | 'returns' | 'custom'>('orders');
+  const [customersSection, setCustomersSection] = useState<'customers' | 'carts'>('customers');
+  const [inventorySection, setInventorySection] = useState<'stock' | 'alerts'>('stock');
+  const [reportSection, setReportSection] = useState<'sales' | 'profit' | 'customers'>('sales');
+  const [settingsSection, setSettingsSection] = useState<'store' | 'appearance' | 'content'>('store');
   const [orders, setOrders] = useState<any[]>([]);
   const [lastSeen, setLastSeen] = useState<string>(() => {
     try {
@@ -3486,24 +3491,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   }, [tab]);
 
   useEffect(() => {
-    if (tab !== 'overview' || !user) return;
-    const panel = document.getElementById('admin-reviews-panel');
-    if (!panel || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        const now = new Date().toISOString();
-        setLastReviewsSeen(now);
-        try {
-          localStorage.setItem('ats-reviews-last-seen', now);
-        } catch {
-          /* التخزين غير متاح */
-        }
-      },
-      { threshold: 0.2 },
-    );
-    observer.observe(panel);
-    return () => observer.disconnect();
+    if (tab !== 'reviews' || !user) return;
+    const now = new Date().toISOString();
+    setLastReviewsSeen(now);
+    try {
+      localStorage.setItem('ats-reviews-last-seen', now);
+    } catch {
+      /* التخزين غير متاح */
+    }
   }, [tab, user]);
 
   useEffect(() => {
@@ -5892,7 +5887,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             ? 'العملاء'
             : tab === 'inventory'
               ? 'المخزون'
-              : tab === 'reports'
+              : tab === 'reviews'
+                ? 'التقييمات'
+                : tab === 'reports'
                 ? 'التقارير'
                 : tab === 'security'
                   ? 'الأمان'
@@ -5919,6 +5916,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           <span className="admin-brand-sub">إدارة المتجر</span>
         </div>
         <nav className="admin-nav" aria-label="أقسام لوحة الإدارة">
+          <span className="admin-nav-label">الرئيسية</span>
           <button
             className={tab === 'overview' ? 'is-active' : ''}
             aria-current={tab === 'overview' ? 'page' : undefined}
@@ -5926,12 +5924,49 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             onClick={() => setTab('overview')}
           >
             <LayoutDashboard size={18} /><span>نظرة عامة</span>
+          </button>
+          <span className="admin-nav-label">المبيعات والعملاء</span>
+          <button
+            className={tab === 'orders' ? 'is-active' : ''}
+            aria-current={tab === 'orders' ? 'page' : undefined}
+            aria-label="الطلبات"
+            onClick={() => setTab('orders')}
+          >
+            <ShoppingBag size={18} /><span>الطلبات</span>
+            {newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
+            {pendingReturnsUnseen > 0 && (
+              <b className="admin-return-badge" title="طلبات استرجاع قيد المراجعة">
+                {formatCount(pendingReturnsUnseen)}
+              </b>
+            )}
+            {pendingTransfers.length > 0 && (
+              <b className="admin-return-badge" title="تحويلات بانتظار تأكيد الإيصال">
+                {formatCount(pendingTransfers.length)}
+              </b>
+            )}
+          </button>
+          <button
+            className={tab === 'customers' ? 'is-active' : ''}
+            aria-current={tab === 'customers' ? 'page' : undefined}
+            aria-label="العملاء"
+            onClick={() => setTab('customers')}
+          >
+            <Heart size={18} /><span>العملاء</span>
+          </button>
+          <button
+            className={tab === 'reviews' ? 'is-active' : ''}
+            aria-current={tab === 'reviews' ? 'page' : undefined}
+            aria-label="التقييمات"
+            onClick={() => setTab('reviews')}
+          >
+            <Star size={18} /><span>التقييمات</span>
             {newReviewsUnseen > 0 && (
               <b className="admin-return-badge" title="تقييمات مخفية جديدة بانتظار المراجعة">
                 {formatCount(newReviewsUnseen)}
               </b>
             )}
           </button>
+          <span className="admin-nav-label">الكتالوج</span>
           <button
             className={tab === 'products' ? 'is-active' : ''}
             aria-current={tab === 'products' ? 'page' : undefined}
@@ -5957,25 +5992,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <Package size={18} /><span>المجموعات</span>
           </button>
           <button
-            className={tab === 'orders' ? 'is-active' : ''}
-            aria-current={tab === 'orders' ? 'page' : undefined}
-            aria-label="الطلبات"
-            onClick={() => setTab('orders')}
-          >
-            <ShoppingBag size={18} /><span>الطلبات</span>
-            {newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
-            {pendingReturnsUnseen > 0 && (
-              <b className="admin-return-badge" title="طلبات استرجاع قيد المراجعة">
-                {formatCount(pendingReturnsUnseen)}
-              </b>
-            )}
-            {pendingTransfers.length > 0 && (
-              <b className="admin-return-badge" title="تحويلات بانتظار تأكيد الإيصال">
-                {formatCount(pendingTransfers.length)}
-              </b>
-            )}
-          </button>
-          <button
             className={tab === 'inventory' ? 'is-active' : ''}
             aria-current={tab === 'inventory' ? 'page' : undefined}
             aria-label="المخزون"
@@ -5983,14 +5999,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           >
             <Package size={18} /><span>المخزون</span>
           </button>
-          <button
-            className={tab === 'customers' ? 'is-active' : ''}
-            aria-current={tab === 'customers' ? 'page' : undefined}
-            aria-label="العملاء"
-            onClick={() => setTab('customers')}
-          >
-            <Heart size={18} /><span>العملاء</span>
-          </button>
+          <span className="admin-nav-label">التحليلات</span>
           <button
             className={tab === 'reports' ? 'is-active' : ''}
             aria-current={tab === 'reports' ? 'page' : undefined}
@@ -5998,6 +6007,15 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             onClick={() => setTab('reports')}
           >
             <LayoutDashboard size={18} /><span>التقارير</span>
+          </button>
+          <span className="admin-nav-label">النظام</span>
+          <button
+            className={tab === 'settings' ? 'is-active' : ''}
+            aria-current={tab === 'settings' ? 'page' : undefined}
+            aria-label="الإعدادات"
+            onClick={() => setTab('settings')}
+          >
+            <SlidersHorizontal size={18} /><span>الإعدادات</span>
           </button>
           <button
             className={tab === 'security' ? 'is-active' : ''}
@@ -6014,14 +6032,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             onClick={() => setTab('activity')}
           >
             <RotateCcw size={18} /><span>سجل النشاط</span>
-          </button>
-          <button
-            className={tab === 'settings' ? 'is-active' : ''}
-            aria-current={tab === 'settings' ? 'page' : undefined}
-            aria-label="الإعدادات"
-            onClick={() => setTab('settings')}
-          >
-            <SlidersHorizontal size={18} /><span>الإعدادات</span>
           </button>
         </nav>
         <div className="admin-sidebar-foot">
@@ -6064,7 +6074,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-page-head">
               <div>
                 <h1>نظرة عامة</h1>
-                <p>ملخص الطلبات والمنتجات من قاعدة البيانات.</p>
+                <p>ملخص سريع لما يحتاج انتباهك وأداء المتجر.</p>
               </div>
             </div>
             <div className="stats-grid">
@@ -6088,11 +6098,9 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <button
                     type="button"
                     className="order-view"
-                    onClick={() =>
-                      document.getElementById('admin-reviews-panel')?.scrollIntoView({ behavior: 'smooth' })
-                    }
+                    onClick={() => setTab('reviews')}
                   >
-                    فتح القائمة
+                    فتح التقييمات
                   </button>
                 </div>
                 <div className="admin-task-row">
@@ -6101,9 +6109,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <button
                     type="button"
                     className="order-view"
-                    onClick={() =>
-                      document.getElementById('admin-alerts-panel')?.scrollIntoView({ behavior: 'smooth' })
-                    }
+                    onClick={() => {
+                      setInventorySection('alerts');
+                      setTab('inventory');
+                    }}
                   >
                     فتح القائمة
                   </button>
@@ -6300,106 +6309,6 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">لا توجد طلبات متأخرة حالياً.</p>
               )}
             </section>
-            <section className="admin-panel" id="admin-custom-requests-panel">
-              <div className="admin-panel-head">
-                <div>
-                  <h2>طلبات التصميم الخاص</h2>
-                  <p>طلبات التصميم المرسلة من صفحة «تصميم خاص» مع الصورة والوصف والرد عبر واتساب.</p>
-                </div>
-              </div>
-              {customRequests.length ? (
-                <div className="custom-requests-list">
-                  {customRequests.map((request) => (
-                    <article className="custom-request-card" key={request.id}>
-                      <div className="custom-request-head">
-                        <div>
-                          <b>{request.customer_name}</b>
-                          <span dir="ltr">{request.phone}</span>
-                        </div>
-                        <small>{new Date(request.created_at).toLocaleString('ar-IQ')}</small>
-                      </div>
-                      <p className="custom-request-desc">{request.description}</p>
-                      {request.budget_iqd !== null && request.budget_iqd !== undefined ? (
-                        <p className="custom-request-meta">
-                          الميزانية التقريبية: <b>{formatIQD(Number(request.budget_iqd))}</b>
-                        </p>
-                      ) : null}
-                      {request.image_url ? (
-                        <a
-                          className="custom-request-image"
-                          href={request.image_url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <img
-                            src={request.image_url}
-                            alt="الصورة المرجعية لطلب التصميم"
-                            loading="lazy"
-                            decoding="async"
-                            width={120}
-                            height={120}
-                          />
-                          <span>فتح الصورة المرجعية</span>
-                        </a>
-                      ) : null}
-                      <div className="custom-request-controls">
-                        <label className="custom-request-status">
-                          <span>الحالة</span>
-                          <select
-                            value={request.status || 'new'}
-                            disabled={customRequestBusy === request.id}
-                            onChange={(e) => void updateCustomRequestStatus(request, e.target.value)}
-                          >
-                            <option value="new">{CUSTOM_REQUEST_STATUS.new}</option>
-                            <option value="contacted">{CUSTOM_REQUEST_STATUS.contacted}</option>
-                            <option value="done">{CUSTOM_REQUEST_STATUS.done}</option>
-                          </select>
-                        </label>
-                        {request.phone ? (
-                          <a
-                            className="button outline"
-                            href={customRequestWaLink(request)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <MessageCircle size={16} /> رد عبر واتساب
-                          </a>
-                        ) : null}
-                      </div>
-                      <div className="custom-request-note">
-                        <label>
-                          ملاحظة داخلية (للإدارة فقط)
-                          <textarea
-                            rows={2}
-                            maxLength={500}
-                            value={
-                              customRequestNoteDrafts[request.id] ?? request.admin_note ?? ''
-                            }
-                            onChange={(e) =>
-                              setCustomRequestNoteDrafts((drafts) => ({
-                                ...drafts,
-                                [request.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="ملاحظة للمتجر لا تظهر للعميلة"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          className="order-view"
-                          disabled={customRequestBusy === request.id}
-                          onClick={() => void saveCustomRequestNote(request)}
-                        >
-                          {customRequestBusy === request.id ? 'جارٍ الحفظ...' : 'حفظ الملاحظة'}
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <p className="admin-empty">لا توجد طلبات تصميم خاص حتى الآن.</p>
-              )}
-            </section>
             {followUpOrder && (
               <OrderDetailModal
                 order={followUpOrder}
@@ -6409,269 +6318,18 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 storeSettings={settings}
               />
             )}
-            <section className="admin-panel" id="admin-carts-panel">
-              <div className="admin-panel-head">
-                <div>
-                  <h2>سلات التسوق المحفوظة</h2>
-                  <p>سلات حسابات العميلات المحفوظة حالياً مع إمكانية مراسلتهن عبر واتساب.</p>
-                </div>
-                {savedCarts.length > 0 && (
-                  <button type="button" className="button outline" onClick={exportSavedCartsCsv}>
-                    تصدير السلات
-                  </button>
-                )}
+          </>
+        )}
+
+        {tab === 'reviews' && (
+          <>
+            <div className="admin-page-head">
+              <div>
+                <h1>التقييمات</h1>
+                <p>مراجعات العميلة بعد الاستلام، والرد عليها وإظهارها أو إخفاؤها.</p>
               </div>
-              {savedCarts.length ? (
-                <div className="saved-carts-list">
-                  {savedCarts.map((cart) => (
-                    <div key={cart.userId} className="saved-cart-row">
-                      <div className="saved-cart-main">
-                        <b>{cart.name}</b>
-                        <span dir="ltr">{cart.phone || 'بدون رقم هاتف'}</span>
-                        <small>
-                          آخر تحديث: {new Date(cart.updatedAt).toLocaleString('ar-IQ')}
-                        </small>
-                      </div>
-                      <div className="saved-cart-items">
-                        {cart.items.map((item, index) => (
-                          <span key={`${item.name}-${index}`}>
-                            {item.name} × {formatCount(item.qty)}
-                          </span>
-                        ))}
-                      </div>
-                      <div className="saved-cart-total">
-                        <small>المجموع التقديري</small>
-                        <b>{formatIQD(cart.total)}</b>
-                      </div>
-                      {cart.phone ? (
-                        <a
-                          className="button outline"
-                          href={readyCartWaLink(cart)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <MessageCircle size={16} /> مراسلة واتساب
-                        </a>
-                      ) : (
-                        <span className="saved-cart-nophone">لا يوجد رقم</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="admin-empty">لا توجد سلات محفوظة حالياً.</p>
-              )}
-              <div className="guest-carts-block">
-                <h3>سلات الزائرات غير المسجّلات</h3>
-                {guestCartList.length ? (
-                  <div className="saved-carts-list">
-                    {guestCartList.map((cart) => (
-                      <div key={cart.id} className="saved-cart-row">
-                        <div className="saved-cart-main">
-                          <b>زائرة غير مسجّلة</b>
-                          <span dir="ltr">{cart.phone}</span>
-                          <small>آخر تحديث: {new Date(cart.updatedAt).toLocaleString('ar-IQ')}</small>
-                        </div>
-                        <div className="saved-cart-items">
-                          {cart.items.map((item: { name: string; qty: number }, index: number) => (
-                            <span key={`${item.name}-${index}`}>
-                              {item.name} × {formatCount(item.qty)}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="saved-cart-total">
-                          <small>المجموع التقديري</small>
-                          <b>{formatIQD(cart.total)}</b>
-                        </div>
-                        <div className="saved-cart-actions">
-                          <a
-                            className="button outline"
-                            href={guestCartWaLink(cart)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <MessageCircle size={16} /> مراسلة واتساب
-                          </a>
-                          <button
-                            type="button"
-                            className="order-view"
-                            onClick={() => toggleGuestReminder(cart)}
-                          >
-                            {cart.remindedAt ? 'تم التذكير' : 'تعليم كمرسل'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="admin-empty">لا توجد سلات محفوظة للزائرات بعد.</p>
-                )}
-              </div>
-            </section>
-            <section className="admin-panel">
-              <div className="admin-panel-head">
-                <div>
-                  <h2>المبيعات حسب المحافظة</h2>
-                  <p>عدد الطلبات المؤكدة والمكتملة وإجمالي المبيعات لكل محافظة، مرتبةً حسب الإجمالي.</p>
-                </div>
-                {govReport.length > 0 && (
-                  <button type="button" className="button outline" onClick={exportGovCsv}>
-                    تصدير التقرير
-                  </button>
-                )}
-              </div>
-              {govReport.length ? (
-                <div className="table-scroll">
-                  <table className="orders-table gov-report">
-                    <thead>
-                      <tr>
-                        <th>المحافظة</th>
-                        <th>طلبات مؤكدة</th>
-                        <th>طلبات مكتملة</th>
-                        <th>إجمالي المبيعات</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {govReport.map((row) => (
-                        <tr key={row.governorate}>
-                          <td>{row.governorate}</td>
-                          <td>{formatCount(row.confirmed)}</td>
-                          <td>{formatCount(row.delivered)}</td>
-                          <td><b>{formatIQD(row.sales)}</b></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="admin-empty">يظهر تقرير المحافظات بعد تسجيل الطلبات.</p>
-              )}
-            </section>
-            <section className="admin-panel">
-              <div className="admin-panel-head">
-                <div>
-                  <h2>المنتجات الأكثر مبيعاً</h2>
-                  <p>الكميات والمبيعات من الطلبات المؤكدة والمكتملة، مرتبةً حسب الكمية المبيعة.</p>
-                </div>
-                {topProductsReport.length > 0 && (
-                  <button type="button" className="button outline" onClick={exportTopProductsCsv}>
-                    تصدير التقرير
-                  </button>
-                )}
-              </div>
-              {topProductsReport.length ? (
-                <div className="table-scroll">
-                  <table className="orders-table gov-report">
-                    <thead>
-                      <tr>
-                        <th>المنتج</th>
-                        <th>رمز SKU</th>
-                        <th>الكمية المبيعة</th>
-                        <th>إجمالي المبيعات</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {topProductsReport.map((row) => (
-                        <tr key={row.product_id || `${row.sku}-${row.name}`}>
-                          <td>{row.name}</td>
-                          <td dir="ltr">{row.sku || '—'}</td>
-                          <td>{formatCount(row.quantity)}</td>
-                          <td><b>{formatIQD(row.sales)}</b></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="admin-empty">يظهر التقرير بعد تأكيد الطلبات أو اكتمالها.</p>
-              )}
-            </section>
-            <section className="admin-panel">
-              <div className="admin-panel-head">
-                <div><h2>أحدث الطلبات</h2><p>آخر الطلبات المسجلة.</p></div>
-                <button onClick={() => setTab('orders')}>كل الطلبات <ArrowLeft size={16} /></button>
-              </div>
-              <OrderTable orders={orders.slice(0, 5)} onStatus={updateStatus} onOrderUpdated={updateOrderNote} onPaymentUpdated={updatePaymentStatus} storeSettings={settings} />
-            </section>
-            <div className="admin-cols">
-              <section className="admin-panel">
-                <div className="admin-panel-head">
-                  <div><h2>الأكثر طلباً</h2><p>حسب الكميات في الطلبات المسجلة.</p></div>
-                </div>
-                {bestSelling.length ? (
-                  <div className="inventory-list">
-                    {bestSelling.map((p: any) => (
-                      <div key={p.name}><span>{p.name}</span><b>{pieceCount(Number(p.qty))}</b></div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="admin-empty">تظهر هنا القطع الأكثر طلباً بعد تسجيل الطلبات.</p>
-                )}
-              </section>
-              <section className="admin-panel">
-                <div className="admin-panel-head">
-                  <div><h2>المخزون</h2><p>الكمية المتوفرة لكل قطعة.</p></div>
-                  <button onClick={() => setTab('products')}>إدارة المنتجات <ArrowLeft size={16} /></button>
-                </div>
-                <div className="inventory-list">
-                  {products.slice(0, 6).map((p) => (
-                    <div key={p.id}>
-                      <span>{p.name}</span>
-                      <b className={p.stock_quantity < 3 ? 'low-stock' : ''}>{formatCount(p.stock_quantity)}</b>
-                      <span>{formatIQD(p.price_iqd)}</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
             </div>
-            <section className="admin-panel" id="admin-alerts-panel">
-              <div className="admin-panel-head">
-                <div>
-                  <h2>طلبات الإشعار عند التوفر</h2>
-                  <p>أرقام العميلات اللواتي طلبن إشعاراً عند توفر القطع النافدة أو خيار محدد منها.</p>
-                </div>
-              </div>
-              {stockAlerts.length ? (
-                <div className="stock-alert-list">
-                  {stockAlerts.map((alert) => (
-                    <div key={alert.id} className="stock-alert-row">
-                      <div>
-                        <b>
-                          {alert.product?.name || 'قطعة'}
-                          {alert.variant_label ? ` — ${alert.variant_label}` : ''}
-                        </b>
-                        <span dir="ltr">{alert.phone}</span>
-                      </div>
-                      <span>{new Date(alert.created_at).toLocaleDateString('ar-IQ')}</span>
-                      {alert.phone && (
-                        <a
-                          className="order-view"
-                          href={stockAlertWaLink(alert)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <MessageCircle size={15} /> مراسلة واتساب
-                        </a>
-                      )}
-                      {alert.sent ? (
-                        <span className="stock-alert-sent">تم الإرسال</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="order-view"
-                          onClick={() => markStockAlertSent(alert.id)}
-                        >
-                          علّميها كمرسلة
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="admin-empty">لا توجد طلبات إشعار حالياً.</p>
-              )}
-            </section>
-            <section className="admin-panel" id="admin-reviews-panel">
+            <div className="admin-panel" id="admin-reviews-panel">
               <div className="admin-panel-head">
                 <div>
                   <h2>تقييمات القطع</h2>
@@ -6782,7 +6440,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
               ) : (
                 <p className="admin-empty">تظهر تقييمات العميلة هنا بعد حفظها.</p>
               )}
-            </section>
+            </div>
           </>
         )}
 
@@ -7039,12 +6697,41 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-page-head">
               <div>
                 <h1>الطلبات</h1>
-                <p>طلبات العملاء وحالة التوصيل.</p>
+                <p>طلبات العملاء وطلبات الاسترجاع وطلبات التصميم الخاص.</p>
               </div>
             </div>
-            <div className="admin-panel">
-              <OrderTable orders={orders} onStatus={updateStatus} onOrderUpdated={updateOrderNote} onPaymentUpdated={updatePaymentStatus} storeSettings={settings} />
+            <div className="account-order-filters admin-subtabs" role="group" aria-label="أقسام الطلبات">
+              <button
+                type="button"
+                className={ordersSection === 'orders' ? 'is-active' : ''}
+                aria-pressed={ordersSection === 'orders'}
+                onClick={() => setOrdersSection('orders')}
+              >
+                الطلبات ({formatCount(orders.length)})
+              </button>
+              <button
+                type="button"
+                className={ordersSection === 'returns' ? 'is-active' : ''}
+                aria-pressed={ordersSection === 'returns'}
+                onClick={() => setOrdersSection('returns')}
+              >
+                طلبات الاسترجاع ({formatCount(returnRequests.length)})
+              </button>
+              <button
+                type="button"
+                className={ordersSection === 'custom' ? 'is-active' : ''}
+                aria-pressed={ordersSection === 'custom'}
+                onClick={() => setOrdersSection('custom')}
+              >
+                التصميم الخاص ({formatCount(customRequests.length)})
+              </button>
             </div>
+            {ordersSection === 'orders' && (
+              <div className="admin-panel">
+                <OrderTable orders={orders} onStatus={updateStatus} onOrderUpdated={updateOrderNote} onPaymentUpdated={updatePaymentStatus} storeSettings={settings} />
+              </div>
+            )}
+            {ordersSection === 'returns' && (
             <div className="admin-panel admin-returns-panel">
               <div className="admin-panel-head">
                 <h2>طلبات الاسترجاع</h2>
@@ -7178,6 +6865,118 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">لا توجد طلبات استرجاع حتى الآن.</p>
               )}
             </div>
+            )}
+            {ordersSection === 'custom' && (
+              <div className="admin-panel" id="admin-custom-requests-panel">
+                <div className="admin-panel-head">
+                  <div>
+                    <h2>طلبات التصميم الخاص</h2>
+                    <p>طلبات التصميم المرسلة من صفحة «تصميم خاص» مع الصورة والوصف والرد عبر واتساب.</p>
+                  </div>
+                </div>
+                {customRequests.length ? (
+                  <div className="custom-requests-list">
+                    {customRequests.map((request) => (
+                      <article className="custom-request-card" key={request.id}>
+                        <div className="custom-request-head">
+                          <div>
+                            <b>{request.customer_name}</b>
+                            <span dir="ltr">{request.phone}</span>
+                          </div>
+                          <small>{new Date(request.created_at).toLocaleString('ar-IQ')}</small>
+                        </div>
+                        <p className="custom-request-desc">{request.description}</p>
+                        {request.budget_iqd !== null && request.budget_iqd !== undefined ? (
+                          <p className="custom-request-meta">
+                            الميزانية التقريبية: <b>{formatIQD(Number(request.budget_iqd))}</b>
+                          </p>
+                        ) : null}
+                        {request.image_url ? (
+                          <a
+                            className="custom-request-image"
+                            href={request.image_url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <img
+                              src={request.image_url}
+                              alt="الصورة المرجعية لطلب التصميم"
+                              loading="lazy"
+                              decoding="async"
+                              width={120}
+                              height={120}
+                            />
+                            <span>فتح الصورة المرجعية</span>
+                          </a>
+                        ) : null}
+                        <div className="custom-request-controls">
+                          <label className="custom-request-status">
+                            <span>الحالة</span>
+                            <select
+                              value={request.status || 'new'}
+                              disabled={customRequestBusy === request.id}
+                              onChange={(e) => void updateCustomRequestStatus(request, e.target.value)}
+                            >
+                              <option value="new">{CUSTOM_REQUEST_STATUS.new}</option>
+                              <option value="contacted">{CUSTOM_REQUEST_STATUS.contacted}</option>
+                              <option value="done">{CUSTOM_REQUEST_STATUS.done}</option>
+                            </select>
+                          </label>
+                          {request.phone ? (
+                            <a
+                              className="button outline"
+                              href={customRequestWaLink(request)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <MessageCircle size={16} /> رد عبر واتساب
+                            </a>
+                          ) : null}
+                        </div>
+                        <div className="custom-request-note">
+                          <label>
+                            ملاحظة داخلية (للإدارة فقط)
+                            <textarea
+                              rows={2}
+                              maxLength={500}
+                              value={
+                                customRequestNoteDrafts[request.id] ?? request.admin_note ?? ''
+                              }
+                              onChange={(e) =>
+                                setCustomRequestNoteDrafts((drafts) => ({
+                                  ...drafts,
+                                  [request.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="ملاحظة للمتجر لا تظهر للعميلة"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="order-view"
+                            disabled={customRequestBusy === request.id}
+                            onClick={() => void saveCustomRequestNote(request)}
+                          >
+                            {customRequestBusy === request.id ? 'جارٍ الحفظ...' : 'حفظ الملاحظة'}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="admin-empty">لا توجد طلبات تصميم خاص حتى الآن.</p>
+                )}
+              </div>
+            )}
+            {customerDetailOrder && (
+              <OrderDetailModal
+                order={customerDetailOrder}
+                onClose={() => setCustomerDetailOrder(null)}
+                onOrderUpdated={updateOrderNote}
+                onPaymentUpdated={updatePaymentStatus}
+                storeSettings={settings}
+              />
+            )}
           </>
         )}
 
@@ -7349,9 +7148,29 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-page-head">
               <div>
                 <h1>المخزون</h1>
-                <p>الكميات الحالية، القطع المنخفضة والنافدة، وسجل حركات المخزون.</p>
+                <p>الكميات الحالية، القطع المنخفضة والنافذة، وسجل حركات المخزون.</p>
               </div>
             </div>
+            <div className="account-order-filters admin-subtabs" role="group" aria-label="أقسام المخزون">
+              <button
+                type="button"
+                className={inventorySection === 'stock' ? 'is-active' : ''}
+                aria-pressed={inventorySection === 'stock'}
+                onClick={() => setInventorySection('stock')}
+              >
+                المخزون
+              </button>
+              <button
+                type="button"
+                className={inventorySection === 'alerts' ? 'is-active' : ''}
+                aria-pressed={inventorySection === 'alerts'}
+                onClick={() => setInventorySection('alerts')}
+              >
+                طلبات الإشعار عند التوفر ({formatCount(pendingAlertsCount)})
+              </button>
+            </div>
+            {inventorySection === 'stock' && (
+              <>
             <div className="stats-grid">
               <div><span>إجمالي الوحدات</span><b>{formatCount(products.reduce((n, p) => n + p.stock_quantity, 0))}</b><Package size={18} /></div>
               <div><span>مخزون منخفض (1-2)</span><b>{formatCount(products.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= 2).length)}</b><AlertCircle size={18} /></div>
@@ -7433,6 +7252,57 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">يظهر سجل الحركات بعد تطبيق ترحيل المخزون وتعديل كميات المنتجات.</p>
               )}
             </div>
+              </>
+            )}
+            {inventorySection === 'alerts' && (
+              <div className="admin-panel" id="admin-alerts-panel">
+                <div className="admin-panel-head">
+                  <div>
+                    <h2>طلبات الإشعار عند التوفر</h2>
+                    <p>أرقام العميلات اللواتي طلبن إشعاراً عند توفر القطع النافدة أو خيار محدد منها.</p>
+                  </div>
+                </div>
+                {stockAlerts.length ? (
+                  <div className="stock-alert-list">
+                    {stockAlerts.map((alert) => (
+                      <div key={alert.id} className="stock-alert-row">
+                        <div>
+                          <b>
+                            {alert.product?.name || 'قطعة'}
+                            {alert.variant_label ? ` — ${alert.variant_label}` : ''}
+                          </b>
+                          <span dir="ltr">{alert.phone}</span>
+                        </div>
+                        <span>{new Date(alert.created_at).toLocaleDateString('ar-IQ')}</span>
+                        {alert.phone && (
+                          <a
+                            className="order-view"
+                            href={stockAlertWaLink(alert)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle size={15} /> مراسلة واتساب
+                          </a>
+                        )}
+                        {alert.sent ? (
+                          <span className="stock-alert-sent">تم الإرسال</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="order-view"
+                            onClick={() => markStockAlertSent(alert.id)}
+                          >
+                            علّميها كمرسلة
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="admin-empty">لا توجد طلبات إشعار حالياً.</p>
+                )}
+              </div>
+            )}
           </>
         )}
 
@@ -7441,9 +7311,28 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-page-head">
               <div>
                 <h1>العملاء</h1>
-                <p>العملاء المسجّلون عند الطلبات، مع عدد طلبات كل عميلة.</p>
+                <p>العملاء المسجّلون وسلات التسوق المحفوظة لمراسلة العميلات.</p>
               </div>
             </div>
+            <div className="account-order-filters admin-subtabs" role="group" aria-label="أقسام العملاء">
+              <button
+                type="button"
+                className={customersSection === 'customers' ? 'is-active' : ''}
+                aria-pressed={customersSection === 'customers'}
+                onClick={() => setCustomersSection('customers')}
+              >
+                العملاء ({formatCount(customerRows.length)})
+              </button>
+              <button
+                type="button"
+                className={customersSection === 'carts' ? 'is-active' : ''}
+                aria-pressed={customersSection === 'carts'}
+                onClick={() => setCustomersSection('carts')}
+              >
+                سلات التسوق المحفوظة ({formatCount(savedCarts.length + guestCartList.length)})
+              </button>
+            </div>
+            {customersSection === 'customers' && (
             <div className="admin-panel">
               <div className="admin-products-tools">
                 <input
@@ -7589,6 +7478,108 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">لا يوجد عملاء بعد؛ يُسجَّل العميل تلقائياً عند أول طلب.</p>
               )}
             </div>
+            )}
+            {customersSection === 'carts' && (
+              <div className="admin-panel" id="admin-carts-panel">
+                <div className="admin-panel-head">
+                  <div>
+                    <h2>سلات التسوق المحفوظة</h2>
+                    <p>سلات حسابات العميلات المحفوظة حالياً مع إمكانية مراسلتهن عبر واتساب.</p>
+                  </div>
+                  {savedCarts.length > 0 && (
+                    <button type="button" className="button outline" onClick={exportSavedCartsCsv}>
+                      تصدير السلات
+                    </button>
+                  )}
+                </div>
+                {savedCarts.length ? (
+                  <div className="saved-carts-list">
+                    {savedCarts.map((cart) => (
+                      <div key={cart.userId} className="saved-cart-row">
+                        <div className="saved-cart-main">
+                          <b>{cart.name}</b>
+                          <span dir="ltr">{cart.phone || 'بدون رقم هاتف'}</span>
+                          <small>
+                            آخر تحديث: {new Date(cart.updatedAt).toLocaleString('ar-IQ')}
+                          </small>
+                        </div>
+                        <div className="saved-cart-items">
+                          {cart.items.map((item, index) => (
+                            <span key={`${item.name}-${index}`}>
+                              {item.name} × {formatCount(item.qty)}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="saved-cart-total">
+                          <small>المجموع التقديري</small>
+                          <b>{formatIQD(cart.total)}</b>
+                        </div>
+                        {cart.phone ? (
+                          <a
+                            className="button outline"
+                            href={readyCartWaLink(cart)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle size={16} /> مراسلة واتساب
+                          </a>
+                        ) : (
+                          <span className="saved-cart-nophone">لا يوجد رقم</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="admin-empty">لا توجد سلات محفوظة حالياً.</p>
+                )}
+                <div className="guest-carts-block">
+                  <h3>سلات الزائرات غير المسجّلات</h3>
+                  {guestCartList.length ? (
+                    <div className="saved-carts-list">
+                      {guestCartList.map((cart) => (
+                        <div key={cart.id} className="saved-cart-row">
+                          <div className="saved-cart-main">
+                            <b>زائرة غير مسجّلة</b>
+                            <span dir="ltr">{cart.phone}</span>
+                            <small>آخر تحديث: {new Date(cart.updatedAt).toLocaleString('ar-IQ')}</small>
+                          </div>
+                          <div className="saved-cart-items">
+                            {cart.items.map((item: { name: string; qty: number }, index: number) => (
+                              <span key={`${item.name}-${index}`}>
+                                {item.name} × {formatCount(item.qty)}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="saved-cart-total">
+                            <small>المجموع التقديري</small>
+                            <b>{formatIQD(cart.total)}</b>
+                          </div>
+                          <div className="saved-cart-actions">
+                            <a
+                              className="button outline"
+                              href={guestCartWaLink(cart)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <MessageCircle size={16} /> مراسلة واتساب
+                            </a>
+                            <button
+                              type="button"
+                              className="order-view"
+                              onClick={() => toggleGuestReminder(cart)}
+                            >
+                              {cart.remindedAt ? 'تم التذكير' : 'تعليم كمرسل'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="admin-empty">لا توجد سلات محفوظة للزائرات بعد.</p>
+                  )}
+                </div>
+              </div>
+            )}
             {customerDetailOrder && (
               <OrderDetailModal
                 order={customerDetailOrder}
@@ -7614,6 +7605,34 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
               <div><span>إيرادات الطلبات الموصلة</span><b>{formatIQD(totalRevenue)}</b><CheckCircle2 size={18} /></div>
               <div><span>رسوم التوصيل المحصلة</span><b>{formatIQD(totalDeliveryCollected)}</b><Truck size={18} /></div>
             </div>
+            <div className="account-order-filters admin-subtabs" role="group" aria-label="أقسام التقارير">
+              <button
+                type="button"
+                className={reportSection === 'sales' ? 'is-active' : ''}
+                aria-pressed={reportSection === 'sales'}
+                onClick={() => setReportSection('sales')}
+              >
+                المبيعات
+              </button>
+              <button
+                type="button"
+                className={reportSection === 'profit' ? 'is-active' : ''}
+                aria-pressed={reportSection === 'profit'}
+                onClick={() => setReportSection('profit')}
+              >
+                الأرباح والمخزون
+              </button>
+              <button
+                type="button"
+                className={reportSection === 'customers' ? 'is-active' : ''}
+                aria-pressed={reportSection === 'customers'}
+                onClick={() => setReportSection('customers')}
+              >
+                العملاء والطلبات
+              </button>
+            </div>
+            {reportSection === 'sales' && (
+              <>
             <div className="admin-panel" id="admin-period-compare">
               <div className="admin-panel-head">
                 <div>
@@ -7870,6 +7889,49 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">لا توجد مبيعات بخيارات في الطلبات المؤكدة والمكتملة بعد.</p>
               )}
             </div>
+            <div className="admin-panel">
+              <div className="admin-panel-head">
+                <div>
+                  <h2>المنتجات الأكثر مبيعاً</h2>
+                  <p>الكميات والمبيعات من الطلبات المؤكدة والمكتملة، مرتبةً حسب الكمية المبيعة.</p>
+                </div>
+                {topProductsReport.length > 0 && (
+                  <button type="button" className="button outline" onClick={exportTopProductsCsv}>
+                    تصدير التقرير
+                  </button>
+                )}
+              </div>
+              {topProductsReport.length ? (
+                <div className="table-scroll">
+                  <table className="orders-table gov-report">
+                    <thead>
+                      <tr>
+                        <th>المنتج</th>
+                        <th>رمز SKU</th>
+                        <th>الكمية المبيعة</th>
+                        <th>إجمالي المبيعات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {topProductsReport.map((row) => (
+                        <tr key={row.product_id || `${row.sku}-${row.name}`}>
+                          <td>{row.name}</td>
+                          <td dir="ltr">{row.sku || '—'}</td>
+                          <td>{formatCount(row.quantity)}</td>
+                          <td><b>{formatIQD(row.sales)}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="admin-empty">يظهر التقرير بعد تأكيد الطلبات أو اكتمالها.</p>
+              )}
+            </div>
+              </>
+            )}
+            {reportSection === 'profit' && (
+              <>
             <div className="admin-panel">
               <div className="admin-panel-head">
                 <div>
@@ -8137,6 +8199,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">لا يوجد مخزون متوفر حالياً.</p>
               )}
             </div>
+              </>
+            )}
+            {reportSection === 'customers' && (
+              <>
             <div className="admin-panel">
               <div className="admin-panel-head">
                 <div>
@@ -8218,6 +8284,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 <p className="admin-empty">لا توجد طلبات مسجلة حتى الآن.</p>
               )}
             </div>
+              </>
+            )}
           </>
         )}
 
@@ -8349,10 +8417,37 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-page-head">
               <div>
                 <h1>الإعدادات</h1>
-                <p>بيانات التواصل ورسوم التوصيل والبانرات.</p>
+                <p>بيانات المتجر والتوصيل والواجهة ومحتوى الصفحات.</p>
               </div>
             </div>
+            <div className="account-order-filters admin-subtabs" role="group" aria-label="أقسام الإعدادات">
+              <button
+                type="button"
+                className={settingsSection === 'store' ? 'is-active' : ''}
+                aria-pressed={settingsSection === 'store'}
+                onClick={() => setSettingsSection('store')}
+              >
+                المتجر والتوصيل
+              </button>
+              <button
+                type="button"
+                className={settingsSection === 'appearance' ? 'is-active' : ''}
+                aria-pressed={settingsSection === 'appearance'}
+                onClick={() => setSettingsSection('appearance')}
+              >
+                الواجهة الرئيسية
+              </button>
+              <button
+                type="button"
+                className={settingsSection === 'content' ? 'is-active' : ''}
+                aria-pressed={settingsSection === 'content'}
+                onClick={() => setSettingsSection('content')}
+              >
+                الصفحات والنصوص
+              </button>
+            </div>
             <form className="admin-panel settings-form" onSubmit={saveSettings}>
+              <div className="admin-settings-group" hidden={settingsSection !== 'store'}>
               <div className="form-row">
                 <label>اسم المتجر<input name="store_name" defaultValue={settings.store_name} /></label>
                 <label>هاتف المتجر<input name="phone" defaultValue={settings.phone} /></label>
@@ -8437,6 +8532,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 />
                 <small>تظهر أعلى المتجر عند تفعيل الإغلاق، ويمنع الإغلاق الإضافة إلى الحقيبة وإتمام الطلب.</small>
               </label>
+              </div>
+              <div className="admin-settings-group" hidden={settingsSection !== 'appearance'}>
               <fieldset className="policy-settings hero-settings">
                 <legend>الواجهة الرئيسية</legend>
                 <small className="settings-note">
@@ -8502,6 +8599,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   />
                 )}
               </fieldset>
+              </div>
+              <div className="admin-settings-group" hidden={settingsSection !== 'content'}>
               <fieldset className="policy-settings">
                 <legend>نصوص السياسات</legend>
                 <small className="settings-note">
@@ -8576,6 +8675,8 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <Plus size={16} /> إضافة سؤال
                 </button>
               </fieldset>
+              </div>
+              <div className="admin-settings-group" hidden={settingsSection !== 'appearance'}>
               <fieldset className="policy-settings">
                 <legend>قسم «قصتنا» في الصفحة الرئيسية</legend>
                 <small className="settings-note">
@@ -8718,6 +8819,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <Plus size={16} /> إضافة بانر
                 </button>
               </fieldset>
+              </div>
               <button className="button dark">حفظ الإعدادات <Check size={17} /></button>
             </form>
           </>
