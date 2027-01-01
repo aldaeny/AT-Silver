@@ -10253,6 +10253,126 @@ a.home-banner-card:hover {
   display: none;
 }
 
+.admin-menu-toggle {
+  display: none;
+}
+
+.admin-top-start {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-nav-scrim {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .admin-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    left: auto;
+    z-index: 95;
+    width: min(280px, 82vw);
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 20px 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-inline-start: 1px solid oklch(0.965 0.008 85 / 0.14);
+    transform: translateX(105%);
+    transition: transform 0.28s var(--ease);
+    box-shadow: var(--shadow-drawer);
+  }
+
+  .admin-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .admin-brand {
+    display: flex;
+  }
+
+  .admin-nav {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .admin-nav button {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 12px;
+    justify-content: flex-start;
+    gap: 12px;
+    flex: none;
+  }
+
+  .admin-nav button > span {
+    display: inline;
+  }
+
+  .admin-nav button b {
+    margin-inline-start: auto;
+  }
+
+  .admin-nav button b + b {
+    margin-inline-start: 4px;
+  }
+
+  .admin-sidebar-foot {
+    flex-direction: column;
+    gap: 2px;
+    margin-top: auto;
+    margin-inline-start: 0;
+    padding-top: 14px;
+    padding-inline-start: 0;
+    border-top: 1px solid oklch(0.965 0.008 85 / 0.14);
+    border-inline-start: 0;
+  }
+
+  .admin-sidebar-foot button {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .admin-sidebar-foot button > span {
+    display: inline;
+  }
+
+  .admin-nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 94;
+    padding: 0;
+    border: 0;
+    background: var(--scrim);
+  }
+
+  .admin-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+    cursor: pointer;
+  }
+}
+
 @media (max-width: 860px) {
   .admin-nav-label {
     display: none;

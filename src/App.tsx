@@ -16,7 +16,7 @@ import {
   Instagram, Facebook, Phone, MapPin, Check, ChevronDown, ArrowRight, Share2,
   ShieldCheck, Truck, Banknote, Bell, LogOut, Package, LayoutDashboard, Trash2,
   MessageCircle, CheckCircle2, AlertCircle, Printer, RotateCcw, Ruler,
-  ArrowUp, ArrowDown, Eye, Star,
+  ArrowUp, ArrowDown, Eye,
 } from 'lucide-react';
 import { createPortal, flushSync } from 'react-dom';
 import { categories, demoProducts, formatCount, formatIQD, governorates, isStoryImage, pieceCount, PRICE_ON_REQUEST, pricesHiddenNow, setPricesHidden, setStoreCategories, type Category, type Product } from './data';
@@ -3146,10 +3146,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState('overview');
   const [ordersSection, setOrdersSection] = useState<'orders' | 'returns' | 'custom'>('orders');
-  const [customersSection, setCustomersSection] = useState<'customers' | 'carts'>('customers');
+  const [customersSection, setCustomersSection] = useState<'customers' | 'carts' | 'reviews'>('customers');
+  const [productsSection, setProductsSection] = useState<'products' | 'categories' | 'collections'>('products');
   const [inventorySection, setInventorySection] = useState<'stock' | 'alerts'>('stock');
   const [reportSection, setReportSection] = useState<'sales' | 'profit' | 'customers'>('sales');
   const [settingsSection, setSettingsSection] = useState<'store' | 'appearance' | 'content'>('store');
+  const [adminNavOpen, setAdminNavOpen] = useState(false);
   const [orders, setOrders] = useState<any[]>([]);
   const [lastSeen, setLastSeen] = useState<string>(() => {
     try {
@@ -3491,7 +3493,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
   }, [tab]);
 
   useEffect(() => {
-    if (tab !== 'reviews' || !user) return;
+    if (tab !== 'customers' || customersSection !== 'reviews' || !user) return;
     const now = new Date().toISOString();
     setLastReviewsSeen(now);
     try {
@@ -3499,7 +3501,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     } catch {
       /* التخزين غير متاح */
     }
-  }, [tab, user]);
+  }, [tab, customersSection, user]);
 
   useEffect(() => {
     if (tab !== 'activity' || !supabase) return;
@@ -5907,16 +5909,57 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
     );
   });
   const uploadedImages = editing?.images?.filter((x) => !x.startsWith('/at-silver-hero')) || [];
+  const productSectionTabs = (
+    <div className="account-order-filters admin-subtabs" role="group" aria-label="أقسام المنتجات">
+      <button
+        type="button"
+        className={productsSection === 'products' ? 'is-active' : ''}
+        aria-pressed={productsSection === 'products'}
+        onClick={() => setProductsSection('products')}
+      >
+        المنتجات ({formatCount(products.length)})
+      </button>
+      <button
+        type="button"
+        className={productsSection === 'categories' ? 'is-active' : ''}
+        aria-pressed={productsSection === 'categories'}
+        onClick={() => setProductsSection('categories')}
+      >
+        التصنيفات ({formatCount(adminCategories.length)})
+      </button>
+      <button
+        type="button"
+        className={productsSection === 'collections' ? 'is-active' : ''}
+        aria-pressed={productsSection === 'collections'}
+        onClick={() => setProductsSection('collections')}
+      >
+        المجموعات ({formatCount(adminCollections.length)})
+      </button>
+    </div>
+  );
 
   return (
     <div className="admin-shell">
-      <aside className="admin-sidebar" data-lenis-prevent>
+      {adminNavOpen && (
+        <button
+          type="button"
+          className="admin-nav-scrim"
+          aria-label="إغلاق قائمة الإدارة"
+          onClick={() => setAdminNavOpen(false)}
+        />
+      )}
+      <aside id="admin-sidebar" className={`admin-sidebar ${adminNavOpen ? 'is-open' : ''}`} data-lenis-prevent>
         <div className="admin-brand">
           <span className="admin-brand-name">AT SILVER</span>
           <span className="admin-brand-sub">إدارة المتجر</span>
         </div>
-        <nav className="admin-nav" aria-label="أقسام لوحة الإدارة">
-          <span className="admin-nav-label">الرئيسية</span>
+        <nav
+          className="admin-nav"
+          aria-label="أقسام لوحة الإدارة"
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('button')) setAdminNavOpen(false);
+          }}
+        >
           <button
             className={tab === 'overview' ? 'is-active' : ''}
             aria-current={tab === 'overview' ? 'page' : undefined}
@@ -5925,12 +5968,14 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           >
             <LayoutDashboard size={18} /><span>نظرة عامة</span>
           </button>
-          <span className="admin-nav-label">المبيعات والعملاء</span>
           <button
             className={tab === 'orders' ? 'is-active' : ''}
             aria-current={tab === 'orders' ? 'page' : undefined}
             aria-label="الطلبات"
-            onClick={() => setTab('orders')}
+            onClick={() => {
+              setOrdersSection('orders');
+              setTab('orders');
+            }}
           >
             <ShoppingBag size={18} /><span>الطلبات</span>
             {newUnseen > 0 && <b>{formatCount(newUnseen)}</b>}
@@ -5949,71 +5994,59 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             className={tab === 'customers' ? 'is-active' : ''}
             aria-current={tab === 'customers' ? 'page' : undefined}
             aria-label="العملاء"
-            onClick={() => setTab('customers')}
+            onClick={() => {
+              setCustomersSection('customers');
+              setTab('customers');
+            }}
           >
             <Heart size={18} /><span>العملاء</span>
-          </button>
-          <button
-            className={tab === 'reviews' ? 'is-active' : ''}
-            aria-current={tab === 'reviews' ? 'page' : undefined}
-            aria-label="التقييمات"
-            onClick={() => setTab('reviews')}
-          >
-            <Star size={18} /><span>التقييمات</span>
             {newReviewsUnseen > 0 && (
-              <b className="admin-return-badge" title="تقييمات مخفية جديدة بانتظار المراجعة">
+              <b className="admin-return-badge" title="تقييمات جديدة بانتظار المراجعة">
                 {formatCount(newReviewsUnseen)}
               </b>
             )}
           </button>
-          <span className="admin-nav-label">الكتالوج</span>
           <button
             className={tab === 'products' ? 'is-active' : ''}
             aria-current={tab === 'products' ? 'page' : undefined}
             aria-label="المنتجات"
-            onClick={() => setTab('products')}
+            onClick={() => {
+              setProductsSection('products');
+              setTab('products');
+            }}
           >
             <Package size={18} /><span>المنتجات</span>
-          </button>
-          <button
-            className={tab === 'categories' ? 'is-active' : ''}
-            aria-current={tab === 'categories' ? 'page' : undefined}
-            aria-label="التصنيفات"
-            onClick={() => setTab('categories')}
-          >
-            <SlidersHorizontal size={18} /><span>التصنيفات</span>
-          </button>
-          <button
-            className={tab === 'collections' ? 'is-active' : ''}
-            aria-current={tab === 'collections' ? 'page' : undefined}
-            aria-label="المجموعات"
-            onClick={() => setTab('collections')}
-          >
-            <Package size={18} /><span>المجموعات</span>
           </button>
           <button
             className={tab === 'inventory' ? 'is-active' : ''}
             aria-current={tab === 'inventory' ? 'page' : undefined}
             aria-label="المخزون"
-            onClick={() => setTab('inventory')}
+            onClick={() => {
+              setInventorySection('stock');
+              setTab('inventory');
+            }}
           >
             <Package size={18} /><span>المخزون</span>
           </button>
-          <span className="admin-nav-label">التحليلات</span>
           <button
             className={tab === 'reports' ? 'is-active' : ''}
             aria-current={tab === 'reports' ? 'page' : undefined}
             aria-label="التقارير"
-            onClick={() => setTab('reports')}
+            onClick={() => {
+              setReportSection('sales');
+              setTab('reports');
+            }}
           >
             <LayoutDashboard size={18} /><span>التقارير</span>
           </button>
-          <span className="admin-nav-label">النظام</span>
           <button
             className={tab === 'settings' ? 'is-active' : ''}
             aria-current={tab === 'settings' ? 'page' : undefined}
             aria-label="الإعدادات"
-            onClick={() => setTab('settings')}
+            onClick={() => {
+              setSettingsSection('store');
+              setTab('settings');
+            }}
           >
             <SlidersHorizontal size={18} /><span>الإعدادات</span>
           </button>
@@ -6053,7 +6086,19 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
 
       <main className="admin-main">
         <div className="admin-top">
-          <span className="admin-breadcrumb">لوحة التحكم / {tabTitle}</span>
+          <div className="admin-top-start">
+            <button
+              type="button"
+              className="admin-menu-toggle"
+              aria-label="قائمة الإدارة"
+              aria-expanded={adminNavOpen}
+              aria-controls="admin-sidebar"
+              onClick={() => setAdminNavOpen((value) => !value)}
+            >
+              <Menu size={19} />
+            </button>
+            <span className="admin-breadcrumb">لوحة التحكم / {tabTitle}</span>
+          </div>
           <div className="admin-top-actions">
             <button
               type="button"
@@ -6098,7 +6143,10 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                   <button
                     type="button"
                     className="order-view"
-                    onClick={() => setTab('reviews')}
+                    onClick={() => {
+                      setCustomersSection('reviews');
+                      setTab('customers');
+                    }}
                   >
                     فتح التقييمات
                   </button>
@@ -6321,130 +6369,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           </>
         )}
 
-        {tab === 'reviews' && (
-          <>
-            <div className="admin-page-head">
-              <div>
-                <h1>التقييمات</h1>
-                <p>مراجعات العميلة بعد الاستلام، والرد عليها وإظهارها أو إخفاؤها.</p>
-              </div>
-            </div>
-            <div className="admin-panel" id="admin-reviews-panel">
-              <div className="admin-panel-head">
-                <div>
-                  <h2>تقييمات القطع</h2>
-                  <p>مراجعات العميلة بعد الاستلام، وتحكمي بإظهار أو إخفاء كل مراجعة.</p>
-                </div>
-                {shownAdminReviews.length > 0 && (
-                  <button type="button" className="button outline" onClick={exportReviewsCsv}>
-                    تصدير الآراء
-                  </button>
-                )}
-              </div>
-              {adminReviews.length ? (
-                <>
-                  <div className="admin-review-tools">
-                    <input
-                      type="search"
-                      value={reviewQuery}
-                      onChange={(e) => setReviewQuery(e.target.value)}
-                      placeholder="ابحثي باسم القطعة أو نص التقييم"
-                      aria-label="البحث في التقييمات"
-                    />
-                    <div
-                      className="account-order-filters returns-filters"
-                      role="group"
-                      aria-label="تصفية التقييمات حسب الحالة"
-                    >
-                      {reviewFilterOptions.map((option) => (
-                        <button
-                          key={option.value}
-                          type="button"
-                          className={reviewFilter === option.value ? 'is-active' : ''}
-                          aria-pressed={reviewFilter === option.value}
-                          onClick={() => setReviewFilter(option.value)}
-                        >
-                          {option.label} ({formatCount(reviewCounts[option.value] || 0)})
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {shownAdminReviews.length ? (
-                    <div className="admin-review-list">
-                  {shownAdminReviews.map((review) => (
-                    <div key={review.id} className="admin-review-row">
-                      <div className="admin-review-main">
-                        <b>{review.product?.name || 'قطعة'}</b>
-                        <span className="review-stars-inline" aria-label={`${review.rating} من 5`}>
-                          {'★'.repeat(Number(review.rating))}
-                          {'☆'.repeat(5 - Number(review.rating))}
-                        </span>
-                      </div>
-                      {review.comment ? <p>{review.comment}</p> : null}
-                      <small>
-                        طلب <span dir="ltr">{review.order_number}</span> ·{' '}
-                        {new Date(review.created_at).toLocaleDateString('ar-IQ')}
-                      </small>
-                      <div className="admin-review-actions">
-                        {review.is_visible ? null : <span className="admin-review-hidden">مخفية</span>}
-                        <button
-                          type="button"
-                          className="order-view"
-                          onClick={() => toggleReviewVisibility(review)}
-                        >
-                          {review.is_visible ? 'إخفاء' : 'إظهار'}
-                        </button>
-                      </div>
-                      <div className="admin-review-reply">
-                        <label>
-                          رد المتجر
-                          <textarea
-                            rows={2}
-                            maxLength={500}
-                            placeholder="اكتبي رداً يظهر تحت التقييم في نافذة المنتج"
-                            value={replyDrafts[review.id] ?? review.admin_reply ?? ''}
-                            onChange={(e) =>
-                              setReplyDrafts((drafts) => ({ ...drafts, [review.id]: e.target.value }))
-                            }
-                          />
-                        </label>
-                        <small>يظهر الرد للعميلات تحت التقييم ما دام التقييم ظاهراً.</small>
-                        <div className="admin-review-reply-actions">
-                          <button
-                            type="button"
-                            className="order-view"
-                            disabled={replySaving === review.id}
-                            onClick={() => saveReviewReply(review)}
-                          >
-                            {replySaving === review.id ? 'جارٍ الحفظ...' : 'حفظ الرد'}
-                          </button>
-                          {review.admin_reply ? (
-                            <button
-                              type="button"
-                              className="order-view"
-                              disabled={replySaving === review.id}
-                              onClick={() => saveReviewReply(review, true)}
-                            >
-                              مسح الرد
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                    </div>
-                  ) : (
-                    <p className="admin-empty">لا توجد تقييمات مطابقة.</p>
-                  )}
-                </>
-              ) : (
-                <p className="admin-empty">تظهر تقييمات العميلة هنا بعد حفظها.</p>
-              )}
-            </div>
-          </>
-        )}
-
-        {tab === 'products' && (
+        {tab === 'products' && productsSection === 'products' && (
           <>
             <div className="admin-page-head">
               <div>
@@ -6496,6 +6421,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </button>
               </div>
             </div>
+            {productSectionTabs}
             <div className="admin-panel">
               <div className="admin-products-tools admin-products-filter">
                 <input
@@ -6980,12 +6906,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           </>
         )}
 
-        {tab === 'categories' && (
+        {tab === 'products' && productsSection === 'categories' && (
           <>
             <div className="admin-page-head">
               <div>
-                <h1>التصنيفات</h1>
-                <p>إضافة التصنيفات وتعديل أسمائها وترتيبها وحالتها؛ تظهر التصنيفات المفعّلة في المتجر.</p>
+                <h1>المنتجات</h1>
+                <p>إدارة المنتجات وتصنيفاتها ومجموعاتها.</p>
               </div>
               <div className="admin-page-actions">
                 <button
@@ -7008,6 +6934,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </button>
               </div>
             </div>
+            {productSectionTabs}
             <div className="admin-panel">
               {adminCategories.length ? (
                 <div className="table-scroll">
@@ -7057,12 +6984,12 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
           </>
         )}
 
-        {tab === 'collections' && (
+        {tab === 'products' && productsSection === 'collections' && (
           <>
             <div className="admin-page-head">
               <div>
-                <h1>المجموعات</h1>
-                <p>مجموعات مختارة من المنتجات تظهر في صفحة «مجموعات مختارة» بالمتجر.</p>
+                <h1>المنتجات</h1>
+                <p>إدارة المنتجات وتصنيفاتها ومجموعاتها.</p>
               </div>
               <div className="admin-page-actions">
                 <button type="button" className="button dark" onClick={() => openCollectionEditor()}>
@@ -7070,6 +6997,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 </button>
               </div>
             </div>
+            {productSectionTabs}
             <div className="admin-panel">
               {adminCollections.length ? (
                 <div className="table-scroll">
@@ -7311,7 +7239,7 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
             <div className="admin-page-head">
               <div>
                 <h1>العملاء</h1>
-                <p>العملاء المسجّلون وسلات التسوق المحفوظة لمراسلة العميلات.</p>
+                <p>العملاء المسجّلون وسلات التسوق المحفوظة وتقييمات القطع.</p>
               </div>
             </div>
             <div className="account-order-filters admin-subtabs" role="group" aria-label="أقسام العملاء">
@@ -7329,7 +7257,15 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                 aria-pressed={customersSection === 'carts'}
                 onClick={() => setCustomersSection('carts')}
               >
-                سلات التسوق المحفوظة ({formatCount(savedCarts.length + guestCartList.length)})
+                السلات ({formatCount(savedCarts.length + guestCartList.length)})
+              </button>
+              <button
+                type="button"
+                className={customersSection === 'reviews' ? 'is-active' : ''}
+                aria-pressed={customersSection === 'reviews'}
+                onClick={() => setCustomersSection('reviews')}
+              >
+                التقييمات ({formatCount(adminReviews.length)})
               </button>
             </div>
             {customersSection === 'customers' && (
@@ -7578,6 +7514,120 @@ function Admin({ products, setProducts, onBack, onSettingsSaved, notify, theme, 
                     <p className="admin-empty">لا توجد سلات محفوظة للزائرات بعد.</p>
                   )}
                 </div>
+              </div>
+            )}
+            {customersSection === 'reviews' && (
+              <div className="admin-panel" id="admin-reviews-panel">
+                <div className="admin-panel-head">
+                  <div>
+                    <h2>تقييمات القطع</h2>
+                    <p>مراجعات العميلة بعد الاستلام، وتحكمي بإظهار أو إخفاء كل مراجعة.</p>
+                  </div>
+                  {shownAdminReviews.length > 0 && (
+                    <button type="button" className="button outline" onClick={exportReviewsCsv}>
+                      تصدير الآراء
+                    </button>
+                  )}
+                </div>
+                {adminReviews.length ? (
+                  <>
+                    <div className="admin-review-tools">
+                      <input
+                        type="search"
+                        value={reviewQuery}
+                        onChange={(e) => setReviewQuery(e.target.value)}
+                        placeholder="ابحثي باسم القطعة أو نص التقييم"
+                        aria-label="البحث في التقييمات"
+                      />
+                      <div
+                        className="account-order-filters returns-filters"
+                        role="group"
+                        aria-label="تصفية التقييمات حسب الحالة"
+                      >
+                        {reviewFilterOptions.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={reviewFilter === option.value ? 'is-active' : ''}
+                            aria-pressed={reviewFilter === option.value}
+                            onClick={() => setReviewFilter(option.value)}
+                          >
+                            {option.label} ({formatCount(reviewCounts[option.value] || 0)})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {shownAdminReviews.length ? (
+                      <div className="admin-review-list">
+                    {shownAdminReviews.map((review) => (
+                      <div key={review.id} className="admin-review-row">
+                        <div className="admin-review-main">
+                          <b>{review.product?.name || 'قطعة'}</b>
+                          <span className="review-stars-inline" aria-label={`${review.rating} من 5`}>
+                            {'★'.repeat(Number(review.rating))}
+                            {'☆'.repeat(5 - Number(review.rating))}
+                          </span>
+                        </div>
+                        {review.comment ? <p>{review.comment}</p> : null}
+                        <small>
+                          طلب <span dir="ltr">{review.order_number}</span> ·{' '}
+                          {new Date(review.created_at).toLocaleDateString('ar-IQ')}
+                        </small>
+                        <div className="admin-review-actions">
+                          {review.is_visible ? null : <span className="admin-review-hidden">مخفية</span>}
+                          <button
+                            type="button"
+                            className="order-view"
+                            onClick={() => toggleReviewVisibility(review)}
+                          >
+                            {review.is_visible ? 'إخفاء' : 'إظهار'}
+                          </button>
+                        </div>
+                        <div className="admin-review-reply">
+                          <label>
+                            رد المتجر
+                            <textarea
+                              rows={2}
+                              maxLength={500}
+                              placeholder="اكتبي رداً يظهر تحت التقييم في نافذة المنتج"
+                              value={replyDrafts[review.id] ?? review.admin_reply ?? ''}
+                              onChange={(e) =>
+                                setReplyDrafts((drafts) => ({ ...drafts, [review.id]: e.target.value }))
+                              }
+                            />
+                          </label>
+                          <small>يظهر الرد للعميلات تحت التقييم ما دام التقييم ظاهراً.</small>
+                          <div className="admin-review-reply-actions">
+                            <button
+                              type="button"
+                              className="order-view"
+                              disabled={replySaving === review.id}
+                              onClick={() => saveReviewReply(review)}
+                            >
+                              {replySaving === review.id ? 'جارٍ الحفظ...' : 'حفظ الرد'}
+                            </button>
+                            {review.admin_reply ? (
+                              <button
+                                type="button"
+                                className="order-view"
+                                disabled={replySaving === review.id}
+                                onClick={() => saveReviewReply(review, true)}
+                              >
+                                مسح الرد
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                      </div>
+                    ) : (
+                      <p className="admin-empty">لا توجد تقييمات مطابقة.</p>
+                    )}
+                  </>
+                ) : (
+                  <p className="admin-empty">تظهر تقييمات العميلة هنا بعد حفظها.</p>
+                )}
               </div>
             )}
             {customerDetailOrder && (
