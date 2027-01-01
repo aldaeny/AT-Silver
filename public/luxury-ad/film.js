@@ -380,12 +380,11 @@ function drawS3(t) {
   updateBokeh(s3Bokeh, t, 1);
   updateBokeh(s3Bokeh2, t, 1);
 
-  if (t < 12.56) {
-    /* ---- 3D turntable stage ---- */
-    s3Macro.style.display = 'none';
-    s3Macro.style.opacity = '0';
-    s3SparkLayer.style.opacity = '0';
+  const stageOn = t < 12.46;
+  const macroOn = t >= 12.02;
 
+  if (stageOn) {
+    /* ---- 3D turntable stage ---- */
     s3Stage.style.display = 'block';
     const inP = eOutQuart(seg(t, 10.02, 10.82));
     const rotP = eInOutSine(seg(t, 10.5, 11.92));
@@ -418,14 +417,17 @@ function drawS3(t) {
 
     sweepPass(s3Sweep, t, 10.56, 11.42, 0.5, 10);
   } else {
-    /* ---- macro loupe shot ---- */
     s3Stage.style.display = 'none';
+    s3Sweep.style.opacity = '0';
+    s3Bg.style.opacity = '0.2';
+  }
+
+  if (macroOn) {
+    /* ---- macro loupe shot (fades in over the zooming card, no dark gap) ---- */
     s3Macro.style.display = 'block';
     const mIn = eInOutCubic(seg(t, 11.94, 12.34));
     s3Macro.style.opacity = sf(mIn);
     s3Macro.style.transform = `translate3d(0,${sf(-exitP * 130)}px,0) scale(${sf(1 + exitP * 0.035)})`;
-    s3Bg.style.opacity = sf(0.2);
-    s3Sweep.style.opacity = '0';
 
     const k1 = eOutCubic(seg(t, 12.0, 13.45));
     const k2 = eInOutSine(seg(t, 13.45, 14.5));
@@ -445,6 +447,10 @@ function drawS3(t) {
     sweepPass(s3MacroSweep, t, 12.86, 13.7, 0.55, 10);
     s3SparkLayer.style.opacity = '1';
     updateSparks(s3Sparks, t, mIn * (1 - exitP));
+  } else {
+    s3Macro.style.display = 'none';
+    s3Macro.style.opacity = '0';
+    s3SparkLayer.style.opacity = '0';
   }
 }
 

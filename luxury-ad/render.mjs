@@ -195,7 +195,7 @@ if (existsSync(posterFrame)) await copyFile(posterFrame, join(OUT, 'poster.jpg')
 try {
   run('ffmpeg', [
     '-y', '-framerate', String(FPS), '-i', join(FRAMES, 'f_%04d.jpg'),
-    '-vf', "select='not(mod(n\\,75))',scale=360:-2,tile=4x3",
+    '-vf', "select='eq(n\\,84)+eq(n\\,150)+eq(n\\,225)+eq(n\\,282)+eq(n\\,330)+eq(n\\,390)+eq(n\\,510)+eq(n\\,630)+eq(n\\,675)+eq(n\\,735)+eq(n\\,790)+eq(n\\,870)',scale=360:-2,tile=4x3",
     '-frames:v', '1', '-q:v', '3', join(OUT, 'contact-sheet.jpg')
   ]);
 } catch (e) {
@@ -211,7 +211,7 @@ run('ffmpeg', [
   '-vf', 'scale=in_range=full:out_range=limited:in_color_matrix=bt601:out_color_matrix=bt709:flags=lanczos,format=yuv420p,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
   '-c:v', 'libx264',
   '-preset', 'medium',
-  '-crf', '18',
+  '-crf', '20',
   '-profile:v', 'high',
   '-g', '60',
   '-bf', '2',
