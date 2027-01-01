@@ -1,0 +1,96 @@
+name: Render Luxury Ad (AT Silver)
+
+on:
+  push:
+    paths:
+      - "public/luxury-ad/**"
+      - "luxury-ad/**"
+      - ".github/workflows/render-luxury-ad.yml"
+  workflow_dispatch:
+    inputs:
+      width:
+        description: "Output width (2160 = 4K vertical, 1080 = Full HD)"
+        required: true
+        default: "2160"
+        type: choice
+        options:
+          - "2160"
+          - "1080"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: luxury-ad-render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve render width
+        id: params
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            W="${{ inputs.width }}"
+          elif echo "${{ github.event.head_commit.message || '' }}" | grep -q '\[preview\]'; then
+            W=1080
+          else
+            W=2160
+          fi
+          echo "width=$W" >> "$GITHUB_OUTPUT"
+          echo "Render width: $W"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Playwright Chromium
+        run: |
+          npm init -y > /dev/null 2>&1 || true
+          npm i playwright@1.49.1 --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Render film, audio mix and final encode
+        env:
+          RENDER_WIDTH: ${{ steps.params.outputs.width }}
+        run: node luxury-ad/render.mjs
+
+      - name: Upload render artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: at-silver-luxury-ad-r${{ github.run_number }}
+          path: |
+            render/at-silver-luxury-ad-*.mp4
+            render/poster.jpg
+            render/contact-sheet.jpg
+            render/report.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish download release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: luxury-ad-r${{ github.run_number }}
+          name: AT Silver — Luxury Ad · Render #${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          body: |
+            **AT Silver — Elegance in Every Detail.**
+
+            Automated render of the AT Silver luxury film.
+            - 9:16 vertical · 30 fps · 30 s · H.264 High + AAC 256k
+            - Render width: `${{ steps.params.outputs.width }}px` (2160 = 4K vertical)
+            - Source: `public/luxury-ad` · commit `${{ github.sha }}`
+          files: |
+            render/at-silver-luxury-ad-*.mp4
+            render/poster.jpg
+            render/contact-sheet.jpg
