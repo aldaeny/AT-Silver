@@ -6,9 +6,6 @@ on:
       - "public/luxury-ad/**"
       - "luxury-ad/render.mjs"
       - ".github/workflows/render-luxury-ad.yml"
-    paths-ignore:
-      - "**/*.md"
-      - "luxury-ad/review/**"
   workflow_dispatch:
     inputs:
       width:
