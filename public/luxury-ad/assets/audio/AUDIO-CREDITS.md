@@ -1,6 +1,8 @@
 # Audio credits
 
-- `music.wav` — 30 s, 96 BPM cinematic luxury ad score (warm piano, harp arpeggios, cello, airy strings, soft pulse, silver bells). AI-generated with Soundza Stable Audio 3; free for commercial use, no attribution required.
+- `music-v2.wav` — 30 s, 96 BPM modern minimal luxury fashion film score (deep sub pulse, crisp soft percussion, warm analog pads, sparse piano). AI-generated with Soundza Stable Audio 3; free for commercial use, no attribution required.
+- `impact.wav` — deep soft cinematic sub impact. AI-generated with Soundza; free for commercial use.
+- `paper.wav` — crisp glossy magazine page slap. AI-generated with Soundza; free for commercial use.
 - `whoosh.wav` — soft silk whoosh. AI-generated with Soundza; free for commercial use.
 - `shimmer.wav` — delicate crystalline silver shimmer. AI-generated with Soundza; free for commercial use.
 - `glint.wav` — single tiny polished-silver glint. AI-generated with Soundza; free for commercial use.

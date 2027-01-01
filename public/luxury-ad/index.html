@@ -9,254 +9,247 @@
 </head>
 <body>
 <div id="viewport">
-  <main id="stage" aria-label="AT Silver — luxury film">
+  <main id="stage" aria-label="AT Silver — luxury fashion film">
 
-    <!-- ============ SCENE 1 · LUXURY CINEMATIC OPENING ============ -->
+    <!-- ============ 01 · COLD OPEN ============ -->
     <section class="scene" id="s1">
-      <div class="s1-bg"></div>
-      <div class="s1-media" id="s1Media">
-        <img id="s1Hero" src="assets/img/hero.png" alt="">
+      <div class="s1-dark" id="s1Dark">
+        <div class="bokeh-layer" id="s1Bokeh"></div>
+        <div class="s1-chrome" id="s1Chrome">
+          <svg viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="chromeS1" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#1d1714"/>
+                <stop offset="0.05" stop-color="#d8d1c6"/>
+                <stop offset="0.11" stop-color="#5f564f"/>
+                <stop offset="0.17" stop-color="#ffffff"/>
+                <stop offset="0.24" stop-color="#877e76"/>
+                <stop offset="0.32" stop-color="#f4efe6"/>
+                <stop offset="0.40" stop-color="#3a302a"/>
+                <stop offset="0.47" stop-color="#b8b0a6"/>
+                <stop offset="0.54" stop-color="#ffffff"/>
+                <stop offset="0.61" stop-color="#6d645c"/>
+                <stop offset="0.70" stop-color="#2a221e"/>
+                <stop offset="0.79" stop-color="#e5dfd5"/>
+                <stop offset="0.88" stop-color="#9a9289"/>
+                <stop offset="0.95" stop-color="#ffffff"/>
+                <stop offset="1" stop-color="#40362f"/>
+              </linearGradient>
+            </defs>
+            <g id="s1ChromeG">
+              <path id="s1ChromeShadow" fill="rgba(8,5,3,.55)"></path>
+              <path id="s1ChromeBand" fill="url(#chromeS1)"></path>
+              <path id="s1ChromeEdge" fill="rgba(255,255,255,.62)"></path>
+            </g>
+          </svg>
+        </div>
+        <div class="display s1-outline" id="s1Outline">SILVER</div>
+        <div class="display s1-at" id="s1AT">AT</div>
+        <div class="s1-photo" id="s1Photo">
+          <img class="fx" id="s1PhotoImg" src="assets/img/hero.png" alt="">
+          <div class="s1-photo-shade"></div>
+          <div class="micro s1-photo-tag">AT SILVER — 925</div>
+        </div>
+        <div class="micro s1-micro-left" id="s1MicroL">925</div>
+        <div class="dust-layer" id="s1Dust"></div>
+        <div class="s1-sweep" id="s1Sweep"></div>
       </div>
-      <div class="s1-glow" id="s1Glow"></div>
-      <div class="s1-beam" id="s1Beam"></div>
-      <div class="s1-veil" id="s1Veil"></div>
-      <div class="s1-dust dust-layer" id="s1Dust"></div>
-      <div class="s1-card-shadow" id="s1CardShadow"></div>
-      <div class="brand-card s1-card" id="s1Card">
-        <img src="assets/img/logo.png" alt="AT Silver">
-        <div class="card-sheen" id="s1Sheen"></div>
+
+      <div class="s1-cream" id="s1Cream">
+        <div class="torn-top"><svg viewBox="0 0 1080 100" preserveAspectRatio="none"><path d="M0 100 L0 68 L44 58 L86 74 L142 46 L198 66 L252 40 L310 68 L362 50 L418 74 L470 52 L528 64 L584 36 L640 62 L694 44 L752 70 L808 48 L862 66 L916 42 L972 64 L1018 50 L1050 62 L1080 54 L1080 100 Z" fill="#F1E8D9"/></svg></div>
+        <div class="paper-bg"></div>
+        <div class="micro s1c-top-l">AT SILVER</div>
+        <div class="micro s1c-top-r">925 · FINE SILVER</div>
+        <div class="rule s1c-rule-top"></div>
+        <div class="display s1c-silver" id="s1cSilver">SILVER</div>
+        <div class="s1c-logo" id="s1cLogo"><img src="assets/img/logo.png" alt="AT Silver"></div>
+        <div class="display s1c-925" id="s1c925">925</div>
+        <div class="s1c-marquee"><div class="mq-track" id="s1cMq"><span>AT SILVER&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;FINE SILVER&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT SILVER&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;FINE SILVER&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT SILVER&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;FINE SILVER&nbsp;&nbsp;·&nbsp;&nbsp;</span></div></div>
+        <div class="s1c-sheen" id="s1cSheen"></div>
       </div>
     </section>
 
-    <!-- ============ SCENE 2 · EDITORIAL FASHION ============ -->
+    <!-- ============ 02 · THE COVER / EDITORIAL STORM ============ -->
     <section class="scene" id="s2">
-      <div class="s2-bg"></div>
-      <div class="s2-sun" id="s2Sun"></div>
+      <div class="s2-sheet" id="s2Sheet">
+        <div class="torn-top"><svg viewBox="0 0 1080 100" preserveAspectRatio="none"><path d="M0 100 L0 68 L44 58 L86 74 L142 46 L198 66 L252 40 L310 68 L362 50 L418 74 L470 52 L528 64 L584 36 L640 62 L694 44 L752 70 L808 48 L862 66 L916 42 L972 64 L1018 50 L1050 62 L1080 54 L1080 100 Z" fill="#F1E8D9"/></svg></div>
+        <div class="paper-bg"></div>
 
-      <div class="s2-shot" id="s2a">
-        <div class="s2-stamp" id="s2aStamp"><img src="assets/img/logo.png" alt="AT Silver"></div>
-        <div class="edit-frame" id="s2aFrame">
-          <div class="img-fill"><img id="s2aImg" src="assets/img/butterfly-cream.webp" alt=""></div>
+        <div class="s2-cover" id="s2Cover">
+          <div class="micro s2-top-l">AT SILVER</div>
+          <div class="micro s2-top-r">925 · FINE SILVER</div>
+          <div class="rule s2-top-rule"></div>
+          <div class="display s2-masthead" id="s2Masthead"><span>S</span><span>I</span><span>L</span><span>V</span><span>E</span><span>R</span></div>
+          <div class="s2-choc" id="s2Choc"></div>
+          <div class="s2-cover-photo" id="s2CoverPhoto"><img class="fx" id="s2CoverImg" src="assets/img/butterfly-velvet.jpg" alt=""><div class="s2-photo-sheen" id="s2PhotoSheen"></div></div>
+          <div class="display s2-cover-at" id="s2CoverAT">A<br>T</div>
+          <div class="micro s2-cover-micro" id="s2CoverMicro">925<br>FINE SILVER</div>
+          <div class="s2-cover-logo" id="s2CoverLogo"><img src="assets/img/logo.png" alt="AT Silver"></div>
+          <div class="display s2-cover-silver" id="s2CoverSilver">Silver</div>
+          <div class="s2-sweep" id="s2Sweep"></div>
         </div>
-        <div class="edit-frame thin s2-detail" id="s2aDetail">
-          <div class="img-fill"><img id="s2aDetailImg" src="assets/img/bracelet-hand.jpg" alt=""></div>
+
+        <div class="s2-storm" id="s2Storm">
+          <div class="storm-panel" id="st0">
+            <img class="fx" id="st0Img" src="assets/img/earrings-sapphire.jpg" alt="">
+            <div class="storm-tint"></div>
+            <div class="display storm-at" id="st0Type">AT</div>
+            <div class="micro storm-micro">925</div>
+          </div>
+          <div class="storm-panel" id="st1">
+            <img class="fx" id="st1Img" src="assets/img/butterfly-cream.webp" alt="">
+            <div class="storm-tint light"></div>
+            <div class="display storm-925-outline" id="st1Type">925</div>
+            <div class="micro storm-micro dark">AT SILVER</div>
+          </div>
+          <div class="storm-panel" id="st2">
+            <img class="fx" id="st2Img" src="assets/img/ring-sapphire.jpg" alt="">
+            <div class="storm-tint"></div>
+            <div class="storm-bar" id="st2Bar"></div>
+            <div class="display storm-silver" id="st2Type">Silver</div>
+            <div class="micro storm-micro">925 · FINE SILVER</div>
+          </div>
+          <div class="storm-panel" id="st3">
+            <img class="fx" id="st3Img" src="assets/img/circle-velvet.jpg" alt="">
+            <div class="storm-tint soft"></div>
+            <div class="display storm-outline-cream" id="st3Type">SILVER</div>
+          </div>
         </div>
-        <div class="s2-hair" id="s2aHair"></div>
+        <div class="s2-flash" id="s2Flash"></div>
       </div>
-
-      <div class="s2-shot" id="s2b">
-        <div class="edit-frame" id="s2bFrame">
-          <div class="img-fill"><img id="s2bImg" src="assets/img/butterfly-velvet.jpg" alt=""></div>
-        </div>
-        <div class="edit-frame thin s2-detail" id="s2bDetail">
-          <div class="img-fill"><img id="s2bDetailImg" src="assets/img/oval-dark.webp" alt=""></div>
-        </div>
-        <div class="s2-stamp low" id="s2bStamp"><img src="assets/img/logo.png" alt="AT Silver"></div>
-        <div class="s2-rule" id="s2bRule"></div>
-      </div>
-
-      <div class="s2-shot" id="s2c">
-        <div class="edit-frame" id="s2cFrame">
-          <div class="img-fill"><img id="s2cImg" src="assets/img/baguette-macro.webp" alt=""></div>
-        </div>
-        <div class="edit-frame thin s2-detail" id="s2cDetail">
-          <div class="img-fill"><img id="s2cDetailImg" src="assets/img/earrings-sapphire.jpg" alt=""></div>
-        </div>
-        <div class="s2-stamp low" id="s2cStamp"><img src="assets/img/logo.png" alt="AT Silver"></div>
-        <div class="s2-rule" id="s2cRule"></div>
-      </div>
-
-      <div class="s2-sweep" id="s2Sweep"></div>
     </section>
 
-    <!-- ============ SCENE 3 · 3D MOTION GRAPHICS ============ -->
+    <!-- ============ 03 · CHROME OBJECTS ============ -->
     <section class="scene" id="s3">
       <div class="s3-bg" id="s3Bg">
-        <img src="assets/img/oval-dark.webp" alt="">
+        <div class="bokeh-layer" id="s3Bokeh"></div>
+        <div class="display s3-word" id="s3Word">SILVER</div>
+        <div class="display s3-word2" id="s3Word2">925</div>
       </div>
-      <div class="s3-bg-tint"></div>
-      <div class="bokeh-layer" id="s3Bokeh"></div>
-      <div class="s3-stage" id="s3Stage">
-        <div class="s3-halo" id="s3Halo"></div>
-        <div class="s3-pedestal" id="s3Pedestal"></div>
-        <div class="s3-reflection" id="s3Reflection">
-          <div class="s3-reflection-inner"><img src="assets/img/butterfly-velvet.jpg" alt=""></div>
-        </div>
-        <div class="s3-card-wrap" id="s3CardWrap">
-          <div class="s3-card" id="s3Card">
-            <div class="img-fill"><img id="s3CardImg" src="assets/img/butterfly-velvet.jpg" alt=""></div>
-            <div class="s3-card-sheen" id="s3CardSheen"></div>
-            <div class="s3-card-rim"></div>
-          </div>
-        </div>
+      <div class="s3-ring-wrap" id="s3RingWrap">
+        <div class="s3-ring-outline" id="s3RingOutline"></div>
+        <div class="s3-ring" id="s3Ring"></div>
       </div>
-      <div class="s3-sweep" id="s3Sweep"></div>
-
-      <div class="s3-macro" id="s3Macro">
-        <div class="s3-macro-media" id="s3MacroMedia">
-          <img id="s3MacroImg" src="assets/img/sapphire-velvet.jpg" alt="">
-        </div>
-        <div class="s3-macro-tint"></div>
-        <div class="s3-loupe-wrap" id="s3LoupeWrap">
-          <div class="s3-loupe" id="s3Loupe">
-            <div class="s3-loupe-inner"></div>
-            <div class="s3-loupe-tick"></div>
-          </div>
-        </div>
-        <div class="bokeh-layer" id="s3Bokeh2"></div>
-        <div class="s3-macro-sweep" id="s3MacroSweep"></div>
+      <div class="s3-window" id="s3Window">
+        <img class="fx s3-wi" id="s3w0" src="assets/img/circle-velvet.jpg" alt="">
+        <img class="fx s3-wi" id="s3w1" src="assets/img/earrings-sapphire.jpg" alt="">
+        <img class="fx s3-wi" id="s3w2" src="assets/img/ring-sapphire.jpg" alt="">
+        <img class="fx s3-wi" id="s3w3" src="assets/img/sapphire-velvet.jpg" alt="">
       </div>
+      <div class="micro s3-corner-tl">AT SILVER</div>
+      <div class="micro s3-corner-tr">925 · FINE SILVER</div>
+      <div class="micro s3-corner-bl" id="s3Index">01 / 04</div>
       <div class="spark-layer" id="s3Sparks"></div>
+      <div class="s3-sweep" id="s3Sweep"></div>
+      <div class="s3-flash" id="s3Flash"></div>
     </section>
 
-    <!-- ============ SCENE 4 · LUXURY PAPER & BENTO COLLAGE ============ -->
+    <!-- ============ 04 · ATELIER / DECONSTRUCTED COLLAGE ============ -->
     <section class="scene" id="s4">
-      <div class="s4-paper"></div>
-      <div class="s4-topedge"></div>
-      <div class="s4-cam" id="s4Cam">
-        <div class="s4-sheet s4-sheet-a" id="s4SheetA"></div>
-        <div class="s4-sheet s4-sheet-b" id="s4SheetB"></div>
-        <div class="s4-sheet s4-sheet-c" id="s4SheetC"></div>
+      <div class="s4-sheet" id="s4Sheet">
+        <div class="torn-top"><svg viewBox="0 0 1080 100" preserveAspectRatio="none"><path d="M0 100 L0 68 L44 58 L86 74 L142 46 L198 66 L252 40 L310 68 L362 50 L418 74 L470 52 L528 64 L584 36 L640 62 L694 44 L752 70 L808 48 L862 66 L916 42 L972 64 L1018 50 L1050 62 L1080 54 L1080 100 Z" fill="#F1E8D9"/></svg></div>
+        <div class="paper-bg"></div>
+        <div class="display s4-bgtype" id="s4BgType">SILVER</div>
+        <div class="display s4-outline" id="s4Outline">925</div>
+        <div class="s4-chrome" id="s4Chrome"></div>
 
-        <div class="bento-card" id="bc1" style="left:64px;top:250px;width:500px;height:620px">
-          <div class="bc-photo"><img src="assets/img/butterfly-velvet.jpg" alt=""></div>
-          <div class="bc-sheen"></div>
+        <div class="clip" id="clip1">
+          <div class="clip-inner"><img class="fx" id="clip1Img" src="assets/img/butterfly-velvet.jpg" alt=""></div>
+          <div class="clip-tape t1"></div><div class="clip-tape t2"></div>
         </div>
-        <div class="bento-card" id="bc2" style="left:584px;top:250px;width:432px;height:300px">
-          <div class="bc-photo"><img src="assets/img/earrings-sapphire.jpg" alt=""></div>
-          <div class="bc-sheen"></div>
+        <div class="clip" id="clip2">
+          <div class="clip-inner"><img class="fx" id="clip2Img" src="assets/img/earrings-sapphire.jpg" alt=""></div>
+          <div class="clip-tape t3"></div>
         </div>
-        <div class="bento-card" id="bc3" style="left:584px;top:570px;width:432px;height:300px">
-          <div class="bc-photo"><img src="assets/img/ring-sapphire.jpg" alt=""></div>
-          <div class="bc-sheen"></div>
+        <div class="s4-circle" id="clip3"><img class="fx" id="clip3Img" src="assets/img/ring-sapphire.jpg" alt=""></div>
+        <div class="clip" id="clip4">
+          <div class="clip-inner"><img class="fx" id="clip4Img" src="assets/img/circle-velvet.jpg" alt=""></div>
+          <div class="clip-tape t4"></div>
         </div>
-        <div class="bento-card" id="bc4" style="left:64px;top:890px;width:420px;height:450px">
-          <div class="bc-photo"><img src="assets/img/flower-velvet.webp" alt=""></div>
-          <div class="bc-sheen"></div>
+        <div class="clip" id="clip5">
+          <div class="clip-inner"><img class="fx" id="clip5Img" src="assets/img/hero.png" alt=""></div>
+          <div class="clip-tape t5"></div>
         </div>
-        <div class="bento-card" id="bc5" style="left:504px;top:890px;width:512px;height:450px">
-          <div class="bc-photo"><img src="assets/img/hero.png" alt=""></div>
-          <div class="bc-sheen"></div>
-        </div>
-        <div class="bento-card" id="bc6" style="left:64px;top:1360px;width:952px;height:290px">
-          <div class="bc-photo"><img src="assets/img/bracelet-hand.jpg" alt=""></div>
-          <div class="bc-sheen"></div>
-        </div>
+        <div class="s4-logo" id="clip6"><img src="assets/img/logo.png" alt="AT Silver"></div>
 
-        <div class="s4-seal" id="s4Seal">
-          <img src="assets/img/logo.png" alt="AT Silver">
-        </div>
-        <div class="s4-sweep" id="s4Sweep"></div>
+        <div class="s4-marquee"><div class="mq-track" id="s4Mq"><span>AT Silver&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;Fine Silver&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT Silver&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;Fine Silver&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT Silver&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;Fine Silver&nbsp;&nbsp;·&nbsp;&nbsp;</span></div></div>
+        <div class="s4-sheen" id="s4Sheen"></div>
       </div>
     </section>
 
-    <!-- ============ SCENE 5 · MINIMALIST PRODUCT SHOWCASE ============ -->
+    <!-- ============ 05 · THE EDIT ============ -->
     <section class="scene" id="s5">
-      <div class="s5-shot" id="s5a">
-        <div class="s5-media"><img id="s5aImg" src="assets/img/circle-velvet.jpg" alt=""></div>
-        <div class="s5-light"></div>
-        <div class="s5-vig"></div>
-      </div>
-      <div class="s5-shot" id="s5b">
-        <div class="s5-media"><img id="s5bImg" src="assets/img/butterfly-cream.webp" alt=""></div>
-        <div class="s5-light warm"></div>
-        <div class="s5-vig light"></div>
-      </div>
-      <div class="s5c" id="s5c">
-        <div class="walnut-bg" id="s5cBg"></div>
-        <div class="bokeh-layer" id="s5cBokeh"></div>
-        <div class="s5c-halo" id="s5cHalo"></div>
-        <div class="collage-card match-card" id="s5cCard">
-          <div class="cc-photo"><img src="assets/img/butterfly-velvet.jpg" alt=""></div>
-          <div class="cc-sheen" id="s5cSheen"></div>
+      <div class="s5-wrap" id="s5Wrap">
+        <div class="s5-shot" id="s5A">
+          <div class="s5a-bg"></div>
+          <div class="s5a-photo"><img class="fx" id="s5aImg" src="assets/img/butterfly-cream.webp" alt=""><div class="s5a-shade"></div><div class="micro s5a-cap">925 · FINE SILVER</div></div>
+          <div class="display s5a-type" id="s5aType"><span>A</span><span>T</span></div>
+          <div class="micro s5a-vert">AT SILVER — SILVER JEWELRY</div>
+          <div class="s5a-rule" id="s5aRule"></div>
+          <div class="s5a-sweep" id="s5aSweep"></div>
         </div>
+
+        <div class="s5-shot" id="s5B">
+          <div class="s5b-bg"></div>
+          <div class="display s5b-925" id="s5b925">925</div>
+          <div class="display s5b-type" id="s5bType">Silver</div>
+          <div class="micro s5b-micro">AT SILVER — 925</div>
+          <div class="s5b-photo"><img class="fx" id="s5bImg" src="assets/img/circle-velvet.jpg" alt=""><div class="s5b-shade"></div></div>
+          <div class="s5b-rule" id="s5bRule"></div>
+        </div>
+
+        <div class="s5-shot" id="s5C">
+          <div class="s5c-bg"></div>
+          <div class="micro s5c-top-l">AT SILVER</div>
+          <div class="micro s5c-top-r">925 · FINE SILVER</div>
+          <div class="display s5c-big" id="s5cBig">925</div>
+          <div class="s5c-panel left"><img class="fx" id="s5cL" src="assets/img/earrings-sapphire.jpg" alt=""></div>
+          <div class="s5c-panel right"><img class="fx" id="s5cR" src="assets/img/butterfly-velvet.jpg" alt=""></div>
+          <div class="s5c-mid"><div class="micro s5c-tick" id="s5cTick">AT SILVER — 925 — FINE SILVER — AT SILVER — 925 — FINE SILVER — AT SILVER — 925 —</div></div>
+        </div>
+
+        <div class="s5-shot" id="s5D">
+          <div class="s5d-photo"><img class="fx" id="s5dImg" src="assets/img/sapphire-velvet.jpg" alt=""></div>
+          <div class="s5d-tint"></div>
+          <div class="micro s5d-top-l">925 · FINE SILVER</div>
+          <div class="s5d-strip"><div class="mq-track" id="s5dMq"><span>AT Silver&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;Fine Silver&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT Silver&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;Fine Silver&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT Silver&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;Fine Silver&nbsp;&nbsp;·&nbsp;&nbsp;</span></div></div>
+          <div class="s5d-logo"><img src="assets/img/logo.png" alt="AT Silver"></div>
+          <div class="s5d-sweep" id="s5dSweep"></div>
+        </div>
+
+        <div class="s5-flash" id="s5Flash"></div>
       </div>
-      <div class="s5-sweep" id="s5Sweep"></div>
     </section>
 
-    <!-- ============ SCENE 6 · PREMIUM BRAND FINALE ============ -->
+    <!-- ============ 06 · POSTER FINALE ============ -->
     <section class="scene" id="s6">
-      <div class="walnut-bg" id="s6Bg"></div>
-      <div class="s6-light" id="s6Light"></div>
-      <div class="bokeh-layer" id="s6Bokeh"></div>
+      <div class="s6-sheet" id="s6Sheet">
+        <div class="torn-top"><svg viewBox="0 0 1080 100" preserveAspectRatio="none"><path d="M0 100 L0 68 L44 58 L86 74 L142 46 L198 66 L252 40 L310 68 L362 50 L418 74 L470 52 L528 64 L584 36 L640 62 L694 44 L752 70 L808 48 L862 66 L916 42 L972 64 L1018 50 L1050 62 L1080 54 L1080 100 Z" fill="#F1E8D9"/></svg></div>
+        <div class="paper-bg"></div>
+        <div class="micro s6-top-l">AT SILVER</div>
+        <div class="micro s6-top-r">925 · FINE SILVER</div>
+        <div class="rule s6-top-rule" id="s6TopRule"></div>
+        <div class="display s6-masthead" id="s6Masthead">SILVER</div>
+        <div class="s6-chrome" id="s6Chrome"></div>
+        <div class="s6-logo" id="s6Logo"><img src="assets/img/logo.png" alt="AT Silver"></div>
+        <div class="micro s6-side" id="s6Side">FINE SILVER — 925 — AT SILVER</div>
 
-      <div class="s6-collage" id="s6Collage">
-        <div class="collage-card" id="c0" style="left:330px;top:200px;width:420px;height:250px">
-          <div class="cc-photo"><img src="assets/img/hero.png" alt=""></div>
-          <div class="cc-sheen"></div>
-        </div>
-        <div class="collage-card" id="c1" style="left:52px;top:480px;width:280px;height:480px">
-          <div class="cc-photo"><img src="assets/img/earrings-sapphire.jpg" alt=""></div>
-          <div class="cc-sheen"></div>
-        </div>
-        <div class="collage-card" id="c3" style="left:748px;top:480px;width:280px;height:480px">
-          <div class="cc-photo"><img src="assets/img/ring-sapphire.jpg" alt=""></div>
-          <div class="cc-sheen"></div>
-        </div>
-        <div class="collage-card" id="c4" style="left:150px;top:1000px;width:250px;height:330px">
-          <div class="cc-photo"><img src="assets/img/flower-velvet.webp" alt=""></div>
-          <div class="cc-sheen"></div>
-        </div>
-        <div class="collage-card" id="c5" style="left:680px;top:1000px;width:250px;height:330px">
-          <div class="cc-photo"><img src="assets/img/set-velvet.jpg" alt=""></div>
-          <div class="cc-sheen"></div>
-        </div>
-        <div class="collage-card match-card" id="c2" style="left:316px;top:486px;width:448px;height:600px">
-          <div class="cc-photo"><img src="assets/img/butterfly-velvet.jpg" alt=""></div>
-          <div class="cc-sheen"></div>
-        </div>
-        <div class="s6-sweep" id="s6Sweep"></div>
-      </div>
+        <div class="s6-card s6c-l" id="s6c0"><img class="fx" id="s6c0Img" src="assets/img/earrings-sapphire.jpg" alt=""></div>
+        <div class="s6-card s6c-c" id="s6c1"><img class="fx" id="s6c1Img" src="assets/img/butterfly-velvet.jpg" alt=""></div>
+        <div class="s6-card s6c-r" id="s6c2"><img class="fx" id="s6c2Img" src="assets/img/ring-sapphire.jpg" alt=""></div>
+        <div class="micro s6-band-micro" id="s6BandMicro">925 — FINE SILVER</div>
 
-      <div class="s6-finale" id="s6Finale">
-        <div class="s6-card-shadow" id="s6CardShadow"></div>
-        <div class="brand-card s6-card" id="s6BrandCard">
-          <img src="assets/img/logo.png" alt="AT Silver">
-          <div class="card-sheen" id="s6Sheen"></div>
-        </div>
-        <div class="s6-name" id="s6Name">AT Silver</div>
-        <div class="s6-rule" id="s6Rule"></div>
-        <div class="s6-tagline">
-          <span class="tl1" id="s6Tl1">Elegance in</span>
-          <span class="tl2" id="s6Tl2">Every Detail.</span>
-        </div>
+        <div class="micro s6-overline" id="s6Overline">AT SILVER</div>
+        <div class="s6-rule2" id="s6Rule2"></div>
+        <div class="display s6-tag1" id="s6Tag1">Elegance in</div>
+        <div class="display s6-tag2" id="s6Tag2">Every Detail.</div>
+        <div class="s6-marquee"><div class="mq-track" id="s6Mq"><span>AT SILVER&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;FINE SILVER&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT SILVER&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;FINE SILVER&nbsp;&nbsp;·&nbsp;&nbsp;</span><span>AT SILVER&nbsp;&nbsp;·&nbsp;&nbsp;925&nbsp;&nbsp;·&nbsp;&nbsp;FINE SILVER&nbsp;&nbsp;·&nbsp;&nbsp;</span></div></div>
+        <div class="s6-sheen" id="s6Sheen"></div>
       </div>
     </section>
 
-    <!-- ============ GLOBAL FINISHING + TRANSITIONS ============ -->
     <div id="vig"></div>
     <div id="grain"></div>
-    <div id="liquid" aria-hidden="true">
-      <svg viewBox="0 0 1080 1920" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="chromeA" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stop-color="#2a231f"/>
-            <stop offset="0.05" stop-color="#d3ccc2"/>
-            <stop offset="0.11" stop-color="#6a625b"/>
-            <stop offset="0.16" stop-color="#ffffff"/>
-            <stop offset="0.23" stop-color="#8f877f"/>
-            <stop offset="0.31" stop-color="#f2ede5"/>
-            <stop offset="0.39" stop-color="#3e3530"/>
-            <stop offset="0.46" stop-color="#b9b2a9"/>
-            <stop offset="0.53" stop-color="#ffffff"/>
-            <stop offset="0.60" stop-color="#776f68"/>
-            <stop offset="0.68" stop-color="#2f2824"/>
-            <stop offset="0.77" stop-color="#e2dcd3"/>
-            <stop offset="0.86" stop-color="#9a928a"/>
-            <stop offset="0.94" stop-color="#ffffff"/>
-            <stop offset="1" stop-color="#4a413b"/>
-          </linearGradient>
-        </defs>
-        <g id="liquidG">
-          <path id="liquidShadow" fill="rgba(10,6,4,0.55)"></path>
-          <path id="liquidBand" fill="url(#chromeA)"></path>
-          <path id="liquidEdge" fill="rgba(255,255,255,0.55)"></path>
-          <path id="liquidEdge2" fill="rgba(255,246,232,0.28)"></path>
-        </g>
-      </svg>
-    </div>
-    <div id="sweepGlobal"></div>
-
   </main>
 
   <div id="ui" aria-hidden="true">
@@ -265,7 +258,7 @@
     <span id="uiTime">0.0s</span>
     <button id="uiSound" type="button">Sound on</button>
   </div>
-  <audio id="bgm" src="assets/audio/music.wav" preload="auto"></audio>
+  <audio id="bgm" src="assets/audio/music-v2.wav" preload="auto"></audio>
 </div>
 <script type="module" src="film.js"></script>
 </body>

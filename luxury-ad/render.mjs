@@ -52,46 +52,48 @@ function run(cmd, args, opts = {}) {
    AUDIO — soundtrack + delicate metallic accents, mixed to −14 LUFS
    ------------------------------------------------------------------ */
 function mixAudio() {
-  const music = join(AUDIO, 'music.wav');
+  const music = join(AUDIO, 'music-v2.wav');
   const cues = [
-    // opening: card reveal shimmer
-    { f: 'shimmer.wav', t: 1.46, g: 0.34 },
-    // liquid silver editorial transition
-    { f: 'whoosh.wav', t: 4.36, g: 0.5 },
-    // editorial internal beats
-    { f: 'glint.wav', t: 5.48, g: 0.34 },
-    { f: 'glint.wav', t: 7.3, g: 0.3 },
-    // iris mask into 3D
-    { f: 'whoosh.wav', t: 9.6, g: 0.4 },
-    // 3D reveal + macro
-    { f: 'shimmer.wav', t: 10.22, g: 0.28 },
-    { f: 'glint.wav', t: 10.88, g: 0.42 },
-    { f: 'shimmer.wav', t: 12.08, g: 0.34 },
-    { f: 'glint.wav', t: 12.9, g: 0.42 },
-    { f: 'glint.wav', t: 13.55, g: 0.38 },
-    // paper slide into bento
-    { f: 'whoosh.wav', t: 14.62, g: 0.46 },
-    { f: 'glint.wav', t: 15.28, g: 0.4 },
-    { f: 'glint.wav', t: 15.92, g: 0.36 },
-    { f: 'glint.wav', t: 16.36, g: 0.4 },
-    // bento → showcase
-    { f: 'whoosh.wav', t: 19.56, g: 0.38 },
-    { f: 'glint.wav', t: 20.2, g: 0.34 },
-    // showcase cuts
-    { f: 'whoosh.wav', t: 21.46, g: 0.28 },
-    { f: 'glint.wav', t: 22.12, g: 0.32 },
-    { f: 'whoosh.wav', t: 23.06, g: 0.3 },
-    { f: 'glint.wav', t: 24.86, g: 0.4 },
-    // match cut + finale lockup
-    { f: 'whoosh.wav', t: 24.7, g: 0.3 },
-    { f: 'shimmer.wav', t: 27.02, g: 0.42 },
-    { f: 'glint.wav', t: 27.72, g: 0.38 },
-    { f: 'glint.wav', t: 28.08, g: 0.36 }
+    // 01 cold open
+    { f: 'impact.wav', t: 0.05, g: 0.5 }, { f: 'whoosh.wav', t: 0.02, g: 0.42 },
+    { f: 'impact.wav', t: 0.52, g: 0.38 }, { f: 'shimmer.wav', t: 0.88, g: 0.26 }, { f: 'glint.wav', t: 1.02, g: 0.34 },
+    { f: 'whoosh.wav', t: 1.98, g: 0.34 }, { f: 'paper.wav', t: 2.06, g: 0.42 },
+    { f: 'impact.wav', t: 2.7, g: 0.42 }, { f: 'shimmer.wav', t: 2.84, g: 0.3 },
+    // 02 living cover + storm
+    { f: 'whoosh.wav', t: 4.02, g: 0.36 }, { f: 'paper.wav', t: 4.05, g: 0.42 },
+    { f: 'glint.wav', t: 4.94, g: 0.32 }, { f: 'shimmer.wav', t: 5.42, g: 0.28 },
+    { f: 'whoosh.wav', t: 6.42, g: 0.32 },
+    { f: 'paper.wav', t: 6.875, g: 0.32 }, { f: 'glint.wav', t: 6.875, g: 0.3 },
+    { f: 'paper.wav', t: 7.5, g: 0.28 }, { f: 'glint.wav', t: 7.5, g: 0.28 },
+    { f: 'paper.wav', t: 8.125, g: 0.3 }, { f: 'glint.wav', t: 8.125, g: 0.3 },
+    { f: 'paper.wav', t: 8.75, g: 0.3 },
+    // 03 chrome ring
+    { f: 'impact.wav', t: 9.37, g: 0.42 }, { f: 'shimmer.wav', t: 9.78, g: 0.32 },
+    { f: 'glint.wav', t: 10.625, g: 0.36 }, { f: 'glint.wav', t: 11.25, g: 0.36 }, { f: 'glint.wav', t: 11.875, g: 0.38 },
+    { f: 'whoosh.wav', t: 12.46, g: 0.32 }, { f: 'shimmer.wav', t: 12.9, g: 0.32 },
+    // 04 atelier
+    { f: 'whoosh.wav', t: 13.97, g: 0.36 }, { f: 'paper.wav', t: 14.02, g: 0.44 },
+    { f: 'glint.wav', t: 14.76, g: 0.28 }, { f: 'glint.wav', t: 15.1, g: 0.28 },
+    { f: 'paper.wav', t: 15.42, g: 0.26 }, { f: 'glint.wav', t: 15.72, g: 0.28 }, { f: 'glint.wav', t: 16.08, g: 0.3 },
+    { f: 'shimmer.wav', t: 16.6, g: 0.26 },
+    // 05 the edit
+    { f: 'whoosh.wav', t: 18.95, g: 0.38 }, { f: 'paper.wav', t: 18.99, g: 0.4 }, { f: 'impact.wav', t: 19.38, g: 0.34 },
+    { f: 'glint.wav', t: 20.0, g: 0.28 },
+    { f: 'paper.wav', t: 20.625, g: 0.32 }, { f: 'glint.wav', t: 20.625, g: 0.3 },
+    { f: 'paper.wav', t: 21.875, g: 0.32 }, { f: 'glint.wav', t: 21.875, g: 0.3 },
+    { f: 'paper.wav', t: 23.125, g: 0.32 }, { f: 'glint.wav', t: 23.125, g: 0.3 },
+    { f: 'whoosh.wav', t: 23.5, g: 0.28 }, { f: 'shimmer.wav', t: 23.7, g: 0.26 },
+    // 06 poster finale
+    { f: 'whoosh.wav', t: 24.0, g: 0.36 }, { f: 'paper.wav', t: 24.04, g: 0.44 }, { f: 'impact.wav', t: 24.46, g: 0.38 },
+    { f: 'shimmer.wav', t: 24.74, g: 0.3 },
+    { f: 'glint.wav', t: 25.28, g: 0.34 }, { f: 'glint.wav', t: 25.62, g: 0.32 }, { f: 'glint.wav', t: 25.9, g: 0.34 },
+    { f: 'glint.wav', t: 26.92, g: 0.3 }, { f: 'glint.wav', t: 27.26, g: 0.3 },
+    { f: 'shimmer.wav', t: 27.86, g: 0.38 }, { f: 'impact.wav', t: 28.12, g: 0.26 }
   ];
 
   const args = ['-y', '-i', music];
   let fc = '[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,' +
-    'volume=0.86,afade=t=in:st=0:d=1.1,afade=t=out:st=28.0:d=2.0[mus];';
+    'volume=0.95,afade=t=in:st=0:d=0.6,afade=t=out:st=28.3:d=1.7[mus];';
 
   cues.forEach((cue, i) => {
     args.push('-i', join(AUDIO, cue.f));
@@ -195,7 +197,7 @@ if (existsSync(posterFrame)) await copyFile(posterFrame, join(OUT, 'poster.jpg')
 try {
   run('ffmpeg', [
     '-y', '-framerate', String(FPS), '-i', join(FRAMES, 'f_%04d.jpg'),
-    '-vf', "select='eq(n\\,84)+eq(n\\,150)+eq(n\\,225)+eq(n\\,282)+eq(n\\,330)+eq(n\\,390)+eq(n\\,510)+eq(n\\,630)+eq(n\\,675)+eq(n\\,735)+eq(n\\,790)+eq(n\\,870)',scale=360:-2,tile=4x3",
+    '-vf', "select='eq(n\\,34)+eq(n\\,102)+eq(n\\,174)+eq(n\\,225)+eq(n\\,300)+eq(n\\,330)+eq(n\\,402)+eq(n\\,516)+eq(n\\,594)+eq(n\\,660)+eq(n\\,708)+eq(n\\,858)',scale=360:-2,tile=4x3",
     '-frames:v', '1', '-q:v', '3', join(OUT, 'contact-sheet.jpg')
   ]);
 } catch (e) {

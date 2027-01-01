@@ -1,7 +1,6 @@
 /* ============================================================
-   AT Silver — Elegance in Every Detail.
-   Luxury motion film · 30 s · 9:16 · 30 fps.
-   Everything is a pure function of time: window.__seek(t).
+   AT Silver — Elegance in Every Detail. · v2 “Silver, Unframed”
+   30 s · 9:16 · 30 fps. Everything is a pure function of time.
    ============================================================ */
 
 const DUR = 30;
@@ -10,17 +9,14 @@ const $ = (id) => document.getElementById(id);
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, x) => a + (b - a) * x;
 const seg = (t, a, b) => clamp((t - a) / (b - a));
-const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 const eOutCubic = (x) => 1 - Math.pow(1 - clamp(x), 3);
 const eOutQuart = (x) => 1 - Math.pow(1 - clamp(x), 4);
 const eInCubic = (x) => Math.pow(clamp(x), 3);
 const eOutExpo = (x) => { x = clamp(x); return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x); };
 const eInOutCubic = (x) => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 const eInOutSine = (x) => -(Math.cos(Math.PI * clamp(x)) - 1) / 2;
-const pulse = (t, a, d) => { const x = (t - a) / d; return x > 0 && x < 1 ? Math.sin(x * Math.PI) : 0; };
 const fract = (x) => x - Math.floor(x);
 const sf = (v) => (Number.isFinite(v) ? v.toFixed(2) : '0');
-const rad = (d) => d * Math.PI / 180;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -32,86 +28,120 @@ function rng(seed) {
   };
 }
 
-/* ---------------- element handles ---------------- */
-const stage = $('stage');
+/* ---------------- key beats ---------------- */
+const CUT_COVER = 6.875;     // cover → storm
+const CUT_CHROME = 9.375;    // storm → chrome ring (match cut)
+const CUT_PAPER = 14.375;    // chrome → atelier
+const CUT_EDIT = 19.375;     // atelier → the edit
+const CUT_POSTER = 24.375;   // the edit → poster finale
+const BEAT = 0.625;
+
+/* ---------------- refs ---------------- */
 const scenes = { s1: $('s1'), s2: $('s2'), s3: $('s3'), s4: $('s4'), s5: $('s5'), s6: $('s6') };
-const vig = $('vig');
-const grain = $('grain');
-const liquid = $('liquid');
-const liquidG = $('liquidG');
-const sweepGlobal = $('sweepGlobal');
+const vig = $('vig'), grain = $('grain');
 
 /* S1 */
-const s1Media = $('s1Media'), s1Glow = $('s1Glow'), s1Beam = $('s1Beam'), s1Veil = $('s1Veil');
-const s1Card = $('s1Card'), s1CardShadow = $('s1CardShadow'), s1Sheen = $('s1Sheen');
+const s1Chrome = $('s1Chrome'), s1ChromeG = $('s1ChromeG');
+const s1Outline = $('s1Outline'), s1AT = $('s1AT'), s1Photo = $('s1Photo'), s1PhotoImg = $('s1PhotoImg');
+const s1MicroL = $('s1MicroL'), s1Sweep = $('s1Sweep');
+const s1Cream = $('s1Cream'), s1cSilver = $('s1cSilver'), s1cLogo = $('s1cLogo'), s1c925 = $('s1c925'), s1cSheen = $('s1cSheen'), s1cMq = $('s1cMq');
 /* S2 */
-const s2Sun = $('s2Sun'), s2Sweep = $('s2Sweep');
-const s2a = $('s2a'), s2aImg = $('s2aImg'), s2aDetail = $('s2aDetail'), s2aDetailImg = $('s2aDetailImg'), s2aStamp = $('s2aStamp');
-const s2b = $('s2b'), s2bImg = $('s2bImg'), s2bDetail = $('s2bDetail'), s2bDetailImg = $('s2bDetailImg'), s2bStamp = $('s2bStamp'), s2bRule = $('s2bRule');
-const s2c = $('s2c'), s2cImg = $('s2cImg'), s2cDetail = $('s2cDetail'), s2cDetailImg = $('s2cDetailImg'), s2cStamp = $('s2cStamp'), s2cRule = $('s2cRule');
+const s2Sheet = $('s2Sheet'), s2Cover = $('s2Cover'), s2Storm = $('s2Storm'), s2Flash = $('s2Flash');
+const s2Masthead = $('s2Masthead'), s2Choc = $('s2Choc'), s2CoverPhoto = $('s2CoverPhoto'), s2CoverImg = $('s2CoverImg');
+const s2PhotoSheen = $('s2PhotoSheen'), s2CoverAT = $('s2CoverAT'), s2CoverMicro = $('s2CoverMicro');
+const s2CoverLogo = $('s2CoverLogo'), s2CoverSilver = $('s2CoverSilver'), s2Sweep = $('s2Sweep');
+const mastSpans = Array.from(s2Masthead.children);
+const stormPanels = [$('st0'), $('st1'), $('st2'), $('st3')];
+const st0Img = $('st0Img'), st1Img = $('st1Img'), st2Img = $('st2Img'), st3Img = $('st3Img');
+const st0Type = $('st0Type'), st1Type = $('st1Type'), st2Type = $('st2Type'), st3Type = $('st3Type');
 /* S3 */
-const s3Bg = $('s3Bg'), s3Stage = $('s3Stage'), s3Halo = $('s3Halo'), s3Pedestal = $('s3Pedestal'), s3Reflection = $('s3Reflection');
-const s3CardWrap = $('s3CardWrap'), s3CardImg = $('s3CardImg'), s3CardSheen = $('s3CardSheen'), s3Sweep = $('s3Sweep');
-const s3Macro = $('s3Macro'), s3MacroMedia = $('s3MacroMedia'), s3MacroImg = $('s3MacroImg'), s3MacroSweep = $('s3MacroSweep');
-const s3LoupeWrap = $('s3LoupeWrap'), s3Loupe = $('s3Loupe');
+const s3Bg = $('s3Bg'), s3Word = $('s3Word'), s3Word2 = $('s3Word2');
+const s3RingWrap = $('s3RingWrap'), s3Ring = $('s3Ring'), s3RingOutline = $('s3RingOutline');
+const s3Window = $('s3Window'), s3Sweep = $('s3Sweep'), s3Flash = $('s3Flash'), s3Index = $('s3Index'), s3SparkLayer = $('s3Sparks');
+const s3CornerTL = scenes.s3.querySelector('.s3-corner-tl'), s3CornerTR = scenes.s3.querySelector('.s3-corner-tr');
+const s3w = [$('s3w0'), $('s3w1'), $('s3w2'), $('s3w3')];
 /* S4 */
-const s4Cam = $('s4Cam'), s4SheetA = $('s4SheetA'), s4SheetB = $('s4SheetB'), s4SheetC = $('s4SheetC'), s4Seal = $('s4Seal'), s4Sweep = $('s4Sweep');
+const s4Sheet = $('s4Sheet'), s4BgType = $('s4BgType'), s4Outline = $('s4Outline'), s4Chrome = $('s4Chrome'), s4Sheen = $('s4Sheen'), s4Mq = $('s4Mq');
+const clip3 = $('clip3'), clip3Img = $('clip3Img'), clip6 = $('clip6');
 /* S5 */
-const s5a = $('s5a'), s5aImg = $('s5aImg');
-const s5b = $('s5b'), s5bImg = $('s5bImg');
-const s5c = $('s5c'), s5cBg = $('s5cBg'), s5cCard = $('s5cCard'), s5cSheen = $('s5cSheen'), s5cHalo = $('s5cHalo'), s5Sweep = $('s5Sweep');
-const s5cImg = s5cCard.querySelector('img');
+const s5Wrap = $('s5Wrap'), s5Flash = $('s5Flash');
+const s5A = $('s5A'), s5B = $('s5B'), s5C = $('s5C'), s5D = $('s5D');
+const s5aImg = $('s5aImg'), s5aType = $('s5aType'), s5aRule = $('s5aRule'), s5aSweep = $('s5aSweep');
+const s5bImg = $('s5bImg'), s5bType = $('s5bType'), s5b925 = $('s5b925'), s5bRule = $('s5bRule');
+const s5cBig = $('s5cBig'), s5cL = $('s5cL'), s5cR = $('s5cR'), s5cTick = $('s5cTick');
+const s5dImg = $('s5dImg'), s5dMq = $('s5dMq'), s5dSweep = $('s5dSweep'), s5dLogo = s5D.querySelector('.s5d-logo');
 /* S6 */
-const s6Light = $('s6Light'), s6Collage = $('s6Collage'), s6Sweep = $('s6Sweep');
-const c0 = $('c0'), c1 = $('c1'), c2 = $('c2'), c3 = $('c3'), c4 = $('c4'), c5 = $('c5');
-const c2Sheen = c2.querySelector('.cc-sheen');
-const s6Finale = $('s6Finale'), s6BrandCard = $('s6BrandCard'), s6CardShadow = $('s6CardShadow'), s6Sheen = $('s6Sheen');
-const s6Name = $('s6Name'), s6Rule = $('s6Rule'), s6Tl1 = $('s6Tl1'), s6Tl2 = $('s6Tl2');
+const s6Sheet = $('s6Sheet'), s6Masthead = $('s6Masthead'), s6Logo = $('s6Logo'), s6Chrome = $('s6Chrome');
+const s6TopRule = $('s6TopRule'), s6Side = $('s6Side'), s6BandMicro = $('s6BandMicro');
+const s6c = [$('s6c0'), $('s6c1'), $('s6c2')], s6cImg = [$('s6c0Img'), $('s6c1Img'), $('s6c2Img')];
+const s6Overline = $('s6Overline'), s6Rule2 = $('s6Rule2'), s6Tag1 = $('s6Tag1'), s6Tag2 = $('s6Tag2'), s6Sheen = $('s6Sheen'), s6Mq = $('s6Mq');
+const s6TopL = s6Sheet.querySelector('.s6-top-l'), s6TopR = s6Sheet.querySelector('.s6-top-r');
+
+/* ---------------- image helpers ---------------- */
+function initFx() {
+  document.querySelectorAll('img.fx').forEach((img) => {
+    img.style.width = (img.naturalWidth || 1) + 'px';
+    img.style.height = (img.naturalHeight || 1) + 'px';
+  });
+}
+function fxSet(img, px, py, s, ox, oy) {
+  const W = img.naturalWidth || 1, H = img.naturalHeight || 1;
+  img.style.transform = `translate3d(${sf(ox - px * W * s)}px,${sf(oy - py * H * s)}px,0) scale(${sf(s)})`;
+}
+function fxCenter(img, px, py, s, dx = 0, dy = 0) {
+  const W = img.naturalWidth || 1, H = img.naturalHeight || 1;
+  img.style.transform = `translate3d(${sf(dx - px * W * s)}px,${sf(dy - py * H * s)}px,0) scale(${sf(s)})`;
+}
+function scrollMq(track, t, speed) {
+  const frac = fract(t * speed);
+  track.style.transform = `translate3d(${(-frac * 33.3333).toFixed(3)}%,0,0)`;
+}
+function sweepPass(el, t, a, b, peak = 0.55, rot = 9, x0 = -780, x1 = 1200) {
+  if (t <= a || t >= b) { el.style.opacity = '0'; return; }
+  const p = eInOutSine(seg(t, a, b));
+  el.style.opacity = sf(Math.sin(Math.PI * p) * peak);
+  el.style.transform = `translate3d(${sf(lerp(x0, x1, p))}px,0,0) rotate(${rot}deg)`;
+}
+function hitFlash(t, edges, dur = 0.075, peak = 0.85) {
+  for (const e of edges) {
+    const d = t - e;
+    if (d >= 0 && d < dur) return sf((1 - d / dur) * peak);
+  }
+  return '0';
+}
 
 /* ============================================================
-   GENERATED LAYERS (dust · bokeh · sparks)
+   GENERATED LAYERS
    ============================================================ */
 function makeDust(container, count, seed) {
   const r = rng(seed), arr = [];
   for (let i = 0; i < count; i++) {
-    const el = document.createElement('div');
-    el.className = 'dust';
-    const size = lerp(3.5, 12, Math.pow(r(), 1.7));
+    const el = document.createElement('div'); el.className = 'dust';
+    const size = lerp(3.5, 11, Math.pow(r(), 1.7));
     el.style.width = size + 'px'; el.style.height = size + 'px';
     container.appendChild(el);
-    arr.push({
-      el, x: lerp(-30, 1110, r()), y: lerp(0, 1920, r()), size,
-      vy: lerp(7, 22, r()), amp: lerp(10, 36, r()), sp: lerp(0.18, 0.55, r()),
-      ph: r() * Math.PI * 2, base: lerp(0.18, 0.72, r())
-    });
+    arr.push({ el, x: lerp(-30, 1110, r()), y: lerp(0, 1920, r()), vy: lerp(7, 22, r()), amp: lerp(10, 34, r()), sp: lerp(0.18, 0.5, r()), ph: r() * Math.PI * 2, base: lerp(0.18, 0.7, r()) });
   }
   return arr;
 }
-function updateDust(arr, t, env, startY = 0) {
+function updateDust(arr, t, env) {
   for (const p of arr) {
     let y = (p.y - t * p.vy) % 1980; if (y < 0) y += 1980; y -= 30;
     const x = p.x + Math.sin(t * p.sp + p.ph) * p.amp;
-    const o = env * p.base * (0.5 + 0.5 * Math.sin(t * p.sp * 2.1 + p.ph * 3.1));
-    p.el.style.opacity = sf(clamp(o));
-    p.el.style.transform = `translate3d(${sf(x)}px,${sf(y + startY)}px,0) scale(${sf(1 + 0.25 * Math.sin(t * 0.6 + p.ph))})`;
+    p.el.style.opacity = sf(clamp(env * p.base * (0.5 + 0.5 * Math.sin(t * p.sp * 2.1 + p.ph * 3.1))));
+    p.el.style.transform = `translate3d(${sf(x)}px,${sf(y)}px,0) scale(${sf(1 + 0.25 * Math.sin(t * 0.6 + p.ph))})`;
   }
 }
-
 function makeBokeh(container, count, seed, opt) {
   const r = rng(seed), arr = [];
   for (let i = 0; i < count; i++) {
-    const el = document.createElement('div');
-    el.className = 'bokeh';
+    const el = document.createElement('div'); el.className = 'bokeh';
     const size = lerp(opt.min, opt.max, Math.pow(r(), 1.4));
     el.style.width = el.style.height = size + 'px';
     el.style.left = lerp(opt.x0, opt.x1, r()) + 'px';
     el.style.top = lerp(opt.y0, opt.y1, r()) + 'px';
-    if (opt.blur) el.style.filter = `blur(${opt.blur}px)`;
     container.appendChild(el);
-    arr.push({
-      el, ampX: lerp(10, 36, r()), ampY: lerp(8, 28, r()), sp: lerp(0.1, 0.32, r()),
-      ph: r() * Math.PI * 2, base: lerp(opt.opMin, opt.opMax, r())
-    });
+    arr.push({ el, ampX: lerp(10, 34, r()), ampY: lerp(8, 26, r()), sp: lerp(0.1, 0.3, r()), ph: r() * Math.PI * 2, base: lerp(opt.opMin, opt.opMax, r()) });
   }
   return arr;
 }
@@ -119,32 +149,28 @@ function updateBokeh(arr, t, factor = 1) {
   for (const b of arr) {
     const dx = Math.sin(t * b.sp + b.ph) * b.ampX;
     const dy = Math.cos(t * b.sp * 0.8 + b.ph * 1.3) * b.ampY;
-    const o = b.base * factor * (0.74 + 0.26 * Math.sin(t * b.sp * 1.6 + b.ph));
-    b.el.style.opacity = sf(clamp(o));
+    b.el.style.opacity = sf(clamp(b.base * factor * (0.74 + 0.26 * Math.sin(t * b.sp * 1.6 + b.ph))));
     b.el.style.transform = `translate3d(${sf(dx)}px,${sf(dy)}px,0) scale(${sf(1 + 0.04 * Math.sin(t * b.sp + b.ph * 2))})`;
   }
 }
-
-function makeSparks(container, count, seed) {
+function makeSparks(container, count, seed, cx, cy) {
   const r = rng(seed), arr = [];
   for (let i = 0; i < count; i++) {
-    const el = document.createElement('div');
-    el.className = 'spark';
-    const ang = r() * Math.PI * 2, radius = lerp(70, 300, Math.sqrt(r()));
-    const x = 540 + Math.cos(ang) * radius;
-    const y = 902 + Math.sin(ang) * radius * 1.02;
-    const size = lerp(26, 84, Math.pow(r(), 2));
-    el.style.left = x + 'px'; el.style.top = y + 'px';
+    const el = document.createElement('div'); el.className = 'spark';
+    const ang = r() * Math.PI * 2, radius = lerp(70, 330, Math.sqrt(r()));
+    el.style.left = (cx + Math.cos(ang) * radius) + 'px';
+    el.style.top = (cy + Math.sin(ang) * radius) + 'px';
+    const size = lerp(24, 78, Math.pow(r(), 2));
     el.style.width = size + 'px'; el.style.height = size + 'px';
     el.style.margin = `${-size / 2}px 0 0 ${-size / 2}px`;
     container.appendChild(el);
-    arr.push({ el, ph: r() * Math.PI * 2, period: lerp(1.15, 1.9, r()), off: r(), rot0: r() * 360 });
+    arr.push({ el, period: lerp(1.1, 1.8, r()), off: r(), rot0: r() * 360 });
   }
   return arr;
 }
-function updateSparks(arr, t, env) {
+function updateSparks(arr, t, env, t0 = 12.4) {
   for (const s of arr) {
-    const local = fract((t - 12.22) / s.period + s.off);
+    const local = fract((t - t0) / s.period + s.off);
     let p = 0, o = 0;
     if (local < 0.42) { p = local / 0.42; o = Math.pow(Math.sin(Math.PI * p), 1.5); }
     s.el.style.opacity = sf(clamp(o * env));
@@ -152,547 +178,450 @@ function updateSparks(arr, t, env) {
   }
 }
 
-const s1Dust = makeDust($('s1Dust'), 26, 9173);
-const s3Bokeh = makeBokeh($('s3Bokeh'), 13, 4112, { min: 46, max: 190, x0: -60, x1: 1040, y0: 80, y1: 1840, opMin: 0.07, opMax: 0.24, blur: 0 });
-const s3Bokeh2 = makeBokeh($('s3Bokeh2'), 9, 8123, { min: 120, max: 300, x0: -120, x1: 960, y0: 60, y1: 1860, opMin: 0.09, opMax: 0.24, blur: 0 });
-const s5cBokeh = makeBokeh($('s5cBokeh'), 12, 5521, { min: 50, max: 200, x0: -50, x1: 1020, y0: 80, y1: 1840, opMin: 0.08, opMax: 0.24, blur: 0 });
-const s6Bokeh = makeBokeh($('s6Bokeh'), 12, 6612, { min: 50, max: 190, x0: -50, x1: 1030, y0: 80, y1: 1840, opMin: 0.07, opMax: 0.22, blur: 0 });
-const s3Sparks = makeSparks($('s3Sparks'), 14, 3271);
-const s3SparkLayer = $('s3Sparks');
+const s1Bokeh = makeBokeh($('s1Bokeh'), 7, 1907, { min: 90, max: 280, x0: -80, x1: 1000, y0: 80, y1: 1800, opMin: 0.05, opMax: 0.15 });
+const s3Bokeh = makeBokeh($('s3Bokeh'), 12, 4112, { min: 50, max: 200, x0: -60, x1: 1000, y0: 80, y1: 1820, opMin: 0.06, opMax: 0.2 });
+const s1Dust = makeDust($('s1Dust'), 24, 9173);
+const s3Sparks = makeSparks(s3SparkLayer, 14, 3271, 540, 905);
 
 /* ============================================================
-   LIQUID SILVER TRANSITION — wavy chrome sheet geometry
+   S1 CHROME RIBBON PATH
    ============================================================ */
-(function buildLiquid() {
-  const N = 46, y0 = -90, y1 = 2010, dy = (y1 - y0) / N;
-  const xl = (y) => -230 + 72 * Math.sin(y / 172 + 0.4) + 26 * Math.sin(y / 63 + 1.1);
-  const xr = (y) => 1340 + 84 * Math.sin(y / 152 + 1.7) + 30 * Math.sin(y / 69 + 0.2);
+(function buildS1Chrome() {
+  const N = 46, y0 = -120, y1 = 2060, dy = (y1 - y0) / N;
   const ys = []; for (let i = 0; i <= N; i++) ys.push(y0 + dy * i);
-
+  const xl = (y) => 40 + 112 * Math.sin(y / 186 + 0.5) + 40 * Math.sin(y / 68 + 1.2);
+  const xr = (y) => 700 + 132 * Math.sin(y / 158 + 2.1) + 46 * Math.sin(y / 63 + 0.4);
   let d = `M ${xl(ys[0]).toFixed(1)} ${ys[0].toFixed(1)}`;
   for (let i = 1; i <= N; i++) d += ` L ${xl(ys[i]).toFixed(1)} ${ys[i].toFixed(1)}`;
   for (let i = N; i >= 0; i--) d += ` L ${xr(ys[i]).toFixed(1)} ${ys[i].toFixed(1)}`;
-  $('liquidBand').setAttribute('d', d + ' Z');
-  $('liquidShadow').setAttribute('d', d + ' Z');
-  $('liquidShadow').setAttribute('transform', 'translate(70 0)');
-
-  let e1 = '';
-  for (let i = 0; i <= N; i++) e1 += `${i ? ' L' : 'M'} ${xl(ys[i]).toFixed(1)} ${ys[i].toFixed(1)}`;
-  for (let i = N; i >= 0; i--) e1 += ` L ${(xl(ys[i]) + 26 + 10 * Math.sin(ys[i] / 41)).toFixed(1)} ${ys[i].toFixed(1)}`;
-  $('liquidEdge').setAttribute('d', e1 + ' Z');
-
-  let e2 = '';
-  for (let i = 0; i <= N; i++) e2 += `${i ? ' L' : 'M'} ${(xr(ys[i]) - 34 - 12 * Math.sin(ys[i] / 47 + 0.9)).toFixed(1)} ${ys[i].toFixed(1)}`;
-  for (let i = N; i >= 0; i--) e2 += ` L ${xr(ys[i]).toFixed(1)} ${ys[i].toFixed(1)}`;
-  $('liquidEdge2').setAttribute('d', e2 + ' Z');
+  d += ' Z';
+  $('s1ChromeBand').setAttribute('d', d);
+  $('s1ChromeShadow').setAttribute('d', d);
+  $('s1ChromeShadow').setAttribute('transform', 'translate(52 0)');
+  let e = '';
+  for (let i = 0; i <= N; i++) e += `${i ? ' L' : 'M'} ${xl(ys[i]).toFixed(1)} ${ys[i].toFixed(1)}`;
+  for (let i = N; i >= 0; i--) e += ` L ${(xl(ys[i]) + 34 + 11 * Math.sin(ys[i] / 42)).toFixed(1)} ${ys[i].toFixed(1)}`;
+  $('s1ChromeEdge').setAttribute('d', e + ' Z');
 })();
 
 /* ============================================================
-   DATA — bento cards, collage cards, beats
-   ============================================================ */
-const bento = [
-  { el: $('bc1'), start: 15.02, rot: -1.4, sx: -80, sy: 220, srot: -6, pan: 8, pany: -10, dx: -5, dy: -5 },
-  { el: $('bc2'), start: 15.12, rot: 1.5, sx: 150, sy: -90, srot: 7, pan: -10, pany: 0, dx: 5, dy: -4 },
-  { el: $('bc3'), start: 15.65, rot: -1.0, sx: 160, sy: 120, srot: 6, pan: 8, pany: 8, dx: 6, dy: 2 },
-  { el: $('bc4'), start: 15.75, rot: 1.2, sx: -100, sy: 180, srot: -6, pan: -6, pany: 8, dx: -5, dy: 4 },
-  { el: $('bc5'), start: 16.27, rot: -1.2, sx: 90, sy: 200, srot: 5, pan: 10, pany: -6, dx: 5, dy: 4 },
-  { el: $('bc6'), start: 16.37, rot: 0.5, sx: 0, sy: 220, srot: 1.5, pan: 0, pany: -14, dx: 0, dy: 6 }
-];
-bento.forEach((c) => { c.img = c.el.querySelector('img'); c.sheen = c.el.querySelector('.bc-sheen'); });
-
-const collage = [
-  { el: c0, start: 25.14, sx: 0, sy: -150, r0: 8, r1: 0, ph: 0.4 },
-  { el: c1, start: 25.20, sx: -250, sy: 40, r0: -14, r1: -4.5, ph: 1.9 },
-  { el: c3, start: 25.28, sx: 250, sy: 40, r0: 14, r1: 4.5, ph: 3.2 },
-  { el: c4, start: 25.34, sx: -180, sy: 130, r0: 12, r1: 3.5, ph: 4.6 },
-  { el: c5, start: 25.42, sx: 180, sy: 130, r0: -12, r1: -3.5, ph: 5.8 }
-];
-
-const elS1 = [s1Media, s1Glow, s1Beam, s1Veil, s1Card, s1CardShadow, s1Sheen];
-const elS2 = [s2a, s2b, s2c, s2Sweep, s2aDetail, s2bDetail, s2cDetail, s2aStamp, s2bStamp, s2cStamp, s2bRule, s2cRule];
-const elS3 = [s3Bg, s3Stage, s3Halo, s3Pedestal, s3Reflection, s3CardWrap, s3CardSheen, s3Sweep, s3Macro, s3MacroMedia, s3MacroSweep, s3LoupeWrap, s3Loupe];
-const elS4 = [s4Cam, s4SheetA, s4SheetB, s4SheetC, s4Seal, s4Sweep];
-const elS5 = [s5a, s5b, s5c, s5aImg, s5bImg, s5cCard, s5cSheen, s5cHalo, s5Sweep];
-const elS6 = [s6Light, s6Collage, s6Sweep, s6Finale, s6BrandCard, s6CardShadow, s6Sheen, s6Name, s6Rule, s6Tl1, s6Tl2];
-
-/* helper: diagonal light sweep across the whole canvas */
-function sweepPass(el, t, a, b, peak = 0.55, rot = 9, x0 = -780, x1 = 1200) {
-  if (t <= a || t >= b) { el.style.opacity = '0'; return; }
-  const p = eInOutSine(seg(t, a, b));
-  el.style.opacity = sf(Math.sin(Math.PI * p) * peak);
-  el.style.transform = `translate3d(${sf(lerp(x0, x1, p))}px,0,0) rotate(${rot}deg)`;
-}
-
-/* ============================================================
-   SCENE 1 · LUXURY CINEMATIC OPENING  (0 – 5.0 s)
+   01 · COLD OPEN  (0 – 4.375)
    ============================================================ */
 function drawS1(t) {
-  const inP = eInOutSine(seg(t, 0.02, 1.45));
-  const beamP = eInOutSine(seg(t, 0.12, 1.95));
-  const cardP = eOutQuart(seg(t, 1.42, 2.42));
-  const cardTilt = eOutCubic(seg(t, 1.42, 2.65));
-  const holdP = eInOutSine(seg(t, 2.4, 4.6));
-  const dimP = eInOutCubic(seg(t, 1.34, 2.46));
+  const chromeIn = eOutExpo(seg(t, 0.0, 1.05));
+  const chromeOut = eInCubic(seg(t, 1.5, 2.5));
+  const cx = lerp(-1680, -250, chromeIn) + chromeOut * 1720;
+  s1ChromeG.setAttribute('transform', `translate(${sf(cx)} ${sf(Math.sin(t * 0.8) * 18)} )`);
+  s1Chrome.style.opacity = sf(1 - 0.25 * chromeOut);
 
-  s1Media.style.opacity = sf(inP * lerp(1, 0.46, dimP));
-  s1Media.style.transform =
-    `translate3d(${sf(lerp(-18, 0, inP) + 10 * holdP)}px,${sf(lerp(28, 0, inP))}px,0) ` +
-    `scale(${sf(lerp(1.16, 1.04, inP) + 0.06 * dimP + 0.028 * holdP)})`;
+  s1Outline.style.transform = `translate3d(${sf(lerp(560, -1090, eInOutSine(seg(t, 0, 3.5))))}px,0,0) rotate(-3deg)`;
+  s1Outline.style.opacity = sf(eOutCubic(seg(t, 0.0, 0.45)));
 
-  s1Glow.style.opacity = sf(inP * lerp(0.95, 0.3, dimP));
-  s1Glow.style.transform = `translate3d(${sf(lerp(-560, 620, beamP))}px,${sf(lerp(-30, 20, beamP))}px,0)`;
+  const atP = eOutExpo(seg(t, 0.5, 1.08));
+  const atDrift = eInOutSine(seg(t, 1.15, 2.5));
+  s1AT.style.opacity = sf(eOutCubic(seg(t, 0.48, 0.76)));
+  s1AT.style.transform = `translate3d(${sf((1 - atP) * -140 + atDrift * 18)}px,${sf((1 - atP) * 84 - atDrift * 14)}px,0) scale(${sf(1.28 - 0.28 * atP + 0.018 * atDrift)})`;
+  s1AT.style.filter = atP < 0.999 ? `blur(${sf((1 - atP) * 16)}px)` : 'none';
 
-  const beamOp = Math.pow(Math.sin(Math.PI * beamP), 0.75);
-  s1Beam.style.opacity = sf(beamOp * 0.9);
-  s1Beam.style.transform = `translate3d(${sf(lerp(-660, 1140, beamP))}px,0,0) rotate(16deg)`;
+  const phP = eOutExpo(seg(t, 0.98, 1.55));
+  s1Photo.style.opacity = sf(eOutCubic(seg(t, 0.94, 1.22)));
+  s1Photo.style.transform = `translate3d(${sf((1 - phP) * 440)}px,0,0)`;
+  fxSet(s1PhotoImg, 0.68, 0.5, 2.35 + 0.06 * eInOutSine(seg(t, 1.0, 2.6)), 215, 960);
 
-  s1Veil.style.opacity = sf(clamp(0.14 * inP + 0.82 * dimP * (1 - 0.16 * eInOutCubic(seg(t, 2.5, 3.5)))));
+  s1MicroL.style.opacity = sf(eOutCubic(seg(t, 0.35, 0.75)));
+  updateBokeh(s1Bokeh, t, 1);
+  updateDust(s1Dust, t, eOutCubic(seg(t, 0.1, 1.0)) * (1 - 0.6 * eInOutCubic(seg(t, 2.0, 2.6))));
+  sweepPass(s1Sweep, t, 1.16, 1.96, 0.6, 11, -660, 1160);
 
-  s1Card.style.opacity = sf(cardP);
-  s1Card.style.transform =
-    `translate3d(0,${sf((1 - cardP) * 74 - 6 * holdP)}px,0) ` +
-    `rotateX(${sf((1 - cardTilt) * 9)}deg) rotateY(${sf((1 - cardTilt) * -5)}deg) ` +
-    `scale(${sf(lerp(0.9, 1, cardP) + 0.018 * holdP)})`;
-  s1Card.style.filter = cardP < 0.999 ? `blur(${sf((1 - cardP) * 8)}px)` : 'none';
+  /* cream sheet with the original logo rises over the dark stage */
+  const shP = eInOutCubic(seg(t, 2.02, 2.7));
+  s1Cream.style.transform = `translate3d(0,${sf((1 - shP) * 2040)}px,0)`;
 
-  s1CardShadow.style.opacity = sf(cardP * 0.95);
-  s1CardShadow.style.transform = `translate3d(0,${sf((1 - cardP) * 40)}px,0) scaleX(${sf(0.9 + 0.1 * cardP)})`;
+  const logoP = eOutExpo(seg(t, 2.5, 3.12));
+  s1cLogo.style.opacity = sf(eOutCubic(seg(t, 2.5, 2.82)));
+  s1cLogo.style.transform = `translate3d(0,${sf((1 - logoP) * 44)}px,0) rotate(${sf(-5 + 3.6 * logoP)}deg) scale(${sf(0.86 + 0.14 * logoP)})`;
+  s1cLogo.style.filter = logoP < 0.999 ? `blur(${sf((1 - logoP) * 8)}px)` : 'none';
 
-  const shP = seg(t, 2.34, 3.25);
-  if (shP > 0 && shP < 1) {
-    s1Sheen.style.opacity = sf(Math.sin(Math.PI * shP) * 0.85);
-    s1Sheen.style.transform = `translate3d(${sf(lerp(-440, 800, eInOutSine(shP)))}px,0,0) rotate(12deg)`;
-  } else s1Sheen.style.opacity = '0';
+  const oP = eOutCubic(seg(t, 2.74, 3.34));
+  s1c925.style.opacity = sf(oP * 0.96);
+  s1c925.style.transform = `translate3d(${sf((1 - oP) * 90)}px,0,0)`;
+  s1cSilver.style.transform = `translate3d(${sf(eInOutSine(seg(t, 2.6, 4.2)) * -18)}px,0,0)`;
 
-  updateDust(s1Dust, t, inP * (0.95 - 0.4 * dimP));
+  scrollMq(s1cMq, t, 0.05);
+  sweepPass(s1cSheen, t, 3.16, 3.95, 0.55, 10, -720, 1180);
 }
 
 /* ============================================================
-   SCENE 2 · EDITORIAL FASHION  (5.0 – 10.0 s)
+   02 · THE COVER / EDITORIAL STORM  (4.375 – 9.375)
    ============================================================ */
 function drawS2(t) {
-  s2Sun.style.transform = `translate3d(${sf(lerp(-70, 70, eInOutSine(seg(t, 5, 10))))}px,0,0)`;
+  const enterP = eOutExpo(seg(t, 4.05, 4.5));
+  s2Sheet.style.transform = `translate3d(0,${sf((1 - enterP) * 2040)}px,0)`;
 
-  /* --- spread A : sunlit cream editorial --- */
-  if (t >= 4.98 && t < 6.98) {
-    s2a.style.display = 'block';
-    const inP = eOutQuart(seg(t, 5.0, 5.56));
-    const outP = eInOutCubic(seg(t, 6.54, 6.92));
-    const vis = inP * (1 - outP);
-    s2a.style.opacity = sf(vis);
-    s2a.style.transform = `translate3d(0,${sf((1 - inP) * 46 - outP * 22)}px,0) scale(${sf(1.04 - 0.04 * inP + 0.035 * outP)})`;
+  const inStorm = t >= CUT_COVER;
 
-    const drift = eInOutSine(seg(t, 5.0, 6.95));
-    s2aImg.style.transform = `scale(${sf(1.015 + 0.075 * drift)}) translate(${sf(lerp(8, -10, drift))}px,${sf(lerp(-6, 8, drift))}px)`;
+  if (!inStorm) {
+    s2Cover.style.display = 'block';
+    s2Storm.style.display = 'none';
 
-    const detP = eOutQuart(seg(t, 5.42, 5.94));
-    s2aDetail.style.opacity = sf(detP * (1 - outP));
-    s2aDetail.style.transform =
-      `translate3d(${sf((1 - detP) * 86)}px,${sf((1 - detP) * 96)}px,0) ` +
-      `rotate(${sf(4 + (1 - detP) * 9 - eInOutSine(seg(t, 5.95, 6.9)) * 1.6)}deg) scale(${sf(0.9 + 0.1 * detP)})`;
-    s2aDetailImg.style.transform = `scale(${sf(1.04 + 0.06 * eInOutSine(seg(t, 5.4, 6.9)))})`;
+    for (let k = 0; k < mastSpans.length; k++) {
+      const p = eOutExpo(seg(t, 4.12 + k * 0.032, 4.66 + k * 0.032));
+      mastSpans[k].style.transform = `translate3d(${sf((1 - p) * 110)}px,0,0) skewX(${sf((1 - p) * 9)}deg)`;
+      mastSpans[k].style.opacity = sf(eOutCubic(seg(t, 4.08 + k * 0.032, 4.4 + k * 0.032)));
+    }
 
-    const stP = eOutQuart(seg(t, 5.14, 5.66));
-    s2aStamp.style.opacity = sf(stP * 0.92 * (1 - outP));
-    s2aStamp.style.transform = `translate3d(${sf((1 - stP) * -22)}px,0,0)`;
-  } else s2a.style.display = 'none';
+    const chocP = eOutQuart(seg(t, 4.22, 4.82));
+    s2Choc.style.opacity = sf(chocP);
+    s2Choc.style.transform = `translate3d(${sf((1 - chocP) * 380)}px,${sf((1 - chocP) * 160)}px,0) rotate(2.2deg)`;
 
-  /* --- spread B : velvet diptych --- */
-  if (t >= 6.72 && t < 8.84) {
-    s2b.style.display = 'block';
-    const inP = eOutQuart(seg(t, 6.78, 7.36));
-    const outP = eInOutCubic(seg(t, 8.42, 8.78));
-    s2b.style.opacity = sf(inP * (1 - outP));
-    s2b.style.transform = `translate3d(0,${sf((1 - inP) * 44 - outP * 20)}px,0) scale(${sf(1.06 - 0.06 * inP + 0.035 * outP)})`;
+    const photoP = eOutExpo(seg(t, 4.3, 4.96));
+    s2CoverPhoto.style.opacity = sf(eOutCubic(seg(t, 4.27, 4.55)));
+    s2CoverPhoto.style.transform = `translate3d(${sf((1 - photoP) * 520)}px,0,0) rotate(${sf(-3.2 + (1 - photoP) * 11)}deg)`;
+    fxSet(s2CoverImg, 0.68, 0.48, 1.82 + 0.06 * eInOutSine(seg(t, 4.8, 6.9)), 322, 582);
 
-    const drift = eInOutSine(seg(t, 6.8, 8.8));
-    s2bImg.style.transform = `scale(${sf(1.02 + 0.065 * drift)}) translate(${sf(lerp(-7, 7, drift))}px,${sf(lerp(10, -8, drift))}px)`;
+    const sh1 = eInOutSine(seg(t, 5.32, 6.06));
+    if (sh1 > 0 && sh1 < 1) {
+      s2PhotoSheen.style.opacity = sf(Math.sin(Math.PI * sh1) * 0.85);
+      s2PhotoSheen.style.transform = `translate3d(${sf(lerp(-460, 500, sh1))}px,0,0) rotate(8deg)`;
+    } else s2PhotoSheen.style.opacity = '0';
 
-    const detP = eOutQuart(seg(t, 7.32, 7.84));
-    s2bDetail.style.opacity = sf(detP * (1 - outP));
-    s2bDetail.style.transform =
-      `translate3d(${sf((1 - detP) * 78)}px,${sf((1 - detP) * 88)}px,0) ` +
-      `rotate(${sf(-4 - (1 - detP) * 8 + eInOutSine(seg(t, 7.85, 8.65)) * 1.4)}deg) scale(${sf(0.9 + 0.1 * detP)})`;
-    s2bDetailImg.style.transform = `scale(${sf(1.02 + 0.05 * eInOutSine(seg(t, 7.3, 8.7)))})`;
+    const atP = eOutExpo(seg(t, 4.5, 5.02));
+    s2CoverAT.style.opacity = sf(eOutCubic(seg(t, 4.45, 4.74)));
+    s2CoverAT.style.transform = `translate3d(${sf((1 - atP) * -150)}px,0,0) scale(${sf(1.12 - 0.12 * atP)})`;
 
-    const stP = eOutQuart(seg(t, 7.1, 7.62));
-    s2bStamp.style.opacity = sf(stP * 0.92 * (1 - outP));
-    s2bStamp.style.transform = `translate3d(${sf((1 - stP) * -20)}px,0,0)`;
-    s2bRule.style.opacity = sf(stP * 0.9 * (1 - outP));
-    s2bRule.style.transform = `scaleX(${sf(eOutQuart(seg(t, 7.14, 7.78)))})`;
-  } else s2b.style.display = 'none';
+    s2CoverMicro.style.opacity = sf(eOutCubic(seg(t, 4.8, 5.14)));
 
-  /* --- spread C : macro detail, pushing into the mask reveal --- */
-  if (t >= 8.66 && t < 10.14) {
-    s2c.style.display = 'block';
-    const inP = eOutQuart(seg(t, 8.72, 9.26));
-    const zoom = eInOutCubic(seg(t, 9.44, 10.12));
-    const outP = zoom;
-    s2c.style.opacity = sf(inP * (1 - 0.93 * outP));
-    s2c.style.transform = `translate3d(0,${sf((1 - inP) * 40 - zoom * 34)}px,0) scale(${sf(1.04 - 0.04 * inP + 0.22 * zoom)})`;
-    s2c.style.filter = zoom > 0.001 ? `blur(${sf(zoom * 6)}px)` : 'none';
+    const logoP = eOutExpo(seg(t, 4.92, 5.38));
+    s2CoverLogo.style.opacity = sf(eOutCubic(seg(t, 4.9, 5.16)));
+    s2CoverLogo.style.transform = `translate3d(0,${sf((1 - logoP) * 46)}px,0) rotate(${sf(-4.5 + 2.5 * logoP)}deg) scale(${sf(0.88 + 0.12 * logoP)})`;
 
-    const drift = eInOutSine(seg(t, 8.75, 10.1));
-    s2cImg.style.transform = `scale(${sf(1.015 + 0.06 * drift + 0.08 * zoom)}) translate(${sf(lerp(-6, 6, drift))}px,${sf(lerp(8, -6, drift))}px)`;
+    const silP = eOutExpo(seg(t, 5.1, 5.64));
+    s2CoverSilver.style.opacity = sf(silP);
+    s2CoverSilver.style.transform = `translate3d(${sf((1 - silP) * -130)}px,0,0) rotate(-6deg) scale(${sf(1.04 - 0.04 * silP)})`;
+    s2CoverSilver.style.left = `${sf(260 + (1 - silP) * -130)}px`;
 
-    const detP = eOutQuart(seg(t, 9.12, 9.64));
-    s2cDetail.style.opacity = sf(detP * (1 - 0.85 * zoom));
-    s2cDetail.style.transform =
-      `translate3d(${sf((1 - detP) * 78)}px,${sf((1 - detP) * 88)}px,0) ` +
-      `rotate(${sf(3 + (1 - detP) * 8 - eInOutSine(seg(t, 9.6, 10.05)) * 1.4)}deg) scale(${sf(0.9 + 0.1 * detP)})`;
-    s2cDetailImg.style.transform = `scale(${sf(1.42 + 0.1 * eInOutSine(seg(t, 9.1, 10.0)))})`;
+    sweepPass(s2Sweep, t, 5.42, 6.2, 0.68, 10, -720, 1180);
 
-    const stP = eOutQuart(seg(t, 9.06, 9.56));
-    s2cStamp.style.opacity = sf(stP * 0.92 * (1 - 0.85 * zoom));
-    s2cStamp.style.transform = `translate3d(${sf((1 - stP) * -20)}px,0,0)`;
-    s2cRule.style.opacity = sf(stP * 0.9 * (1 - 0.85 * zoom));
-    s2cRule.style.transform = `scaleX(${sf(eOutQuart(seg(t, 9.1, 9.72)))})`;
-  } else s2c.style.display = 'none';
+    const outP = eInOutCubic(seg(t, 6.44, 6.86));
+    s2Cover.style.opacity = sf(1 - 0.96 * outP);
+    s2Cover.style.transform = `translate3d(${sf(-220 * outP)}px,0,0) scale(${sf(1 + 0.075 * outP)})`;
+    s2Flash.style.opacity = '0';
+  } else {
+    s2Cover.style.display = 'none';
+    s2Storm.style.display = 'block';
 
-  /* soft light sweep on the two internal beats */
-  if (t > 8.06 && t < 8.72) {
-    const p = eInOutSine(seg(t, 8.06, 8.72));
-    s2Sweep.style.opacity = sf(Math.sin(Math.PI * p) * 0.62);
-    s2Sweep.style.transform = `translate3d(${sf(lerp(-740, 1160, p))}px,0,0) rotate(11deg)`;
-  } else if (t > 9.34 && t < 10.04) {
-    const p = eInOutSine(seg(t, 9.34, 10.04));
-    s2Sweep.style.opacity = sf(Math.sin(Math.PI * p) * 0.5);
-    s2Sweep.style.transform = `translate3d(${sf(lerp(-740, 1160, p))}px,0,0) rotate(11deg)`;
-  } else s2Sweep.style.opacity = '0';
+    const step = clamp(Math.floor((t - CUT_COVER) / BEAT), 0, 3);
+    for (let i = 0; i < 4; i++) {
+      const el = stormPanels[i];
+      if (i !== step) { el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      const start = CUT_COVER + BEAT * i;
+      const local = clamp((t - start) / BEAT, 0, 1);
+      el.style.transform = `scale(${sf(1 + 0.018 * local)})`;
+    }
+
+    const l0 = clamp((t - CUT_COVER) / BEAT, 0, 1);
+    fxSet(st0Img, 0.50, 0.62, 1.95 + 0.06 * l0, 540, 900 + 22 * l0);
+    st0Type.style.transform = `translate3d(${sf(lerp(70, -16, eOutCubic(l0)))}px,0,0)`;
+    st0Type.style.opacity = sf(eOutCubic(seg(l0, 0.0, 0.25)));
+
+    const l1 = clamp((t - (CUT_COVER + BEAT)) / BEAT, 0, 1);
+    fxSet(st1Img, 0.60, 0.50, 1.72 + 0.07 * l1, 600, 960 - 18 * l1);
+    st1Type.style.transform = `translate3d(${sf(lerp(70, -70, l1))}px,0,0) rotate(-4deg)`;
+    st1Type.style.opacity = sf(eOutCubic(seg(l1, 0.0, 0.25)));
+
+    const l2 = clamp((t - (CUT_COVER + BEAT * 2)) / BEAT, 0, 1);
+    fxSet(st2Img, 0.525, 0.65, 2.05 + 0.06 * l2, 540, 940 - 16 * l2);
+    st2Type.style.transform = `translate3d(${sf(lerp(60, -40, l2))}px,0,0) rotate(-5deg)`;
+    st2Type.style.opacity = sf(eOutCubic(seg(l2, 0.0, 0.25)));
+
+    const l3 = clamp((t - (CUT_COVER + BEAT * 3)) / BEAT, 0, 1);
+    fxCenter(st3Img, 0.692, 0.638, 3.6);
+    st3Type.style.transform = `translate3d(${sf(lerp(50, -90, l3))}px,0,0)`;
+    st3Type.style.opacity = sf(eOutCubic(seg(l3, 0.0, 0.25)));
+
+    s2Flash.style.opacity = hitFlash(t, [CUT_COVER, CUT_COVER + BEAT, CUT_COVER + BEAT * 2, CUT_COVER + BEAT * 3], 0.075, 0.88);
+  }
 }
 
 /* ============================================================
-   SCENE 3 · 3D MOTION GRAPHICS  (10.0 – 15.0 s)
+   03 · CHROME OBJECTS  (9.375 – 14.375)
    ============================================================ */
+const S3_PRODS = [
+  { img: s3w[0], px: 0.692, py: 0.638, s: 3.6, beat: CUT_CHROME },
+  { img: s3w[1], px: 0.50, py: 0.60, s: 1.12, beat: 10.625 },
+  { img: s3w[2], px: 0.525, py: 0.635, s: 1.15, beat: 11.25 },
+  { img: s3w[3], px: 0.70, py: 0.668, s: 3.0, beat: 11.875 }
+];
+
 function drawS3(t) {
-  /* iris / mask reveal at 10.0 s */
-  const mp = eInOutCubic(seg(t, 9.72, 10.34));
-  if (mp < 1) {
-    const rx = lerp(3.5, 130, mp), ry = lerp(1.2, 145, mp);
-    scenes.s3.style.clipPath = `ellipse(${sf(rx)}% ${sf(ry)}% at 50% 47%)`;
-    scenes.s3.style.webkitClipPath = scenes.s3.style.clipPath;
+  /* window: starts as the full frame (match cut) and closes around the pendant */
+  const closeP = eInOutCubic(seg(t, CUT_CHROME, 10.05));
+  const openP = eInOutCubic(seg(t, 12.45, 13.05));
+  const size = t < 12.45 ? lerp(2400, 720, closeP) : lerp(720, 2400, openP);
+  s3Window.style.width = sf(size) + 'px';
+  s3Window.style.height = sf(size) + 'px';
+  s3Window.style.marginLeft = sf(-size / 2) + 'px';
+  s3Window.style.marginTop = sf(-size / 2) + 'px';
+
+  /* active product */
+  let idx = 0;
+  if (t >= 11.875) idx = 3;
+  else if (t >= 11.25) idx = 2;
+  else if (t >= 10.625) idx = 1;
+
+  for (let i = 0; i < 4; i++) s3w[i].style.display = i === idx ? 'block' : 'none';
+
+  const p = S3_PRODS[idx];
+  const age = t - p.beat;
+  let appear, punch, sc, dx = 0, dy = 0;
+  if (idx === 3) {
+    appear = 1;
+    punch = 1;
+    if (t < 12.45) sc = p.s;
+    else if (t < 13.05) sc = lerp(3.0, 4.35, eInOutCubic(seg(t, 12.45, 13.05)));
+    else sc = 4.35 + 0.12 * eInOutSine(seg(t, 13.05, 14.4));
+    dy = -16 * eInOutSine(seg(t, 13.05, 14.3));
+    dx = -10 * eInOutSine(seg(t, 13.05, 14.3));
   } else {
-    scenes.s3.style.clipPath = 'none';
-    scenes.s3.style.webkitClipPath = 'none';
+    appear = eOutCubic(seg(age, 0, 0.16));
+    punch = 1 + 0.085 * (1 - eOutCubic(seg(age, 0, 0.32)));
+    sc = p.s * punch;
   }
+  p.img.style.opacity = sf(appear);
+  fxCenter(p.img, p.px, p.py, sc, dx, dy);
 
-  const exitP = eInOutCubic(seg(t, 14.25, 15.05));
-  updateBokeh(s3Bokeh, t, 1);
-  updateBokeh(s3Bokeh2, t, 1);
+  /* chrome ring: reveals around the pendant, then expands away with the macro */
+  const ringIn = eOutCubic(seg(t, 9.72, 10.14));
+  const ringOut = eInOutCubic(seg(t, 12.45, 13.0));
+  let bonus = 0;
+  for (const sw of [10.625, 11.25, 11.875]) bonus += 24 * eOutCubic(seg(t, sw, sw + 0.42));
+  const angle = 34 + (t - CUT_CHROME) * 46 + bonus;
+  const ringOp = ringIn * (1 - ringOut);
+  const ringScale = lerp(1.24, 1, eOutExpo(seg(t, 9.72, 10.22))) + 0.045 * Math.sin(Math.PI * clamp((t - 10.625) / 0.42)) * (t < 12.4 ? 1 : 0) + 0.55 * ringOut;
+  s3RingWrap.style.opacity = sf(ringOp);
+  s3RingWrap.style.transform = `scale(${sf(ringScale)})`;
+  s3Ring.style.transform = `rotate(${sf(angle)}deg)`;
+  s3RingOutline.style.transform = `rotate(${sf(-angle * 0.55)}deg) scale(${sf(1 + 0.02 * Math.sin(t * 2.2))})`;
 
-  const stageOn = t < 12.46;
-  const macroOn = t >= 12.02;
+  /* type & atmosphere */
+  s3Bg.style.display = 'block';
+  const slide = eInOutSine(seg(t, CUT_CHROME, 14.2));
+  s3Word.style.transform = `translate3d(${sf(lerp(260, -520, slide))}px,0,0)`;
+  s3Word2.style.transform = `translate3d(${sf(lerp(-70, 110, slide))}px,0,0)`;
+  updateBokeh(s3Bokeh, t, t > 13.0 ? 0.7 : 1);
 
-  if (stageOn) {
-    /* ---- 3D turntable stage ---- */
-    s3Stage.style.display = 'block';
-    const inP = eOutQuart(seg(t, 10.02, 10.82));
-    const rotP = eInOutSine(seg(t, 10.5, 11.92));
-    const zP = eInOutCubic(seg(t, 11.82, 12.34));
+  const swapFlash = hitFlash(t, [10.625, 11.25, 11.875], 0.07, 0.5);
+  s3Flash.style.opacity = swapFlash;
 
-    const ry = lerp(-34, -8, inP) + 21 * rotP;
-    const rx = lerp(10, 1.5, inP) - 1.5 * rotP;
-    const ty = (1 - inP) * 190 - 6 * rotP + zP * 44;
-    const sc = (0.86 + 0.14 * inP) * (1 + 0.025 * rotP) * (1 + zP * 0.82);
-    const fadeOut = 1 - eInOutCubic(seg(t, 12.04, 12.38));
+  const label = idx === 0 ? '01 / 04' : idx === 1 ? '02 / 04' : idx === 2 ? '03 / 04' : '04 / 04';
+  if (s3Index.textContent !== label) s3Index.textContent = label;
+  const labOp = sf(eOutCubic(seg(t, 9.44, 9.98)) * 0.86);
+  s3CornerTL.style.opacity = labOp; s3CornerTR.style.opacity = labOp; s3Index.style.opacity = labOp;
 
-    s3CardWrap.style.opacity = sf(inP * fadeOut);
-    s3CardWrap.style.transform = `translate3d(0,${sf(ty)}px,0) rotateY(${sf(ry)}deg) rotateX(${sf(rx)}deg) scale(${sf(sc)})`;
-    s3CardImg.style.transform = `scale(${sf(1.02 + 0.055 * rotP)})`;
+  /* sweeps */
+  if (t > 9.95 && t < 10.72) sweepPass(s3Sweep, t, 9.95, 10.72, 0.55, 10, -680, 1180);
+  else if (t > 12.95 && t < 13.8) sweepPass(s3Sweep, t, 12.95, 13.8, 0.6, 10, -680, 1180);
+  else s3Sweep.style.opacity = '0';
 
-    s3Stage.style.opacity = sf(1 - eInOutCubic(seg(t, 12.1, 12.44)));
-    s3Stage.style.transform = `translate3d(0,${sf(zP * 66 - exitP * 170)}px,0) scale(${sf(1 + zP * 0.15 - exitP * 0.02)})`;
-
-    s3Reflection.style.opacity = sf(inP * 0.32 * (1 - zP * 0.85));
-    s3Reflection.style.transform = `scaleX(${sf(Math.cos(rad(ry)) * 0.9 + 0.1)})`;
-    s3Pedestal.style.opacity = sf(inP * (1 - zP));
-    s3Halo.style.opacity = sf(inP * (1 - zP * 0.5));
-    s3Bg.style.opacity = sf(0.5 * (1 - 0.35 * zP));
-
-    const shP = seg(t, 10.48, 11.32);
-    if (shP > 0 && shP < 1) {
-      s3CardSheen.style.opacity = sf(Math.sin(Math.PI * shP) * 0.85);
-      s3CardSheen.style.transform = `translate3d(${sf(lerp(-360, 680, eInOutSine(shP)))}px,0,0) rotate(10deg)`;
-    } else s3CardSheen.style.opacity = '0';
-
-    sweepPass(s3Sweep, t, 10.56, 11.42, 0.5, 10);
-  } else {
-    s3Stage.style.display = 'none';
-    s3Sweep.style.opacity = '0';
-    s3Bg.style.opacity = '0.2';
-  }
-
-  if (macroOn) {
-    /* ---- macro loupe shot (fades in over the zooming card, no dark gap) ---- */
-    s3Macro.style.display = 'block';
-    const mIn = eInOutCubic(seg(t, 11.94, 12.34));
-    s3Macro.style.opacity = sf(mIn);
-    s3Macro.style.transform = `translate3d(0,${sf(-exitP * 130)}px,0) scale(${sf(1 + exitP * 0.035)})`;
-
-    const k1 = eOutCubic(seg(t, 12.0, 13.45));
-    const k2 = eInOutSine(seg(t, 13.45, 14.5));
-    const ms = lerp(2.84, 2.5, k1) + 0.09 * k2;
-    const fx = 540 + lerp(12, -8, k1);
-    const fy = 900 + lerp(-12, 12, k1);
-    const tx = fx - 0.70 * 928 * ms;
-    const ty = fy - 0.69 * 1152 * ms;
-    s3MacroMedia.style.transform = `translate3d(${sf(tx)}px,${sf(ty)}px,0) scale(${sf(ms)})`;
-
-    const lp = eOutCubic(seg(t, 12.22, 12.84)) * (1 - eInOutCubic(seg(t, 14.16, 14.52)));
-    s3LoupeWrap.style.opacity = sf(lp);
-    const lscale = lerp(0.86, 1, eOutCubic(seg(t, 12.22, 12.92)));
-    const lrot = 18 + 24 * eInOutSine(seg(t, 12.1, 14.62));
-    s3Loupe.style.transform = `rotate(${sf(lrot)}deg) scale(${sf(lscale)})`;
-
-    sweepPass(s3MacroSweep, t, 12.86, 13.7, 0.55, 10);
-    s3SparkLayer.style.opacity = '1';
-    updateSparks(s3Sparks, t, mIn * (1 - exitP));
-  } else {
-    s3Macro.style.display = 'none';
-    s3Macro.style.opacity = '0';
-    s3SparkLayer.style.opacity = '0';
-  }
+  /* diamond glints around the sapphire macro */
+  const spEnv = eOutCubic(seg(t, 12.85, 13.25)) * (1 - eInOutCubic(seg(t, 13.9, 14.25)));
+  s3SparkLayer.style.opacity = '1';
+  updateSparks(s3Sparks, t, spEnv, 12.5);
 }
 
 /* ============================================================
-   SCENE 4 · LUXURY PAPER & BENTO COLLAGE  (15.0 – 20.0 s)
+   04 · ATELIER / DECONSTRUCTED COLLAGE  (14.375 – 19.375)
    ============================================================ */
+const clips = [
+  { el: $('clip1'), img: $('clip1Img'), start: 14.48, baseRot: -2.2, inX: -120, inY: 140, inRot: -9, dx: -7, dy: -8, dr: -0.5, fx: [0.68, 0.48, 1.9, 274, 394], zoom: 0.06 },
+  { el: $('clip2'), img: $('clip2Img'), start: 14.76, baseRot: 4.2, inX: 130, inY: -110, inRot: 10, dx: 6, dy: -5, dr: 0.6, fx: [0.50, 0.61, 0.51, 211, 189], zoom: 0.05 },
+  { el: clip3, img: clip3Img, start: 15.08, baseRot: 0, inX: 150, inY: 90, inRot: 18, dx: 5, dy: 5, dr: 8, fx: [0.525, 0.635, 0.62, 0, 0], zoom: 0.06, center: true },
+  { el: $('clip4'), img: $('clip4Img'), start: 15.36, baseRot: 2.0, inX: -110, inY: 160, inRot: -8, dx: -5, dy: 6, dr: -0.6, fx: [0.68, 0.64, 0.85, 229, 176], zoom: 0.06 },
+  { el: $('clip5'), img: $('clip5Img'), start: 15.68, baseRot: -2.4, inX: 130, inY: 170, inRot: 8, dx: 6, dy: 5, dr: 0.5, fx: [0, 0, 0.42, -42, -8], zoom: 0.05 },
+  { el: clip6, img: null, start: 16.04, baseRot: -4, inX: 0, inY: 130, inRot: 10, dx: 0, dy: 5, dr: 1.2, zoom: 0 }
+];
+
 function drawS4(t) {
-  const enterP = eOutQuart(seg(t, 14.7, 15.34));
-  const exitP = eInOutCubic(seg(t, 19.66, 20.2));
-  scenes.s4.style.transform = `translate3d(0,${sf((1 - enterP) * 1920)}px,0)`;
-  scenes.s4.style.opacity = sf(1 - exitP);
+  const enterP = eInOutCubic(seg(t, 13.98, 14.55));
+  const exitP = eOutExpo(seg(t, 18.95, 19.45));
+  s4Sheet.style.transform =
+    `translate3d(${sf(-300 * exitP)}px,${sf((1 - enterP) * 2040)}px,0) scale(${sf(1 - 0.035 * exitP)})`;
 
-  const camP = eInOutSine(seg(t, 15.25, 19.7));
-  s4Cam.style.transform = `translate3d(0,${sf(-14 * camP - 18 * exitP)}px,0) scale(${sf(1 + 0.035 * camP + 0.045 * exitP)})`;
+  const drift = eInOutSine(seg(t, 15.0, 19.2));
 
-  const driftP = eInOutSine(seg(t, 15.0, 20.0));
-  s4SheetA.style.transform = `translate3d(${sf(-24 * driftP)}px,${sf(26 * (1 - enterP) + 26 * driftP)}px,0) rotate(-2.4deg)`;
-  s4SheetB.style.transform = `translate3d(${sf(18 * driftP)}px,${sf(90 * (1 - enterP) - 60 * driftP)}px,0) rotate(7deg)`;
-  s4SheetC.style.transform = `translate3d(${sf(36 * driftP)}px,${sf(-34 * (1 - enterP) - 22 * driftP)}px,0) rotate(-12deg)`;
+  s4BgType.style.transform = `translate3d(${sf(lerp(34, -34, drift))}px,0,0)`;
+  s4Outline.style.transform = `translate3d(${sf(lerp(-24, 24, drift))}px,0,0)`;
 
-  for (let i = 0; i < bento.length; i++) {
-    const c = bento[i];
-    const p = eOutQuart(seg(t, c.start, c.start + 0.66));
-    c.el.style.opacity = sf(p);
+  const chP = eInOutSine(seg(t, 16.4, 17.4));
+  if (chP > 0 && chP < 1) s4Chrome.style.opacity = sf(Math.sin(Math.PI * chP) * 0.95);
+  else s4Chrome.style.opacity = chP >= 1 ? '0.9' : '0';
+  s4Chrome.style.transform = `translate3d(${sf(lerp(-520, 380, eInOutSine(seg(t, 15.9, 17.4))))}px,0,0) rotate(-32deg)`;
+
+  for (const c of clips) {
+    const p = eOutExpo(seg(t, c.start, c.start + 0.5));
+    c.el.style.display = 'block';
+    c.el.style.opacity = sf(eOutCubic(seg(t, c.start, c.start + 0.2)));
     c.el.style.transform =
-      `translate3d(${sf((1 - p) * c.sx + c.dx * driftP)}px,${sf((1 - p) * c.sy + c.dy * driftP)}px,0) ` +
-      `rotate(${sf(c.rot * (0.4 + 0.6 * p) + (1 - p) * c.srot)}deg) scale(${sf(0.9 + 0.1 * p + 0.008 * driftP)})`;
-    const imgP = eInOutSine(seg(t, 15.2 + i * 0.05, 19.9));
-    c.img.style.transform = `scale(${sf(1.035 + 0.07 * imgP)}) translate(${sf(c.pan * imgP)}px,${sf(c.pany * imgP)}px)`;
+      `translate3d(${sf((1 - p) * c.inX + c.dx * drift)}px,${sf((1 - p) * c.inY + c.dy * drift)}px,0) ` +
+      `rotate(${sf(c.baseRot + (1 - p) * c.inRot + c.dr * drift)}deg) scale(${sf(0.9 + 0.1 * p)})`;
 
-    /* soft beat-synced sheen, every two beats */
-    const local = fract((t - 17.0) / 1.25 - i * 0.17);
-    if (t > 17.0 && local < 0.42) {
-      const q = local / 0.42;
-      c.sheen.style.opacity = sf(Math.sin(Math.PI * q) * 0.6);
-      c.sheen.style.transform = `translate3d(${sf(lerp(-70, 70, eInOutSine(q)))}%,0,0)`;
-    } else c.sheen.style.opacity = '0';
+    if (c.img) {
+      const z = 1 + c.zoom * drift;
+      if (c.center) fxCenter(c.img, c.fx[0], c.fx[1], c.fx[2] * z);
+      else fxSet(c.img, c.fx[0], c.fx[1], c.fx[2] * z, c.fx[3], c.fx[4]);
+    }
   }
 
-  const sealP = eOutQuart(seg(t, 16.85, 17.4));
-  s4Seal.style.opacity = sf(sealP);
-  s4Seal.style.transform =
-    `translate3d(0,${sf((1 - sealP) * 44)}px,0) rotate(${sf(-2.5 - (1 - sealP) * 6 + 0.8 * driftP)}deg) ` +
-    `scale(${sf(0.86 + 0.14 * sealP)})`;
-
-  sweepPass(s4Sweep, t, 17.64, 18.78, 0.72, 10);
+  scrollMq(s4Mq, t, 0.055);
+  sweepPass(s4Sheen, t, 16.72, 17.72, 0.66, 9, -760, 1220);
 }
 
 /* ============================================================
-   SCENE 5 · MINIMALIST PRODUCT SHOWCASE  (20.0 – 25.0 s)
+   05 · THE EDIT  (19.375 – 24.375)
    ============================================================ */
+const S5_A_END = 20.625, S5_B_END = 21.875, S5_C_END = 23.125;
+
 function drawS5(t) {
-  scenes.s5.style.opacity = sf(eInOutCubic(seg(t, 19.72, 20.22)));
+  const enterP = eOutExpo(seg(t, 18.95, 19.45));
+  s5Wrap.style.transform = `translate3d(${sf((1 - enterP) * 1080)}px,0,0)`;
 
-  /* shot A — walnut & velvet (circle pavé on chocolate velvet) */
-  if (t < 21.82) {
-    s5a.style.display = 'block';
-    const outP = eInOutCubic(seg(t, 21.46, 21.78));
-    const k = eInOutSine(seg(t, 19.8, 21.8));
-    s5a.style.opacity = sf(1 - outP);
-    const s = lerp(2.12, 2.3, k) + outP * 0.04;
-    const fx = lerp(600, 588, k), fy = lerp(840, 820, k);
-    const tx = fx - 0.692 * 928 * s;
-    const ty = fy - 0.638 * 1152 * s;
-    s5aImg.style.transform = `translate3d(${sf(tx)}px,${sf(ty)}px,0) scale(${sf(s)})`;
-  } else s5a.style.display = 'none';
+  const showA = t < S5_A_END;
+  const showB = t >= S5_A_END && t < S5_B_END;
+  const showC = t >= S5_B_END && t < S5_C_END;
+  const showD = t >= S5_C_END;
+  s5A.style.display = showA ? 'block' : 'none';
+  s5B.style.display = showB ? 'block' : 'none';
+  s5C.style.display = showC ? 'block' : 'none';
+  s5D.style.display = showD ? 'block' : 'none';
 
-  /* shot B — sunlit cream */
-  if (t >= 21.42 && t < 23.48) {
-    s5b.style.display = 'block';
-    const inP = eInOutCubic(seg(t, 21.5, 21.88));
-    const outP = eInOutCubic(seg(t, 23.1, 23.44));
-    const k = eInOutSine(seg(t, 21.5, 23.45));
-    s5b.style.opacity = sf(inP * (1 - outP));
-    s5b.style.transform = `scale(${sf(lerp(1.04, 1.11, k))})`;
-    s5bImg.style.transform = `translate3d(${sf(lerp(30, -30, k))}px,0,0) scale(${sf(1.035)})`;
-  } else s5b.style.display = 'none';
+  if (showA) {
+    const local = clamp((t - CUT_EDIT) / (S5_A_END - CUT_EDIT), 0, 1);
+    const p = eOutExpo(seg(t, 19.42, 19.88));
+    fxSet(s5aImg, 0.60, 0.50, 1.8 + 0.08 * eInOutSine(seg(t, CUT_EDIT, 20.7)), 330, 960 - 22 * local);
+    s5aType.style.opacity = sf(eOutCubic(seg(t, 19.42, 19.7)));
+    s5aType.style.transform = `translate3d(0,${sf((1 - p) * 54 - 8 * local)}px,0)`;
+    s5aRule.style.opacity = sf(eOutCubic(seg(t, 19.6, 19.85)));
+    s5aRule.style.transform = `scaleX(${sf(eOutExpo(seg(t, 19.6, 20.02)))})`;
+    sweepPass(s5aSweep, t, 19.78, 20.48, 0.55, 10, -680, 1160);
+  }
 
-  /* shot C — butterfly velvet, shrinking into the finale match card */
-  if (t >= 23.14) {
-    s5c.style.display = 'block';
-    const bgOp = eOutCubic(seg(t, 23.16, 23.54));
-    s5c.style.opacity = sf(bgOp);
-    updateBokeh(s5cBokeh, t, bgOp);
+  if (showB) {
+    const local = clamp((t - S5_A_END) / (S5_B_END - S5_A_END), 0, 1);
+    const p = eOutExpo(seg(t, S5_A_END + 0.02, S5_A_END + 0.42));
+    fxSet(s5bImg, 0.692, 0.638, 3.0 - 0.08 * local, 310, 1000 - 16 * local);
+    s5bType.style.opacity = sf(eOutCubic(seg(t, S5_A_END + 0.02, S5_A_END + 0.28)));
+    s5bType.style.transform = `translate3d(${sf((1 - p) * -150 + 18 * local)}px,0,0) scale(${sf(1.03 - 0.03 * p)})`;
+    s5b925.style.transform = `translate3d(${sf(lerp(70, -40, local))}px,0,0)`;
+    s5b925.style.opacity = sf(eOutCubic(seg(t, S5_A_END + 0.05, S5_A_END + 0.35)));
+    s5bRule.style.transform = `scaleX(${sf(eOutExpo(seg(t, S5_A_END + 0.08, S5_A_END + 0.5)))})`;
+  }
 
-    const drift = eOutCubic(seg(t, 23.22, 24.25));
-    const k = eInOutCubic(seg(t, 24.25, 25.0));
-    const opIn = eOutCubic(seg(t, 23.22, 23.72));
-    const sc0 = lerp(2.36, 2.12, drift);
-    const sc = sc0 * lerp(1, 1 / 2.12, k);
-    const ty = lerp(186, 174, drift) * lerp(1, 0, k);
+  if (showC) {
+    const local = clamp((t - S5_B_END) / (S5_C_END - S5_B_END), 0, 1);
+    const pL = eOutExpo(seg(t, S5_B_END + 0.02, S5_B_END + 0.42));
+    const pR = eOutExpo(seg(t, S5_B_END + 0.1, S5_B_END + 0.5));
+    const lEl = s5C.querySelector('.s5c-panel.left'), rEl = s5C.querySelector('.s5c-panel.right');
+    lEl.style.transform = `translate3d(0,${sf((1 - pL) * -70)}px,0) scale(${sf(1.03 - 0.03 * pL)})`;
+    rEl.style.transform = `translate3d(0,${sf((1 - pR) * 80)}px,0) scale(${sf(1.03 - 0.03 * pR)})`;
+    fxSet(s5cL, 0.38, 0.64, 1.9 + 0.05 * local, 222, 620 - 20 * local);
+    fxSet(s5cR, 0.68, 0.48, 1.75 + 0.05 * local, 222, 620 - 20 * local);
+    s5cBig.style.transform = `translate3d(${sf(lerp(80, -60, local))}px,0,0)`;
+    s5cTick.style.transform = `translate3d(0,${sf(-30 - local * 430)}px,0)`;
+  }
 
-    s5cCard.style.opacity = sf(opIn);
-    s5cCard.style.transform = `translate3d(0,${sf(ty)}px,0) scale(${sf(sc)})`;
-    s5cCard.style.filter = opIn < 0.999 ? `blur(${sf((1 - opIn) * 6)}px)` : 'none';
-    s5cImg.style.transform = `scale(${sf(1.06 - 0.06 * k)})`;
-    s5cHalo.style.opacity = sf(bgOp * (0.78 - 0.22 * k));
-    s5cHalo.style.transform = `scale(${sf(lerp(1.12, 0.9, k))})`;
+  if (showD) {
+    const local = clamp((t - S5_C_END) / (CUT_POSTER - S5_C_END), 0, 1);
+    fxSet(s5dImg, 0.70, 0.668, 4.2 + 0.18 * local, 540, 980 - 12 * local);
+    scrollMq(s5dMq, t, 0.08);
+    s5dLogo.style.opacity = sf(eOutCubic(seg(t, S5_C_END + 0.16, S5_C_END + 0.5)));
+    s5dLogo.style.transform = `translate3d(0,${sf((1 - eOutExpo(seg(t, S5_C_END + 0.16, S5_C_END + 0.55))) * 36)}px,0) rotate(-2deg)`;
+    sweepPass(s5dSweep, t, S5_C_END + 0.3, S5_C_END + 1.02, 0.55, 10, -680, 1180);
+  }
 
-    const shP = eInOutSine(seg(t, 24.34, 24.96));
-    if (shP > 0 && shP < 1) {
-      s5cSheen.style.opacity = sf(Math.sin(Math.PI * shP) * 0.8);
-      s5cSheen.style.transform = `translate3d(${sf(lerp(-320, 560, shP))}px,0,0) rotate(12deg)`;
-    } else s5cSheen.style.opacity = '0';
-  } else s5c.style.display = 'none';
-
-  /* light sweeps on the two internal cuts */
-  if (t > 21.44 && t < 22.04) sweepPass(s5Sweep, t, 21.44, 22.04, 0.6, 10);
-  else if (t > 23.1 && t < 23.72) sweepPass(s5Sweep, t, 23.1, 23.72, 0.55, 10);
-  else s5Sweep.style.opacity = '0';
+  s5Flash.style.opacity = hitFlash(t, [S5_A_END, S5_B_END, S5_C_END], 0.075, 0.9);
 }
 
 /* ============================================================
-   SCENE 6 · PREMIUM BRAND FINALE  (25.0 – 30.0 s)
+   06 · POSTER FINALE  (24.375 – 30)
    ============================================================ */
+const s6cards = [
+  { el: s6c[0], img: s6cImg[0], start: 25.62, finalRot: -3.5, inX: -150, inY: 150, inRot: -13, fx: [0.50, 0.64, 0.42, 0], z: 0.015 },
+  { el: s6c[1], img: s6cImg[1], start: 25.28, finalRot: 0, inX: 0, inY: 210, inRot: 7, fx: [0.68, 0.48, 1.25], z: 0.05 },
+  { el: s6c[2], img: s6cImg[2], start: 25.9, finalRot: 3.5, inX: 150, inY: 150, inRot: 13, fx: [0.525, 0.635, 0.52, 0], z: 0.015 }
+];
+
 function drawS6(t) {
-  s6Light.style.transform = `translate3d(${sf(Math.sin(t * 0.35) * 40)}px,${sf(Math.cos(t * 0.3) * 24)}px,0)`;
-  s6Light.style.opacity = sf(0.85 + 0.15 * Math.sin(t * 0.5));
-  updateBokeh(s6Bokeh, t, 1);
+  const enterP = eOutQuart(seg(t, 24.02, 24.5));
+  const drift = eInOutSine(seg(t, 27.6, 30.0));
+  s6Sheet.style.transform = `translate3d(0,${sf((1 - enterP) * 2040)}px,0) scale(${sf(1 + 0.022 * drift)})`;
 
-  /* --- collage: the match card recedes, the other pieces gather around it --- */
-  const centerK = eInOutCubic(seg(t, 25.0, 26.08));
-  c2.style.opacity = '1';
-  c2.style.transform = `translate3d(0,${sf(-86 * centerK + Math.sin(t * 0.7) * 1.1)}px,0) scale(${sf(lerp(1, 0.72, centerK))})`;
-  c2.style.filter = 'none';
+  const topOp = eOutCubic(seg(t, 24.16, 24.5));
+  s6TopL.style.opacity = sf(topOp); s6TopR.style.opacity = sf(topOp);
+  s6TopRule.style.opacity = sf(topOp);
+  s6TopRule.style.transform = `scaleX(${sf(eOutExpo(seg(t, 24.18, 24.74)))})`;
 
-  for (const c of collage) {
-    const p = eOutQuart(seg(t, c.start, c.start + 0.82));
-    const drift = Math.sin(t * 0.85 + c.ph) * 2.2;
-    c.el.style.opacity = sf(p);
+  const mP = eOutExpo(seg(t, 24.16, 24.9));
+  s6Masthead.style.opacity = sf(eOutCubic(seg(t, 24.12, 24.38)));
+  s6Masthead.style.transform = `translate3d(${sf((1 - mP) * 430 - 10 * drift)}px,0,0) skewX(${sf((1 - mP) * 8)}deg)`;
+
+  const lP = eOutExpo(seg(t, 24.56, 25.2));
+  s6Logo.style.opacity = sf(eOutCubic(seg(t, 24.54, 24.84)));
+  s6Logo.style.transform = `translate3d(0,${sf((1 - lP) * 70)}px,0) rotate(${sf(lerp(-9, -1.2, lP))}deg) scale(${sf(0.88 + 0.12 * lP)})`;
+  s6Logo.style.filter = lP < 0.985 ? `blur(${sf((1 - lP) * 8)}px)` : 'none';
+
+  s6Side.style.opacity = sf(eOutCubic(seg(t, 24.86, 25.3)) * 0.85);
+
+  /* chrome ribbon passes behind the photo band */
+  const chP = seg(t, 25.58, 26.62);
+  if (chP > 0 && chP < 1) {
+    s6Chrome.style.opacity = sf(Math.sin(Math.PI * chP) * 0.95);
+    s6Chrome.style.transform = `translate3d(${sf(lerp(-520, 420, eInOutSine(chP)))}px,0,0) rotate(-16deg)`;
+  } else s6Chrome.style.opacity = '0';
+
+  /* photo triptych */
+  for (const c of s6cards) {
+    const p = eOutExpo(seg(t, c.start, c.start + 0.5));
+    c.el.style.opacity = sf(eOutCubic(seg(t, c.start, c.start + 0.2)));
     c.el.style.transform =
-      `translate3d(${sf((1 - p) * c.sx + drift * 0.6)}px,${sf((1 - p) * c.sy + Math.cos(t * 0.7 + c.ph) * 2.0)}px,0) ` +
-      `rotate(${sf(lerp(c.r0, c.r1, p) + (1 - p) * 0)}deg) scale(${sf(0.78 + 0.22 * p)})`;
-    c.el.style.filter = p < 0.999 ? `blur(${sf((1 - p) * 8)}px)` : 'none';
+      `translate3d(${sf((1 - p) * c.inX)}px,${sf((1 - p) * c.inY + Math.sin(t * 0.8 + c.start) * 2)}px,0) ` +
+      `rotate(${sf(c.finalRot + (1 - p) * c.inRot)}deg) scale(${sf(0.8 + 0.2 * p)})`;
+    fxCenter(c.img, c.fx[0], c.fx[1], c.fx[2] + c.z * drift);
   }
 
-  /* soft sheen on the centre card as the camera pulls back */
-  const c2s = eInOutSine(seg(t, 25.38, 26.12));
-  if (c2s > 0 && c2s < 1) {
-    c2Sheen.style.opacity = sf(Math.sin(Math.PI * c2s) * 0.78);
-    c2Sheen.style.transform = `translate3d(${sf(lerp(-320, 560, c2s))}px,0,0) rotate(12deg)`;
-  } else c2Sheen.style.opacity = '0';
+  s6BandMicro.style.opacity = sf(eOutCubic(seg(t, 26.54, 26.9)) * 0.9);
+  s6Overline.style.opacity = sf(eOutCubic(seg(t, 26.52, 26.86)));
+  s6Rule2.style.opacity = sf(eOutCubic(seg(t, 26.62, 26.9)));
+  s6Rule2.style.transform = `scaleX(${sf(eOutExpo(seg(t, 26.62, 27.12)))})`;
 
-  sweepPass(s6Sweep, t, 26.02, 26.84, 0.68, 10);
+  const t1P = eOutExpo(seg(t, 26.9, 27.5));
+  s6Tag1.style.opacity = sf(eOutCubic(seg(t, 26.9, 27.2)));
+  s6Tag1.style.transform = `translate3d(0,${sf((1 - t1P) * 34)}px,0)`;
+  s6Tag1.style.filter = t1P < 0.985 ? `blur(${sf((1 - t1P) * 6)}px)` : 'none';
 
-  const colOut = eInOutCubic(seg(t, 26.48, 27.2));
-  s6Collage.style.opacity = sf(1 - colOut);
-  s6Collage.style.transform =
-    `translate3d(0,${sf(-26 * colOut)}px,0) scale(${sf(1 - 0.055 * colOut + 0.012 * eInOutSine(seg(t, 25.0, 26.55)))})`;
-  s6Collage.style.filter = colOut > 0.001 ? `blur(${sf(colOut * 9)}px)` : 'none';
+  const t2P = eOutExpo(seg(t, 27.25, 27.92));
+  s6Tag2.style.opacity = sf(eOutCubic(seg(t, 27.25, 27.58)));
+  s6Tag2.style.transform = `translate3d(0,${sf((1 - t2P) * 40)}px,0) scale(${sf(1.06 - 0.06 * t2P)})`;
+  s6Tag2.style.filter = t2P < 0.985 ? `blur(${sf((1 - t2P) * 7)}px)` : 'none';
 
-  /* --- brand lockup --- */
-  const cardP = eOutQuart(seg(t, 26.92, 27.74));
-  const tiltP = eOutCubic(seg(t, 26.92, 27.95));
-  const driftP = eInOutSine(seg(t, 27.65, 30.0));
-
-  s6BrandCard.style.opacity = sf(cardP);
-  s6BrandCard.style.transform =
-    `translate3d(0,${sf((1 - cardP) * 38)}px,0) rotateX(${sf((1 - tiltP) * 9)}deg) rotateY(${sf((1 - tiltP) * -4)}deg) ` +
-    `scale(${sf(0.92 + 0.08 * cardP)})`;
-  s6BrandCard.style.filter = cardP < 0.999 ? `blur(${sf((1 - cardP) * 7)}px)` : 'none';
-
-  s6CardShadow.style.opacity = sf(cardP * 0.9);
-  s6CardShadow.style.transform = `translate3d(0,${sf((1 - cardP) * 22)}px,0) scaleX(${sf(0.9 + 0.1 * cardP)})`;
-
-  const shP = eInOutSine(seg(t, 27.62, 28.36));
-  if (shP > 0 && shP < 1) {
-    s6Sheen.style.opacity = sf(Math.sin(Math.PI * shP) * 0.82);
-    s6Sheen.style.transform = `translate3d(${sf(lerp(-440, 800, shP))}px,0,0) rotate(12deg)`;
-  } else s6Sheen.style.opacity = '0';
-
-  const nameP = eOutQuart(seg(t, 27.5, 28.04));
-  s6Name.style.opacity = sf(nameP);
-  s6Name.style.transform = `translate3d(0,${sf((1 - nameP) * 18)}px,0)`;
-  s6Name.style.filter = nameP < 0.999 ? `blur(${sf((1 - nameP) * 4)}px)` : 'none';
-
-  const ruleP = eOutCubic(seg(t, 27.72, 28.2));
-  s6Rule.style.opacity = sf(ruleP * 0.9);
-  s6Rule.style.transform = `scaleX(${sf(ruleP)})`;
-
-  const tl1P = eOutQuart(seg(t, 27.84, 28.46));
-  s6Tl1.style.opacity = sf(tl1P);
-  s6Tl1.style.transform = `translate3d(0,${sf((1 - tl1P) * 24)}px,0)`;
-  s6Tl1.style.filter = tl1P < 0.999 ? `blur(${sf((1 - tl1P) * 5)}px)` : 'none';
-
-  const tl2P = eOutQuart(seg(t, 28.04, 28.66));
-  s6Tl2.style.opacity = sf(tl2P);
-  s6Tl2.style.transform = `translate3d(0,${sf((1 - tl2P) * 26)}px,0)`;
-  s6Tl2.style.filter = tl2P < 0.999 ? `blur(${sf((1 - tl2P) * 5)}px)` : 'none';
-
-  s6Finale.style.transform = `translate3d(0,${sf(-6 * driftP)}px,0) scale(${sf(1 + 0.022 * driftP)})`;
+  scrollMq(s6Mq, t, 0.045);
+  sweepPass(s6Sheen, t, 27.86, 28.62, 0.7, 9, -760, 1220);
 }
 
 /* ============================================================
-   GLOBAL ORCHESTRATION
+   ORCHESTRATION
    ============================================================ */
-function blend(a, b, t, t0, d = 0.34) {
-  if (t <= t0 - d / 2) return a;
-  if (t >= t0 + d / 2) return b;
-  return lerp(a, b, smooth((t - (t0 - d / 2)) / d));
-}
-
-function drawGlobals(t) {
-  /* vignette tuned per world */
-  let v = 0.68;
-  v = blend(v, 0.3, t, 5.0);
-  v = blend(v, 0.72, t, 10.0);
-  v = blend(v, 0.28, t, 15.0);
-  v = blend(v, 0.6, t, 20.0);
-  v = blend(v, 0.76, t, 25.0);
-  vig.style.opacity = sf(v);
-  grain.style.opacity = '0.068';
-
-  /* liquid silver sweep across the opening → editorial cut */
-  const lp = seg(t, 4.42, 5.58);
-  if (lp > 0 && lp < 1) {
-    liquid.style.opacity = '1';
-    const off = lp < 0.5
-      ? -1720 + 1720 * eInOutSine(lp * 2)
-      : 1720 * eInOutSine((lp - 0.5) * 2);
-    liquidG.setAttribute('transform', `translate(${off.toFixed(1)} ${(Math.sin(lp * Math.PI * 2) * 26).toFixed(1)})`);
-  } else {
-    liquid.style.opacity = '0';
-  }
-
-  /* warm light sweep on the bento → showcase dissolve */
-  sweepPass(sweepGlobal, t, 19.68, 20.4, 0.55, 10);
-}
-
 function apply(t) {
   t = clamp(t, 0, DUR);
 
   const on = {
-    s1: t < 5.0,
-    s2: t >= 5.0 && t < 10.14,
-    s3: t >= 9.7 && t < 15.5,
-    s4: t >= 14.66 && t < 20.24,
-    s5: t >= 19.7 && t < 25.0,
-    s6: t >= 25.0
+    s1: t < 4.62,
+    s2: t >= 4.05 && t < 9.375,
+    s3: t >= 9.375 && t < 14.62,
+    s4: t >= 13.96 && t < 19.56,
+    s5: t >= 18.94 && t < 24.56,
+    s6: t >= 24.0
   };
-
-  /* hide every scene first, then show and draw the active ones */
   for (const k in scenes) scenes[k].style.display = on[k] ? 'block' : 'none';
 
   if (on.s1) drawS1(t);
@@ -701,7 +630,9 @@ function apply(t) {
   if (on.s4) drawS4(t);
   if (on.s5) drawS5(t);
   if (on.s6) drawS6(t);
-  drawGlobals(t);
+
+  vig.style.opacity = '0.26';
+  grain.style.opacity = '0.065';
 }
 
 /* ============================================================
@@ -722,7 +653,7 @@ function seek(t) {
   return currentT;
 }
 window.__seek = seek;
-window.__film = { duration: DUR, fps: 30 };
+window.__film = { duration: DUR, fps: 30, version: 'v2' };
 
 function fitStage() {
   const k = Math.min(window.innerWidth / 1080, window.innerHeight / 1920);
@@ -733,10 +664,7 @@ window.addEventListener('resize', fitStage);
 function setupUI() {
   document.body.classList.add('preview');
   uiPlay.addEventListener('click', () => {
-    if (playing) {
-      playing = false; cancelAnimationFrame(raf); bgm.pause(); uiPlay.textContent = 'Play';
-      return;
-    }
+    if (playing) { playing = false; cancelAnimationFrame(raf); bgm.pause(); uiPlay.textContent = 'Play'; return; }
     if (currentT >= DUR - 0.03) seek(0);
     playing = true; uiPlay.textContent = 'Pause'; lastNow = performance.now();
     if (soundOn) { try { bgm.currentTime = currentT; } catch (e) {} bgm.play().catch(() => {}); }
@@ -747,13 +675,11 @@ function setupUI() {
     if (playing && soundOn) { try { bgm.currentTime = currentT; } catch (e) {} }
   });
   uiSound.addEventListener('click', () => {
-    soundOn = !soundOn;
-    uiSound.textContent = soundOn ? 'Sound on' : 'Sound off';
+    soundOn = !soundOn; uiSound.textContent = soundOn ? 'Sound on' : 'Sound off';
     if (!soundOn) bgm.pause();
     else if (playing) { try { bgm.currentTime = currentT; } catch (e) {} bgm.play().catch(() => {}); }
   });
 }
-
 function tick(now) {
   if (!playing) return;
   const dt = Math.min(0.1, (now - lastNow) / 1000);
@@ -772,12 +698,9 @@ async function boot() {
     img.addEventListener('load', res, { once: true });
     img.addEventListener('error', res, { once: true });
   }))));
-  if (isRender) {
-    document.body.classList.add('render');
-    document.body.classList.remove('preview');
-  } else {
-    setupUI();
-  }
+  initFx();
+  if (isRender) { document.body.classList.add('render'); document.body.classList.remove('preview'); }
+  else { setupUI(); }
   seek(currentT);
   window.__ready = true;
 }
