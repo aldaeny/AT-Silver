@@ -197,7 +197,7 @@ if (existsSync(posterFrame)) await copyFile(posterFrame, join(OUT, 'poster.jpg')
 try {
   run('ffmpeg', [
     '-y', '-framerate', String(FPS), '-i', join(FRAMES, 'f_%04d.jpg'),
-    '-vf', "select='eq(n\\,34)+eq(n\\,102)+eq(n\\,174)+eq(n\\,225)+eq(n\\,300)+eq(n\\,330)+eq(n\\,402)+eq(n\\,516)+eq(n\\,594)+eq(n\\,660)+eq(n\\,708)+eq(n\\,858)',scale=360:-2,tile=4x3",
+    '-vf', "select='eq(n\\,34)+eq(n\\,102)+eq(n\\,174)+eq(n\\,232)+eq(n\\,300)+eq(n\\,330)+eq(n\\,402)+eq(n\\,516)+eq(n\\,594)+eq(n\\,660)+eq(n\\,708)+eq(n\\,858)',scale=360:-2,tile=4x3",
     '-frames:v', '1', '-q:v', '3', join(OUT, 'contact-sheet.jpg')
   ]);
 } catch (e) {
